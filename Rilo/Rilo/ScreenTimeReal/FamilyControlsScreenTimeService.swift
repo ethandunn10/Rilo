@@ -101,8 +101,9 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         }
     }
 
-    /// the daily limit being watched, in minutes (0 = none)
-    private var dailyLimit: Int = -1
+    /// the daily limit being watched, in minutes (0 = none). Starts from
+    /// the saved one, so opening Rilo doesn't register it all over again.
+    private var dailyLimit: Int = RiloShared.dailyArmedLimit
     /// the block windows registered with iOS
     private var blocks: [ScreenTimeRules.BlockWindow]? = nil
 
@@ -193,12 +194,21 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         /* the daily-limit rule: all the picked apps together, counted by iOS
            from midnight (today's use so far counts too) */
         if dailyLimit > 0, !sel.applicationTokens.isEmpty || !sel.categoryTokens.isEmpty {
-            events[.riloDailyLimit] = DeviceActivityEvent(applications: sel.applicationTokens,
-                                                          categories: sel.categoryTokens, webDomains: [],
-                                                          threshold: DateComponents(hour: dailyLimit / 60,
-                                                                                    minute: dailyLimit % 60),
-                                                          includesPastActivity: true)
+            func event(_ mins: Int) -> DeviceActivityEvent {
+                DeviceActivityEvent(applications: sel.applicationTokens, categories: sel.categoryTokens,
+                                    webDomains: [], threshold: DateComponents(hour: mins / 60, minute: mins % 60),
+                                    includesPastActivity: true)
+            }
+            events[.riloDailyLimit(dailyLimit)] = event(dailyLimit)
+            /* progress, so Home can say "45m left" (Rilo can't read usage) */
+            for m in RiloTokens.dailyProgressMarks(dailyLimit) { events[.riloDailyUsed(m)] = event(m) }
         }
+        /* a new limit starts a clean count: iOS re-sends everything from
+           midnight for the new events */
+        if RiloShared.dailyArmedLimit != max(0, dailyLimit) {
+            RiloShared.dailyUse = RiloShared.DailyUse(date: RiloShared.todayKey())
+        }
+        RiloShared.dailyArmedLimit = max(0, dailyLimit)
         do { try activity.startMonitoring(.riloDaily, during: schedule, events: events) }
         catch { track("screentime", "daily schedule failed: \(error.localizedDescription)") }
     }

@@ -101,8 +101,10 @@ extension AppState {
         if realScreenTime { RiloShared.kicked = [] }
         syncScreenTime(force: true)
         handleScreenTimeEvents()
-        /* a shield showed in the last 10 minutes: "unlock <app>?" */
-        openFromRecentShield()
+        /* a shield showed in the last 10 minutes: "unlock <app>?" (the
+           shield's "open rilo" lands here), and its backup notification
+           isn't needed any more */
+        if openFromRecentShield() { RiloNotifications.shared.cancelUnlockBackup() }
         /* the Live Activity (or anything else) opened Rilo mid-open */
         showRunningShieldSession()
         /* the calendar may have changed while away */

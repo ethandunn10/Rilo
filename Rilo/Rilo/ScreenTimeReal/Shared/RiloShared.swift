@@ -93,6 +93,16 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
                                             skin: "original", opensLeft: 3, limitedApps: 1, updatedAt: 0)
 }
 
+/// Switches the shield extensions need too (FeatureFlags is app-only).
+nonisolated enum RiloFlags {
+    /// The shield's "open rilo" opens Rilo itself on that app's "unlock it?"
+    /// (ShieldActionResponse.openParentalControlsApp, public since iOS
+    /// 26.5). A "👆 tap here to unlock …" notification is queued a moment
+    /// later as the backup; Rilo cancels it when it does open. false =
+    /// notification only, right away.
+    static let OPEN_RILO_DIRECT = true
+}
+
 nonisolated enum RiloShared {
     private static let RULES = "rilo.rules"
     private static let SESSION = "rilo.session"
@@ -191,10 +201,46 @@ nonisolated enum RiloShared {
 
     // MARK: the daily-limit rule (the monitor writes, the app reads)
 
-    /// the day (YYYY-MM-DD) the picked apps' total reached the daily limit
-    static var dailyLimitHit: String? {
-        get { AppGroup.defaults.string(forKey: "rilo.dailyLimitHit") }
-        set { AppGroup.defaults.set(newValue, forKey: "rilo.dailyLimitHit") }
+    /// What iOS has told the monitor about today's total on the picked
+    /// apps: progress every 15 minutes, and the limit itself. `hitLimit` is
+    /// the limit (in minutes) that was reached, so a hit at an old, lower
+    /// limit never locks against a new one.
+    nonisolated struct DailyUse: Codable, Equatable, Sendable {
+        var date: String = ""
+        var usedMins: Int = 0
+        var hitLimit: Int? = nil
+    }
+
+    static var dailyUse: DailyUse {
+        get {
+            let u = read("rilo.dailyUse", as: DailyUse.self) ?? DailyUse()
+            return u.date == todayKey() ? u : DailyUse(date: todayKey())
+        }
+        set { write("rilo.dailyUse", newValue) }
+    }
+
+    /// the monitor heard "at least `mins` today"
+    static func noteDailyUsed(_ mins: Int) {
+        var u = dailyUse
+        u.usedMins = max(u.usedMins, mins)
+        dailyUse = u
+    }
+
+    /// the monitor heard "the limit (`limit` minutes) is reached"
+    static func noteDailyLimitHit(_ limit: Int) {
+        var u = dailyUse
+        u.usedMins = max(u.usedMins, limit)
+        u.hitLimit = limit
+        dailyUse = u
+    }
+
+    /// The limit the daily events are registered for (0 = none). Saved, so
+    /// Rilo opening again doesn't register them again: every new
+    /// registration mid-day makes iOS count the day over from midnight,
+    /// and that is when a stale "reached" could fire.
+    static var dailyArmedLimit: Int {
+        get { AppGroup.defaults.integer(forKey: "rilo.dailyArmedLimit") }
+        set { AppGroup.defaults.set(newValue, forKey: "rilo.dailyArmedLimit") }
     }
 
     /// Whether an app's shield is up when nothing's locking it: with the
@@ -225,6 +271,9 @@ nonisolated enum RiloShared {
     }
 
     // MARK: notifications (the app writes, the shield reads)
+
+    /// the shield's "👆 tap here to unlock …" notification (one at a time)
+    static let UNLOCK_NOTE_ID = "rilo-unlock"
 
     private static let NOTIFY = "rilo.notificationsOn"
 

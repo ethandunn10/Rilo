@@ -63,6 +63,7 @@ extension AppState {
         /* every check-in starts at the top of the flow */
         setUnlockStep(.unlock, "checkIn via \(via)")
         unlockReason = nil
+        unlockIsPass = false
         banner = false
         track("checkin", "via \(via)")
         /* straight there: no slide to wait out (a slide in progress would
@@ -72,9 +73,12 @@ extension AppState {
 
     /// Rilo came to the front: if a shield showed in the last 10 minutes,
     /// straight to "unlock <app>?" (the shield saved it in the App Group)
-    func openFromRecentShield() {
-        guard let app = RiloShared.takeRecentShieldHit() else { return }
+    @discardableResult
+    func openFromRecentShield() -> Bool {
+        guard let app = RiloShared.takeRecentShieldHit() else { return false }
+        UnlockLog.add("opened from the shield")
         checkIn(app, via: "shield")
+        return true
     }
 
     /// the shield's notification, tapped: that app's unlock screen (and the
@@ -115,7 +119,26 @@ extension AppState {
     /// "unlock": Rilo's one thing to do instead first
     func unlockTapped() {
         guard unlockStep == .unlock else { UnlockLog.add("unlock tap ignored on \(unlockStep)"); return }
+        /* a locked app (no opens, daily limit, block time) only has the pass */
+        let lock = lockOf(currentApp)
+        guard !lock.locked && settingOf(currentApp).mode != .blocked else {
+            UnlockLog.add("unlock tap ignored: locked (\(lock.kind ?? "blocked"))")
+            return
+        }
         setUnlockStep(.instead, "unlock tapped")
+    }
+
+    /// the breathing before the emergency pass: always a full minute
+    static let PASS_BREATHE = 60
+
+    /// A locked app's "use my emergency pass": what for, then a minute of
+    /// breathing, then the pass. Only while there's one left today.
+    func passTapped() {
+        guard unlockStep == .unlock else { UnlockLog.add("pass tap ignored on \(unlockStep)"); return }
+        let lock = lockOf(currentApp)
+        guard lock.passable, passesLeft > 0 else { UnlockLog.add("pass tap: none left"); return }
+        unlockIsPass = true
+        setUnlockStep(.reason, "emergency pass")
     }
 
     /// "i still need it": what for
@@ -128,7 +151,7 @@ extension AppState {
     func unlockReasonPicked(_ r: CheckinReason) {
         guard unlockStep == .reason else { UnlockLog.add("reason tap ignored on \(unlockStep)"); return }
         unlockReason = r
-        breatheWait = checkInWait(currentApp)
+        breatheWait = unlockIsPass ? Self.PASS_BREATHE : checkInWait(currentApp)
         breatheStartedAt = JS.nowMs
         track("checkin", "\(r.label) · wait \(breatheWait)s")
         setUnlockStep(.breathe, "reason \(r.id), wait \(breatheWait)s")
@@ -160,12 +183,20 @@ extension AppState {
             UnlockLog.add("open tap ignored on \(unlockStep)")
             return
         }
-        let full = Double(settingOf(app).minutes)
-        let minutes = reason.id == "5more" ? min(5, full) : full
-        countOpen(app)
-        startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
-        setUnlockStep(.unlock, "opened \(Int(minutes)) min")
+        let minutes: Double
+        if unlockIsPass {
+            /* the pass: PASS_MINUTES, no opens spent, costs xp */
+            minutes = Limits.PASS_MINUTES
+            spendEmergencyPass(app, why: reason.label)
+        } else {
+            let full = Double(settingOf(app).minutes)
+            minutes = reason.id == "5more" ? min(5, full) : full
+            countOpen(app)
+            startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
+        }
+        setUnlockStep(.unlock, "opened \(Int(minutes)) min\(unlockIsPass ? " (pass)" : "")")
         unlockReason = nil
+        unlockIsPass = false
         /* a typed name Rilo knows: open the app for them (its URL scheme,
            a public API). Otherwise they go back to it themselves. */
         if canReopen(app) {
@@ -176,6 +207,7 @@ extension AppState {
 
     /// minutes this open will get (the open screen's "10 min, then...")
     func unlockMinutes(_ app: String) -> Int {
+        if unlockIsPass { return Int(Limits.PASS_MINUTES) }
         let full = settingOf(app).minutes
         return unlockReason?.id == "5more" ? min(5, full) : full
     }

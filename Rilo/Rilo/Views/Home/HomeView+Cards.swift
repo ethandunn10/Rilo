@@ -128,13 +128,11 @@ extension HomeView {
                     AppName(app: label)
                         .font(.fredoka(17, 600))
                         .foregroundStyle(RC.ink)
-                    if setting.mode == .limited {
+                    if setting.mode == .limited && state.planRule.kind == "opens" {
                         Opens(total: total, used: used, minutes: setting.minutes, size: 11, note: false)
-                        rowNote(locked ? "no opens left"
-                                       : "\(Limits.fmtOpens(max(0, total - used))) left · \(setting.minutes) min each")
-                    } else {
-                        rowNote(setting.mode == .blocked ? "blocked" : "free · counts toward your day")
                     }
+                    /* plain status for the plan's rule: what's left, or until when */
+                    rowNote(state.homeStatus(label))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -143,10 +141,8 @@ extension HomeView {
         }
         .buttonStyle(.tap)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("open \(Apps.name(label))")
-        .accessibilityValue(setting.mode == .limited
-            ? (locked ? "no opens left" : Opens.spoken(max(0, total - used), setting.minutes))
-            : setting.mode == .blocked ? "blocked" : "free, counts toward your day")
+        .accessibilityLabel("unlock \(Apps.name(label))")
+        .accessibilityValue(state.homeStatus(label))
     }
 
     private func rowNote(_ text: String) -> some View {
@@ -169,9 +165,14 @@ enum RiloReportContext {
                                     users: .all, devices: .init([.iPhone]))
     }
 
-    /// the extension is inside Rilo.app (it's added in Xcode by hand)
+    /// the extension is inside Rilo.app. Xcode made RiloReport an
+    /// ExtensionKit extension, which lives in Rilo.app/Extensions (not
+    /// PlugIns, where this used to look, so Home never showed it)
     static let installed: Bool = {
-        guard let dir = Bundle.main.builtInPlugInsURL else { return false }
-        return FileManager.default.fileExists(atPath: dir.appendingPathComponent("RiloReport.appex").path)
+        let app = Bundle.main.bundleURL
+        return ["Extensions", "PlugIns"].contains { folder in
+            FileManager.default.fileExists(atPath: app.appendingPathComponent(folder)
+                .appendingPathComponent("RiloReport.appex").path)
+        }
     }()
 }

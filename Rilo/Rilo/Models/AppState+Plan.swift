@@ -81,7 +81,55 @@ extension AppState {
     /// iOS said the picked apps' total today reached the daily limit
     /// (the monitor saves the day it happened)
     var dailyLimitHit: Bool {
-        planRule.kind == "daily" && RiloShared.dailyLimitHit == dateKey
+        guard planRule.kind == "daily" else { return false }
+        let u = RiloShared.dailyUse
+        /* only a hit at THIS limit, today: raising the limit unlocks */
+        return u.date == dateKey && planRule.dailyMins > 0 && u.hitLimit == planRule.dailyMins
+    }
+
+    /// minutes of the daily limit left today (in 15-minute steps, from
+    /// what iOS reported)
+    var dailyLimitLeft: Int {
+        max(0, planRule.dailyMins - RiloShared.dailyUse.usedMins)
+    }
+
+    /// Home's one line under an app: what's left, or until when it's locked
+    func homeStatus(_ app: String) -> String {
+        let setting = settingOf(app)
+        let lock = lockOf(app)
+        if setting.mode == .blocked { return "blocked" }
+        if setting.mode == .always { return "always allowed" }
+        if lock.locked {
+            switch lock.kind {
+            case "dailylimit": return "locked till midnight"
+            case "bedtime": return "unlocks at \(Addons.fmtClock(lock.until))"
+            case "school", "focus": return "locked till \(Addons.fmtClock(lock.until))"
+            default: return "no opens left today"
+            }
+        }
+        switch planRule.kind {
+        case "daily":
+            return "daily limit · \(Plan.fmtMins(Double(dailyLimitLeft))) left"
+        case "blocktime":
+            if let next = nextBlockStart { return "free till \(Addons.fmtClock(next))" }
+            return "free right now"
+        default:
+            if setting.mode != .limited { return "free right now" }
+            let left = availOf(app)
+            return "\(Limits.fmtOpens(left)) \(left == 1 ? "open" : "opens") left · \(setting.minutes) min each"
+        }
+    }
+
+    /// "HH:MM" the next school / bedtime lock starts today, if one does
+    var nextBlockStart: String? {
+        var starts: [Int] = []
+        if bedtime.on { starts.append(Addons.toMins(bedtime.from)) }
+        if school.on {
+            let key = Addons.SCHOOL_DAYS[Addons.dayIndexOf(Date())]
+            if school.days.contains(key) { starts.append(Addons.toMins(school.from)) }
+        }
+        guard let next = starts.filter({ $0 > nowMins }).min() else { return nil }
+        return String(format: "%02d:%02d", next / 60, next % 60)
     }
 
     /// one line for each rule's card

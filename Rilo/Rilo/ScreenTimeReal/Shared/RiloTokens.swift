@@ -206,13 +206,34 @@ extension DeviceActivityEvent.Name {
     nonisolated static func riloHalf(_ key: String) -> Self { Self("rilo.half.\(key)") }
     /// all of the session's minutes used: shield again
     nonisolated static func riloTimeUp(_ key: String) -> Self { Self("rilo.timeup.\(key)") }
-    /// the daily-limit rule: the picked apps' total today reached it
-    nonisolated static var riloDailyLimit: Self { Self("rilo.dailylimit") }
+    /// the daily-limit rule: the picked apps' total today reached the
+    /// limit (its minutes in the name, so a stale one can be told apart)
+    nonisolated static func riloDailyLimit(_ mins: Int) -> Self { Self("rilo.dailylimit.\(mins)") }
+    /// the daily-limit rule's progress: `mins` used so far today
+    nonisolated static func riloDailyUsed(_ mins: Int) -> Self { Self("rilo.dailyused.\(mins)") }
     /// the Shortcuts safety net for one app (RiloTokens.guardedKey)
     nonisolated static func riloGuard(_ key: String) -> Self { Self("rilo.guard.\(key)") }
 }
 
 extension RiloTokens {
+    /// the limit behind a "rilo.dailylimit.<mins>" event
+    nonisolated static func dailyLimitMins(_ event: DeviceActivityEvent.Name) -> Int? {
+        let raw = event.rawValue
+        return raw.hasPrefix("rilo.dailylimit.") ? Int(raw.dropFirst("rilo.dailylimit.".count)) : nil
+    }
+
+    /// the minutes behind a "rilo.dailyused.<mins>" event
+    nonisolated static func dailyUsedMins(_ event: DeviceActivityEvent.Name) -> Int? {
+        let raw = event.rawValue
+        return raw.hasPrefix("rilo.dailyused.") ? Int(raw.dropFirst("rilo.dailyused.".count)) : nil
+    }
+
+    /// the 15-minute progress marks under a daily limit
+    nonisolated static func dailyProgressMarks(_ limit: Int) -> [Int] {
+        guard limit > 15 else { return [] }
+        return Array(stride(from: 15, to: limit, by: 15))
+    }
+
     /// the lock kind behind a block-time window ("bedtime" / "school")
     nonisolated static func blockKind(_ activity: DeviceActivityName) -> String? {
         let parts = activity.rawValue.split(separator: ".")

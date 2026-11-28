@@ -176,7 +176,7 @@ enum DemoSeed {
         }
 
         switch screen {
-        case .shield, .intercept, .whyopen, .suggestion, .tired, .break:
+        case .shield, .intercept, .whyopen, .suggestion, .tired, .break, .checkin:
             state.session.app = "tiktok"
             state.opens = OpenCounts(date: state.dateKey, counts: ["tiktok": 4])
             /* sub-states of the pop-up (Intercept): */

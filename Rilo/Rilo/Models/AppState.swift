@@ -132,6 +132,9 @@ final class AppState {
     /// ignored, so one quick double tap can't run through two steps
     @ObservationIgnored var unlockStepAt: Double = 0
     var unlockReason: CheckinReason? = nil
+    /// this unlock is the emergency pass (a locked app: 60s breathing,
+    /// PASS_MINUTES, no opens spent)
+    var unlockIsPass = false
     var breatheWait: Int = Limits.WAIT_NORMAL
     var breatheStartedAt: Double = 0
     /// the session (by its start) already charged (AppState+Sessions)

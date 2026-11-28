@@ -78,8 +78,16 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
            got 2 minutes of use today with no Rilo session behind it. The
            automation is gone (or off), so put its shield back. */
         /* the daily-limit rule: the picked apps' total ran out */
-        if activity == .riloDaily, event == .riloDailyLimit {
-            RiloShared.dailyLimitHit = RiloShared.todayKey()
+        /* the daily-limit rule: 15-minute progress, and the limit itself.
+           The limit only locks if it's the limit Rilo is set to right now
+           (a stale event from an older, lower limit is ignored). */
+        if activity == .riloDaily, let mins = RiloTokens.dailyUsedMins(event) {
+            RiloShared.noteDailyUsed(mins)
+            return
+        }
+        if activity == .riloDaily, let limit = RiloTokens.dailyLimitMins(event) {
+            guard limit > 0, limit == RiloShared.dailyArmedLimit else { return }
+            RiloShared.noteDailyLimitHit(limit)
             lockAll("dailylimit")
             return
         }

@@ -29,6 +29,8 @@ struct CheckInView: View {
 
     /// "something else" walks their other hobbies and goals
     @State private var nth = 0
+    /// a reason in their own words
+    @State private var typed = ""
 
     static let REASONS = [
         CheckinReason(id: "bored", label: "bored", sub: ""),
@@ -86,9 +88,20 @@ struct CheckInView: View {
         RiloView(skin: state.chosenRilo, mood: stuck ? "letdown" : "coach", size: 190, talks: true)
         AppPill(app: app)
         if stuck {
-            outOfOpens(app, lock: lock)
-            Color.clear.frame(height: 6)
-            textButton("alright, close it") { state.checkInNeverMind(app, win: false) }
+            if lock.passable && state.passesLeft > 0 {
+                /* always a way back in: the emergency pass, once a day */
+                title(Self.stuckTitle(lock))
+                line(Self.stuckLine(lock) + "\nyou have 1 emergency pass: \(Int(Limits.PASS_MINUTES)) min.")
+                Color.clear.frame(height: 6)
+                PillButton(title: "use my emergency pass", fill: RC.ink, textColor: .white,
+                           action: tap("emergency pass") { state.passTapped() })
+                textButton("alright, close it", action: tap("close it") { state.checkInNeverMind(app, win: false) })
+            } else {
+                title("you're done for today. see you tomorrow.")
+                line(Self.stuckLine(lock))
+                Color.clear.frame(height: 6)
+                PillButton(title: "ok", action: tap("ok") { state.checkInNeverMind(app, win: false) })
+            }
         } else {
             title("unlock it?")
             if setting.mode == .limited {
@@ -121,12 +134,36 @@ struct CheckInView: View {
 
     @ViewBuilder
     private func reasonStep(_ app: String) -> some View {
-        RiloView(skin: state.chosenRilo, mood: "curious", size: 150, talks: true)
-        title("what's it for?")
+        let pass = state.unlockIsPass
+        RiloView(skin: state.chosenRilo, mood: pass ? "letdown" : "curious", size: 150, talks: true)
+        title(pass ? "ok. what's it for?" : "what's it for?")
         Color.clear.frame(height: 2)
         VStack(spacing: 10) {
-            ForEach(Self.REASONS) { r in
+            ForEach(Self.REASONS.filter { !pass || $0.id != "5more" }) { r in
                 PillButton(title: r.label, action: tap(r.label) { state.unlockReasonPicked(r) })
+            }
+            /* or say it in their own words */
+            HStack(spacing: 8) {
+                TextField("or type it", text: $typed)
+                    .font(.fredoka(18, 600))
+                    .foregroundStyle(RC.ink)
+                    .submitLabel(.go)
+                    .onSubmit { pickTyped() }
+                    .padding(.horizontal, 18)
+                    .frame(height: 50)
+                    .background(Capsule().fill(Color.white))
+                    .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
+                if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button(action: tap("typed reason") { pickTyped() }) {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 50, height: 50)
+                            .background(Circle().fill(RC.greenDeep))
+                    }
+                    .buttonStyle(.tap)
+                    .accessibilityLabel("go")
+                }
             }
         }
         textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
@@ -148,7 +185,7 @@ struct CheckInView: View {
             let secondsLeft = max(0, Int((Double(wait) - t).rounded(.up)))
 
             VStack(spacing: 20) {
-                RiloView(skin: state.chosenRilo, mood: AppState.breatheMood(wait), size: 120)
+                RiloView(skin: state.chosenRilo, mood: state.unlockIsPass ? "letdown" : AppState.breatheMood(wait), size: 120)
                 Spacer(minLength: 0)
                 ZStack {
                     Circle()
@@ -195,6 +232,13 @@ struct CheckInView: View {
         PillButton(title: launchable ? "open \(Apps.name(app))" : "unlock it", fill: RC.greenDeep, textColor: .white,
                    action: tap("open") { state.checkInOpen(app) })
         textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
+    }
+
+    private func pickTyped() {
+        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        typed = ""
+        state.unlockReasonPicked(CheckinReason(id: "custom", label: t, sub: ""))
     }
 
     // MARK: taps
@@ -263,34 +307,14 @@ struct CheckInView: View {
         .buttonStyle(.tap)
     }
 
-    @ViewBuilder
-    private func outOfOpens(_ app: String, lock: LockInfo) -> some View {
-        let passes = state.passesLeft
-        title(Self.stuckTitle(lock))
-        line(["bedtime", "school", "focus"].contains(lock.kind ?? "")
-             ? "it opens again at \(Addons.fmtClock(lock.until))."
-             : lock.kind == "dailylimit" ? "you hit your daily limit. it resets at midnight."
-             : "fresh opens at midnight.")
-        VStack(alignment: .leading, spacing: 6) {
-            Text("emergency pass")
-                .font(.fredoka(18, 700))
-                .foregroundStyle(RC.ink)
-            Text("\(Int(Limits.PASS_MINUTES)) minutes, no opens used. costs \(AppState.PASS_XP) xp. one a day.")
-                .font(.fredoka(15, 500))
-                .foregroundStyle(RC.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-            if lock.passable && passes > 0 {
-                PillButton(title: "use my emergency pass", fill: RC.ink, textColor: .white) { state.checkInPass(app) }
-                    .padding(.top, 4)
-            } else {
-                Text(passes > 0 ? "this lock can't be passed." : "you've used today's pass.")
-                    .font(.fredoka(15, 600))
-                    .foregroundStyle(RC.ink)
-            }
+    /// when a locked app opens again
+    static func stuckLine(_ lock: LockInfo) -> String {
+        switch lock.kind {
+        case "bedtime", "school", "focus": return "it opens again at \(Addons.fmtClock(lock.until))."
+        case "dailylimit": return "your daily limit resets at midnight."
+        case "blocked": return "it stays blocked."
+        default: return "fresh opens at midnight."
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .sticker(fill: RC.card, radius: 22, drop: 3)
     }
 
     static func stuckTitle(_ lock: LockInfo) -> String {

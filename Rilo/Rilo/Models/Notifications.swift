@@ -50,6 +50,13 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
         didSet { if let w = waitingUnlock, let onUnlock { waitingUnlock = nil; onUnlock(w) } }
     }
 
+    /// Rilo is open: the shield's backup notification isn't needed (still
+    /// waiting, or already in the list)
+    func cancelUnlockBackup() {
+        center.removePendingNotificationRequests(withIdentifiers: [RiloShared.UNLOCK_NOTE_ID])
+        center.removeDeliveredNotifications(withIdentifiers: [RiloShared.UNLOCK_NOTE_ID])
+    }
+
     /// Tell the shield whether a notification can follow "open rilo"
     /// (RiloShared.notificationsOn). On every return to Rilo and after the ask.
     func refreshAllowed() {
@@ -174,7 +181,13 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// show it even while the app is open (a banner over the app)
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        /* the shield's backup "tap here to unlock": Rilo is already open,
+           so it isn't needed */
+        if notification.request.identifier == RiloShared.UNLOCK_NOTE_ID {
+            await MainActor.run { cancelUnlockBackup() }
+            return []
+        }
+        return [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

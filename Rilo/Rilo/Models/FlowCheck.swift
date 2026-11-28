@@ -563,10 +563,57 @@ enum FlowCheck {
         ok("daily limit: apps are free, no shield till the limit",
            state.settingOf(ruleApp).mode == .free && state.screenTimeRules.apps[ruleApp]?.shielded == false
            && state.screenTimeRules.dailyMins == state.planRule.dailyMins)
-        RiloShared.dailyLimitHit = state.dateKey
-        ok("daily limit hit → locked, shield up", state.lockOf(ruleApp).kind == "dailylimit"
-           && state.screenTimeRules.apps[ruleApp]?.shielded == true)
-        RiloShared.dailyLimitHit = nil
+        /* the daily limit: only a hit at the CURRENT limit locks */
+        state.setDailyLimit(120)
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        ok("daily limit, nothing used → 2h left, unlocked", !state.lockOf(ruleApp).locked
+           && state.homeStatus(ruleApp) == "daily limit · 2h left", state.homeStatus(ruleApp))
+        RiloShared.noteDailyUsed(75)
+        ok("75m used → 45m left", state.homeStatus(ruleApp) == "daily limit · 45m left", state.homeStatus(ruleApp))
+        RiloShared.noteDailyLimitHit(60)
+        ok("BUG: a stale hit at an older 1h limit doesn't lock a 2h limit", !state.lockOf(ruleApp).locked)
+        RiloShared.noteDailyLimitHit(120)
+        ok("hit at the current limit → locked, shield up, 'locked till midnight'",
+           state.lockOf(ruleApp).kind == "dailylimit" && state.screenTimeRules.apps[ruleApp]?.shielded == true
+           && state.homeStatus(ruleApp) == "locked till midnight")
+        /* the emergency pass, from a daily-limit lock */
+        state.day.passes = 0
+        state.checkIn(ruleApp, via: "flowcheck"); await settle()
+        state.unlockTapped()
+        ok("locked: 'unlock' does nothing, only the pass", state.unlockStep == .unlock)
+        state.passTapped()
+        ok("pass → what for", state.unlockStep == .reason && state.unlockIsPass)
+        state.unlockReasonPicked(CheckinReason(id: "custom", label: "need directions", sub: ""))
+        ok("pass → 60s breathing", state.unlockStep == .breathe && state.breatheWait == 60)
+        state.breatheFinished(now: state.breatheStartedAt + 59_000)
+        ok("pass breathing can't end early", state.unlockStep == .breathe)
+        state.breatheFinished(now: state.breatheStartedAt + 60_000)
+        ok("pass → open screen, 5 min", state.unlockStep == .open && state.unlockMinutes(ruleApp) == Int(Limits.PASS_MINUTES))
+        let opens0 = state.opensTakenToday(ruleApp)
+        state.checkInOpen(ruleApp); await settle()
+        ok("pass used: a 5 min session, no open spent, none left", state.screen == .appopen && state.session.kind == "pass"
+           && state.opensTakenToday(ruleApp) == opens0 && state.passesLeft == 0)
+        state.finishSession(ruleApp, minutesUsed: 1); await settle()
+        state.checkIn(ruleApp, via: "flowcheck"); await settle()
+        state.passTapped()
+        ok("no pass left → stays on 'you're done for today'", state.unlockStep == .unlock && !state.unlockIsPass)
+        state.checkInNeverMind(ruleApp, win: false); await settle()
+        state.goTo(.home); await settle()
+        state.day.passes = 0
+        state.setDailyLimit(135)
+        ok("raise the limit → unlocked again", !state.lockOf(ruleApp).locked)
+        RiloShared.dailyUse = RiloShared.DailyUse(date: "2000-01-01")
+        ok("yesterday's hit never locks today", !state.lockOf(ruleApp).locked
+           && RiloShared.dailyUse.usedMins == 0)
+        ok("progress marks: none for 15m, 15/30/45 for 1h, never a 0 threshold",
+           RiloTokens.dailyProgressMarks(15).isEmpty && RiloTokens.dailyProgressMarks(60) == [15, 30, 45]
+           && !RiloTokens.dailyProgressMarks(480).contains(0))
+        ok("daily event names round-trip", RiloTokens.dailyLimitMins(.riloDailyLimit(90)) == 90
+           && RiloTokens.dailyUsedMins(.riloDailyUsed(30)) == 30 && RiloTokens.dailyLimitMins(.riloDailyUsed(30)) == nil)
+        ok("relock event names round-trip", RiloTokens.sessionEvent(.riloTimeUp(ruleApp))?.key == ruleApp
+           && RiloTokens.sessionEvent(.riloTimeUp(ruleApp))?.kind == "timeup")
+        ok("daily limit can't be set to 0", { state.setDailyLimit(0); return state.planRule.dailyMins >= 15 }())
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
         let bed0 = state.bedtime, school0 = state.school
         state.bedtime.on = false; state.school.on = false
         state.applyPlanRule("blocktime")
@@ -584,6 +631,20 @@ enum FlowCheck {
         state.planRule = PlanRule()
         ok("windows never cross midnight", ScreenTimeRules.blockWindows(bedtime: Bedtime(on: true, from: "22:00", to: "07:00"),
             school: School()).allSatisfy { $0.from < $0.to })
+
+        /* opening the app after an unlock: typed name → URL scheme, and the
+           scheme is declared in Info.plist (LSApplicationQueriesSchemes) */
+        let declared = Set((Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String]) ?? [])
+        for name in ["instagram", "youtube", "tiktok", "snapchat", "x", "twitter", "reddit", "facebook",
+                     "pinterest", "discord", "twitch", "netflix", "spotify"] {
+            let urls = AppMatch.urls(for: name)
+            ok("\(name) opens by URL scheme, declared in Info.plist",
+               !urls.isEmpty && urls.allSatisfy { declared.contains($0.scheme ?? "") },
+               urls.map(\.absoluteString).joined(separator: " "))
+        }
+        ok("instagram → instagram://", AppMatch.urls(for: "Instagram ").first?.absoluteString == "instagram://")
+        ok("youtube → youtube://", AppMatch.urls(for: "youtube").first?.absoluteString == "youtube://")
+        ok("a name rilo doesn't know → no launch (\"go back to it now\")", AppMatch.urls(for: "my bank").isEmpty)
 
         /* the reality check */
         ok("reality check: 4h a day → 15 years", RealityCheckView.fmtYears(RealityCheckView.years(hoursPerDay: 4)) == "15")
