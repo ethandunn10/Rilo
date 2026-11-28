@@ -37,14 +37,16 @@ nonisolated final class ShieldActionExtension: ShieldActionDelegate {
         notify(key) { finish(.close) }
     }
 
-    /// "tap to unlock instagram", from Rilo, right now. The name is the one
+    /// "👆 tap here to unlock instagram", from Rilo, right now (no trigger:
+    /// delivered the moment it's added). The name is the one
     /// they typed in Rilo (Apple never tells Rilo it), else "your app".
     private func notify(_ key: String, then done: @escaping @Sendable () -> Void) {
         let content = UNMutableNotificationContent()
         content.title = "rilo"
-        content.body = "tap to unlock \(RiloShared.userName(key) ?? "your app")"
+        content.body = "👆 tap here to unlock \(RiloShared.userName(key) ?? "your app")"
         content.sound = .default
         content.interruptionLevel = .timeSensitive
+        content.relevanceScore = 1
         content.threadIdentifier = "rilo-unlock"
         content.userInfo = ["rilo.unlock": key]
         /* the same id each time: a newer one replaces the old one */

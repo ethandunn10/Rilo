@@ -36,17 +36,7 @@ struct YourPlanView: View {
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, 22)
 
-                TabView(selection: $page) {
-                    ForEach(Self.CARDS, id: \.kind) { c in
-                        card(c.kind, icon: c.icon, title: c.title)
-                            .padding(.horizontal, 22)
-                            .padding(.bottom, 44)
-                            .tag(c.kind)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .always))
-                .indexViewStyle(.page(backgroundDisplayMode: .always))
-                .frame(maxHeight: 330)
+                carousel
 
                 Spacer(minLength: 0)
                 pinned
@@ -65,6 +55,80 @@ struct YourPlanView: View {
         }
     }
 
+    // MARK: the three cards: the next ones peek in at the sides, ‹ › and
+    // the dots move between them, and a line says there's more
+
+    /// how much of the cards either side shows
+    static let PEEK: CGFloat = 34
+
+    private var carousel: some View {
+        let kinds = Self.CARDS.map(\.kind)
+        let i = kinds.firstIndex(of: page) ?? 0
+        return VStack(spacing: 10) {
+            ZStack {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(Self.CARDS, id: \.kind) { c in
+                            card(c.kind, icon: c.icon, title: c.title)
+                                .containerRelativeFrame(.horizontal)
+                                .id(c.kind)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .contentMargins(.horizontal, Self.PEEK + 8, for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: Binding(get: { page.isEmpty ? nil : page },
+                                            set: { if let k = $0 { page = k } }))
+                .frame(height: 300)
+
+                /* ‹ › over the peeking edges */
+                HStack {
+                    chevron("chevron.left", enabled: i > 0, label: "previous plan") { move(-1) }
+                    Spacer()
+                    chevron("chevron.right", enabled: i < kinds.count - 1, label: "next plan") { move(1) }
+                }
+                .padding(.horizontal, 4)
+            }
+
+            HStack(spacing: 10) {
+                ForEach(kinds, id: \.self) { k in
+                    Circle()
+                        .fill(k == page ? RC.ink : RC.ink.opacity(0.28))
+                        .frame(width: 11, height: 11)
+                        .onTapGesture { withAnimation { page = k } }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("plan \(i + 1) of \(kinds.count)")
+            Text("swipe to see other plans")
+                .font(.fredoka(15, 600))
+                .foregroundStyle(RC.ink2)
+        }
+    }
+
+    private func move(_ by: Int) {
+        let kinds = Self.CARDS.map(\.kind)
+        let i = (kinds.firstIndex(of: page) ?? 0) + by
+        guard kinds.indices.contains(i) else { return }
+        withAnimation(.easeOut(duration: 0.3)) { page = kinds[i] }
+    }
+
+    private func chevron(_ symbol: String, enabled: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(RC.ink)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.white))
+                .overlay(Circle().strokeBorder(RC.line, lineWidth: 2))
+        }
+        .buttonStyle(.tap)
+        .opacity(enabled ? 1 : 0)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
     // MARK: one rule
 
     private func card(_ kind: String, icon: String, title: String) -> some View {
@@ -72,9 +136,14 @@ struct YourPlanView: View {
         let pick = state.recommendedRule == kind
         return Button { state.applyPlanRule(kind) } label: {
             VStack(spacing: 12) {
-                Text(pick ? "rilo's pick" : " ")
-                    .font(.fredoka(14, 600))
-                    .foregroundStyle(RC.greenDeep)
+                Text("rilo's pick")
+                    .font(.fredoka(13, 700))
+                    .foregroundStyle(.white)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 10)
+                    .background(Capsule().fill(RC.greenDeep))
+                    .opacity(pick ? 1 : 0)
+                    .accessibilityHidden(!pick)
                 Image(systemName: icon)
                     .font(.system(size: 46, weight: .semibold))
                     .foregroundStyle(on ? RC.greenDeep : RC.ink)

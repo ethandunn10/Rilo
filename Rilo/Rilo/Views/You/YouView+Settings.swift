@@ -100,6 +100,21 @@ extension YouView {
                             .foregroundStyle(RC.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    /* the unlock flow's last steps, for phone testing */
+                    let unlock = UnlockLog.lines.suffix(15)
+                    if !unlock.isEmpty {
+                        DisclosureGroup {
+                            Text(unlock.joined(separator: "\n"))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(RC.ink2)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } label: {
+                            Text("unlock log").font(.inter(12, 700)).foregroundStyle(RC.ink2)
+                        }
+                        .tint(RC.ink2)
+                    }
                 }
             } else {
                 AppPicker(apps: $s.apps, sheet: $appSheet, refused: $refused,

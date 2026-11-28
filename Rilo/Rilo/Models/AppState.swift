@@ -128,6 +128,9 @@ final class AppState {
     /// where the unlock flow is (CheckInView draws this step), its reason,
     /// and the breathing's length and start (AppState+CheckIn)
     var unlockStep: UnlockStep = .unlock
+    /// when the step last changed: taps in the first moment after are
+    /// ignored, so one quick double tap can't run through two steps
+    @ObservationIgnored var unlockStepAt: Double = 0
     var unlockReason: CheckinReason? = nil
     var breatheWait: Int = Limits.WAIT_NORMAL
     var breatheStartedAt: Double = 0

@@ -73,7 +73,8 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
 
         var subtitle = Self.subtitle(rules: rules, rule: rule, kicked: kicked,
                                      notifications: RiloShared.notificationsOn)
-        if let hits { subtitle += " · rilo stopped you \(hits)x today" }
+        /* a blank line, then the count with its face */
+        if let hits { subtitle += "\n\nrilo stopped you \(hits)x today \(Self.face(hits))" }
 
         /* always light, whatever the phone's mode: a light blur under
            Rilo's cream (nil means the system's own material, which is dark
@@ -94,6 +95,17 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
     static func canOpen(_ rules: SharedRules, _ rule: SharedApp?) -> Bool {
         guard let rule, rules.scheduleKind == nil, rule.lockKind == nil else { return false }
         return rule.mode == "limited" && rule.opensLeft > 0
+    }
+
+    /// 1 👀 · 2–3 😬 · 4–5 😤 · 6–9 😡 · 10+ 🫠
+    static func face(_ n: Int) -> String {
+        switch n {
+        case ..<2: return "👀"
+        case 2...3: return "😬"
+        case 4...5: return "😤"
+        case 6...9: return "😡"
+        default: return "🫠"
+        }
     }
 
     /// why it's locked, always ending in "open rilo"

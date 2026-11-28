@@ -114,6 +114,10 @@ enum DemoSeed {
         if arguments.contains("-settingscheck") {
             Task { @MainActor in await SettingsCheck.run(state) }
         }
+        /* -unlockwalk: the real unlock screens, step by step (UnlockWalk) */
+        if arguments.contains("-unlockwalk") {
+            Task { @MainActor in await UnlockWalk.run(state) }
+        }
         /* -flowcheck: walk every flow in code, see Models/FlowCheck */
         if arguments.contains("-flowcheck") {
             Task { @MainActor in await FlowCheck.run(state) }

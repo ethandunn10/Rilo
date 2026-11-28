@@ -29,7 +29,7 @@ struct PermissionView: View {
                         BackButton { state.goTo(real ? .name : .pickapps, dir: .back) }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         RiloView(skin: AppState.OG_SKIN, mood: denied ? "letdown" : "coach",
-                                 size: denied ? 190 : 120, talks: true)
+                                 size: 190, talks: true)
                         Text(denied
                              ? (real ? "i need screen time to put limits on your apps. it stays on your phone."
                                      : "no problem. i'll go off your hours and your goal instead.")
@@ -43,11 +43,11 @@ struct PermissionView: View {
                             .accessibilityAddTraits(.isHeader)
                             .id(denied)
                             .rise(0.1, duration: 0.5)
-                        if !denied { hint }
                         Spacer(minLength: 0)
+                        if !denied { hint }
                         buttons
                     }
-                    .padding(.top, WebLayout.top(denied ? 72 : 52))
+                    .padding(.top, WebLayout.top(72))
                     .padding(.horizontal, 24)
                     .padding(.bottom, WebLayout.bottom(34 + 16))   // --tail + the column gap
                     .frame(minHeight: geo.size.height)
@@ -83,20 +83,10 @@ struct PermissionView: View {
         }
     }
 
-    /// What's coming, like a picture in a how-to: a drawing of Apple's
-    /// Screen Time pop-up (it does nothing when tapped) with a curved green
-    /// arrow on its "Continue", then the promise. The real "allow" button
-    /// below brings up Apple's real one.
+    /// The promise, then a curved green arrow pointing down at "allow"
+    /// (Rilo's own button, just below), which brings up Apple's pop-up.
     private var hint: some View {
-        VStack(spacing: 14) {
-            PopupPicture()
-                .overlay(alignment: .bottomLeading) {
-                    CurvedArrow(reduce: reduce)
-                        .frame(width: 92, height: 78)
-                        /* tip lands on the middle of "Continue" */
-                        .offset(x: 6, y: 70)
-                }
-                .padding(.bottom, 64)
+        VStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 15, weight: .bold))
@@ -108,6 +98,8 @@ struct PermissionView: View {
             .padding(.vertical, 10)
             .padding(.horizontal, 14)
             .background(Capsule().fill(Color.white.opacity(0.9)))
+            CurvedArrow(reduce: reduce)
+                .frame(width: 90, height: 84)
         }
         .rise(0.25, duration: 0.5)
     }
@@ -298,50 +290,7 @@ private struct SystemSheet: View {
 }
 #endif
 
-/// A drawing of Apple's Screen Time pop-up, for the how-to on the permission
-/// screen. Not a real alert and not tappable (it sits inside the page, no
-/// dimmed backdrop); the real one comes from "allow".
-private struct PopupPicture: View {
-    private let hair = Color(.sRGB, red: 60 / 255, green: 60 / 255, blue: 67 / 255, opacity: 0.29)
-    private let blue = Color(hex: "#007AFF")
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text("\u{201C}Rilo\u{201D} Would Like to Access Screen Time")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.black)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 18)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
-            hair.frame(height: 1)
-            HStack(spacing: 0) {
-                Text("Continue")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(RC.green.opacity(0.22))
-                hair.frame(width: 1, height: 44)
-                Text("Don't Allow")
-                    .font(.system(size: 17))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-            }
-            .foregroundStyle(blue)
-        }
-        .frame(width: 270)
-        .background(Color(.sRGB, red: 250 / 255, green: 250 / 255, blue: 250 / 255, opacity: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(RC.line.opacity(0.25), lineWidth: 1))
-        .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("next, iPhone asks if Rilo can use Screen Time. tap continue.")
-    }
-}
-
-/// a hand-drawn green arrow curving up into the pop-up's "Continue"
+/// a hand-drawn green arrow curving down onto the "allow" button
 private struct CurvedArrow: View {
     let reduce: Bool
 
@@ -351,21 +300,22 @@ private struct CurvedArrow: View {
             let k = reduce ? 0 : Motion.keyframes([(0, 0), (0.5, 1), (1, 0)], p, ease: Motion.easeInOut)
             Canvas { g, size in
                 let w = size.width, h = size.height
-                let tip = CGPoint(x: w * 0.78, y: 4)
+                let tip = CGPoint(x: w * 0.5, y: h - 4)
                 var line = Path()
-                line.move(to: CGPoint(x: 6, y: h - 6))
-                line.addQuadCurve(to: tip, control: CGPoint(x: w * 0.1, y: h * 0.15))
+                line.move(to: CGPoint(x: w - 8, y: 6))
+                line.addQuadCurve(to: tip, control: CGPoint(x: w * 0.05, y: h * 0.1))
                 g.stroke(line, with: .color(RC.greenDeep), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                /* the head, pointing up and right along the curve's end */
+                /* the head, pointing down */
                 var head = Path()
-                head.move(to: CGPoint(x: tip.x - 16, y: tip.y + 2))
+                head.move(to: CGPoint(x: tip.x - 13, y: tip.y - 12))
                 head.addLine(to: tip)
-                head.addLine(to: CGPoint(x: tip.x - 6, y: tip.y + 16))
+                head.addLine(to: CGPoint(x: tip.x + 12, y: tip.y - 14))
                 g.stroke(head, with: .color(RC.greenDeep),
                          style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
-            .offset(x: -3 * k, y: 4 * k)
+            .offset(y: 5 * k)
         }
         .accessibilityHidden(true)
     }
 }
+

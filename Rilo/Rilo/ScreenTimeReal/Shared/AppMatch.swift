@@ -36,8 +36,13 @@ nonisolated enum AppMatch {
         KnownApp(id: "spotify", name: "spotify", schemes: ["spotify://"]),
     ]
 
+    /// other things people type for the same app
+    static let ALIASES = ["twitter": "x", "insta": "instagram", "ig": "instagram", "yt": "youtube",
+                          "fb": "facebook", "snap": "snapchat"]
+
     static func known(_ id: String?) -> KnownApp? {
-        guard let id else { return nil }
+        guard let raw = id?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else { return nil }
+        let id = ALIASES[raw] ?? raw
         return KNOWN.first { $0.id == id }
     }
 

@@ -43,21 +43,28 @@ struct CheckInView: View {
 
         ZStack {
             SkyView(hills: .low)
-            switch step {
-            case .unlock: page { unlockStep(app) }
-            case .instead: page { insteadStep(app) }
-            case .reason: page { reasonStep(app) }
-            case .breathe: breatheStep(app)
-            case .open: page { openStep(app) }
+            /* each step is its own view (.id), and logs when it's really
+               on screen, so the log shows whether a step was seen */
+            ZStack {
+                switch step {
+                case .unlock: page { unlockStep(app) }
+                case .instead: page { insteadStep(app) }
+                case .reason: page { reasonStep(app) }
+                case .breathe: breatheStep(app)
+                case .open: page { openStep(app) }
+                }
             }
+            .id(step)
         }
-        .animation(.easeOut(duration: 0.2), value: step)
+        /* the step's screen is what's drawn now (logged from the body's own
+           update, so a step that changes without being drawn shows up) */
+        .onChange(of: step, initial: true) { _, now in UnlockLog.add("shown \(now.rawValue)") }
         /* the breathing only counts if they stay: leaving cancels it */
         .onChange(of: scenePhase) { _, phase in
             if state.unlockStep == .breathe && phase != .active { state.breatheCancelled() }
         }
         .onDisappear {
-            if state.unlockStep == .breathe { state.unlockStep = .unlock }
+            if state.unlockStep == .breathe { state.setUnlockStep(.unlock, "screen went away mid-breath") }
         }
         .task(id: state.breatheStartedAt) {
             guard state.unlockStep == .breathe else { return }
@@ -89,8 +96,8 @@ struct CheckInView: View {
                       minutes: setting.minutes, size: 18, align: .center)
             }
             Color.clear.frame(height: 6)
-            PillButton(title: "unlock", fill: RC.greenDeep, textColor: .white) { state.unlockTapped() }
-            textButton("never mind") { state.checkInNeverMind(app) }
+            PillButton(title: "unlock", fill: RC.greenDeep, textColor: .white, action: tap("unlock") { state.unlockTapped() })
+            textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
         }
     }
 
@@ -105,10 +112,9 @@ struct CheckInView: View {
             .id(idea)
             .transition(.opacity)
         Color.clear.frame(height: 6)
-        PillButton(title: "ok, i'll do that", fill: RC.greenDeep, textColor: .white) {
-            state.checkInDidInstead(app, task: idea)
-        }
-        textButton("i still need it") { state.insteadStillNeed() }
+        PillButton(title: "ok, i'll do that", fill: RC.greenDeep, textColor: .white,
+                   action: tap("ok, i'll do that") { state.checkInDidInstead(app, task: idea) })
+        textButton("i still need it", action: tap("i still need it") { state.insteadStillNeed() })
     }
 
     // MARK: what for
@@ -120,10 +126,10 @@ struct CheckInView: View {
         Color.clear.frame(height: 2)
         VStack(spacing: 10) {
             ForEach(Self.REASONS) { r in
-                PillButton(title: r.label) { state.unlockReasonPicked(r) }
+                PillButton(title: r.label, action: tap(r.label) { state.unlockReasonPicked(r) })
             }
         }
-        textButton("never mind") { state.checkInNeverMind(app) }
+        textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
     }
 
     // MARK: breathe
@@ -165,7 +171,7 @@ struct CheckInView: View {
                 title(breathingIn ? "breathe in" : "breathe out")
                 Spacer(minLength: 0)
                 line("stay here. leaving starts it over.")
-                textButton("never mind") { state.checkInNeverMind(app) }
+                textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
             }
             .padding(.horizontal, 24)
             .padding(.top, WebLayout.top(28))
@@ -177,6 +183,8 @@ struct CheckInView: View {
 
     @ViewBuilder
     private func openStep(_ app: String) -> some View {
+        /* a typed name Rilo knows (instagram, youtube, …): Rilo opens it */
+        let launchable = state.canReopen(app)
         RiloView(skin: state.chosenRilo, mood: "coach", size: 190, talks: true)
         AppPill(app: app)
         /* the name they typed, else "it": never Apple's label mid-sentence */
@@ -184,9 +192,28 @@ struct CheckInView: View {
               ? "go back to it now" : "go back to \(Apps.name(app)) now")
         line("\(state.unlockMinutes(app)) min, then i lock it again.")
         Color.clear.frame(height: 6)
-        PillButton(title: "unlock it", fill: RC.greenDeep, textColor: .white) { state.checkInOpen(app) }
-        textButton("never mind") { state.checkInNeverMind(app) }
+        PillButton(title: launchable ? "open \(Apps.name(app))" : "unlock it", fill: RC.greenDeep, textColor: .white,
+                   action: tap("open") { state.checkInOpen(app) })
+        textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
     }
+
+    // MARK: taps
+
+    /// A tap in the first moment after the step changed is the same finger
+    /// still on its way down from the step before: ignore it (and log it).
+    private func tap(_ what: String, _ action: @escaping () -> Void) -> () -> Void {
+        {
+            let since = JS.nowMs - state.unlockStepAt
+            if since < Self.TAP_SETTLE_MS {
+                UnlockLog.add("tap '\(what)' ignored, \(Int(since))ms after the step changed")
+                return
+            }
+            UnlockLog.add("tap '\(what)' on \(state.unlockStep.rawValue)")
+            action()
+        }
+    }
+
+    static let TAP_SETTLE_MS: Double = 350
 
     // MARK: pieces (one font family, three sizes, Rilo's own buttons)
 

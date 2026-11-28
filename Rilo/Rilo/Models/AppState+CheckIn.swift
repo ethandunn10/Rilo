@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The one check-in, however they got there (real Screen Time):
 ///   the shield             "rilo locked tiktok" → they open Rilo within 10
@@ -9,6 +10,30 @@ import Foundation
 /// All of them land on CheckInView for that app ("unlock tiktok?"), once.
 /// The open is counted only when they really open it.
 nonisolated enum UnlockStep: String, Sendable { case unlock, instead, reason, breathe, open }
+
+/// What the unlock flow did, step by step: to Xcode's console (Logger,
+/// category "unlock") and the last 60 lines on the phone, readable in
+/// You ▸ advanced ▸ unlock log. Each step's screen also logs when it's
+/// really on screen ("shown …"), so a step that ran without being seen
+/// shows up as a gap.
+nonisolated enum UnlockLog {
+    private static let KEY = "rilo.unlockLog"
+    private static let logger = Logger(subsystem: "com.ethandunn.Rilo", category: "unlock")
+
+    static func add(_ line: String) {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss.SSS"
+        let stamped = "\(f.string(from: Date())) \(line)"
+        logger.notice("\(stamped, privacy: .public)")
+        var list = UserDefaults.standard.stringArray(forKey: KEY) ?? []
+        list.append(stamped)
+        UserDefaults.standard.set(Array(list.suffix(60)), forKey: KEY)
+    }
+
+    static var lines: [String] { UserDefaults.standard.stringArray(forKey: KEY) ?? [] }
+
+    static func clear() { UserDefaults.standard.removeObject(forKey: KEY) }
+}
 
 extension AppState {
     /// two routes firing for the same app inside this window are one check-in
@@ -36,7 +61,7 @@ extension AppState {
         lastCheckIn = (app, now)
         session.app = app
         /* every check-in starts at the top of the flow */
-        unlockStep = .unlock
+        setUnlockStep(.unlock, "checkIn via \(via)")
         unlockReason = nil
         banner = false
         track("checkin", "via \(via)")
@@ -76,58 +101,77 @@ extension AppState {
         wait <= 10 ? "coach" : wait < 45 ? "letdown" : "angry"
     }
 
+    /// The one place the step changes, logged (UnlockLog) with why.
+    func setUnlockStep(_ next: UnlockStep, _ why: String) {
+        UnlockLog.add("\(unlockStep.rawValue) → \(next.rawValue) (\(why))")
+        unlockStep = next
+        unlockStepAt = JS.nowMs
+    }
+
     // MARK: the unlock flow, one step at a time
     // unlock → instead → reason → breathe → open. Each step only moves on
     // from the one before it, so nothing can be skipped.
 
     /// "unlock": Rilo's one thing to do instead first
     func unlockTapped() {
-        guard unlockStep == .unlock else { return }
-        unlockStep = .instead
+        guard unlockStep == .unlock else { UnlockLog.add("unlock tap ignored on \(unlockStep)"); return }
+        setUnlockStep(.instead, "unlock tapped")
     }
 
     /// "i still need it": what for
     func insteadStillNeed() {
-        guard unlockStep == .instead else { return }
-        unlockStep = .reason
+        guard unlockStep == .instead else { UnlockLog.add("still-need tap ignored on \(unlockStep)"); return }
+        setUnlockStep(.reason, "i still need it")
     }
 
     /// a reason: the breathing, as long as today's opens of this app say
     func unlockReasonPicked(_ r: CheckinReason) {
-        guard unlockStep == .reason else { return }
+        guard unlockStep == .reason else { UnlockLog.add("reason tap ignored on \(unlockStep)"); return }
         unlockReason = r
         breatheWait = checkInWait(currentApp)
         breatheStartedAt = JS.nowMs
         track("checkin", "\(r.label) · wait \(breatheWait)s")
-        unlockStep = .breathe
+        setUnlockStep(.breathe, "reason \(r.id), wait \(breatheWait)s")
     }
 
     /// the breathing ran its whole length (checked against the clock)
     func breatheFinished(now: Double = JS.nowMs) {
         guard unlockStep == .breathe,
-              now - breatheStartedAt >= Double(breatheWait) * 1000 - 50 else { return }
-        unlockStep = .open
+              now - breatheStartedAt >= Double(breatheWait) * 1000 - 50 else {
+            UnlockLog.add("breathe finish ignored on \(unlockStep) after \(Int(now - breatheStartedAt))ms of \(breatheWait)s")
+            return
+        }
+        setUnlockStep(.open, "breathed \(breatheWait)s")
     }
 
     /// they left during the breathing: it starts over, from home
     func breatheCancelled() {
         guard unlockStep == .breathe else { return }
         track("checkin", "left during the breathing")
-        unlockStep = .unlock
+        setUnlockStep(.unlock, "left during the breathing")
         go(.home, dir: .back)
     }
 
     /// The open screen's button: one open (the app's minutes, or 5 for
-    /// "5 more") and the session screen. Rilo doesn't launch the app;
-    /// they go back to it themselves.
+    /// "5 more"), the session screen, and the app itself when its typed
+    /// name is one Rilo can open (AppMatch.KNOWN).
     func checkInOpen(_ app: String) {
-        guard unlockStep == .open, let reason = unlockReason else { return }
+        guard unlockStep == .open, let reason = unlockReason else {
+            UnlockLog.add("open tap ignored on \(unlockStep)")
+            return
+        }
         let full = Double(settingOf(app).minutes)
         let minutes = reason.id == "5more" ? min(5, full) : full
         countOpen(app)
         startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
-        unlockStep = .unlock
+        setUnlockStep(.unlock, "opened \(Int(minutes)) min")
         unlockReason = nil
+        /* a typed name Rilo knows: open the app for them (its URL scheme,
+           a public API). Otherwise they go back to it themselves. */
+        if canReopen(app) {
+            UnlockLog.add("launching \(Apps.name(app))")
+            reopenApp(app)
+        }
     }
 
     /// minutes this open will get (the open screen's "10 min, then...")
