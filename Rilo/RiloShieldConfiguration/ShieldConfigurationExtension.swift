@@ -44,25 +44,20 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
 
     /// Apple lets a shield set: the background colour and blur, one icon,
     /// the title and subtitle (text + colour), and two buttons' labels and
-    /// colours. Nothing else: no fonts, no layout, no icon size, no extra
-    /// buttons, and it can't tick by itself. Every colour is set here (a
-    /// default one turns white in dark mode).
+    /// colours. Nothing else. Every colour is set here (a default one turns
+    /// white in dark mode).
     ///
-    /// Can open: "hey. instagram again?" / "2 opens left today · 10 min each"
-    ///   / "open instagram (5s)" / "never mind". After the first tap the
-    ///   shield is redrawn with the seconds left ("hold on. 5 seconds."),
-    ///   then "open instagram" once the wait is over (ShieldActionExtension).
-    /// Locked (no opens, blocked, bedtime / school / focus): "talk to rilo",
-    ///   which opens Rilo's check-in.
+    /// The default blocking, no setup needed. Always the same two buttons:
+    ///   "rilo locked tiktok" / "3 opens left today"
+    ///   [talk to rilo]  → a notification; tapping it opens Rilo's check-in
+    ///                     for this app (ShieldActionExtension)
+    ///   [close app]     → closes it; a win, counted when Rilo opens
     private func make(name: String, key: String?) -> ShieldConfiguration {
         let app = name.lowercased()
         let rules = RiloShared.rules
         let rule = key.flatMap { rules.apps[$0] }
         let kicked = key.map { RiloShared.kicked.contains($0) } ?? false
-        let lockKind = rules.scheduleKind ?? rule?.lockKind
         let canOpen = Self.canOpen(rules, rule)
-        let wait = RiloShared.waitSeconds(rule, strict: rules.strict)
-        let left = canOpen ? key.flatMap { RiloShared.waitLeft($0, rule, strict: rules.strict) } : nil
 
         let skin = RiloShared.widget?.skin ?? "original"
         let mood = !canOpen || kicked ? "letdown" : "coach"
@@ -71,37 +66,15 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
         let icon = UIImage(named: "rilo-shield-\(skin)-\(mood)") ?? UIImage(named: "rilo-shield-original-\(mood)")
             ?? UIImage(named: "rilo-original-\(mood)")
 
-        let title: String
-        let subtitle: String
-        let primary: String
-        if !canOpen {
-            let why = lockKind ?? (rule?.mode == "blocked" ? "blocked" : "noopens")
-            title = Self.title(app: app, lockKind: why, kicked: kicked)
-            subtitle = Self.subtitle(rules: rules, rule: rule, lockKind: why, kicked: kicked)
-            primary = "talk to rilo"
-        } else if let left, left > 0 {
-            title = "hold on. \(left) \(left == 1 ? "second" : "seconds")."
-            subtitle = "take a breath. tap open when it's up.\n\(Self.opensText(rule?.opensLeft ?? 0, rule?.minutesPerOpen ?? 0))"
-            primary = "open \(app) (\(left)s)"
-        } else if left == 0 {
-            title = "okay. \(app) is yours."
-            subtitle = Self.opensText(rule?.opensLeft ?? 0, rule?.minutesPerOpen ?? 0)
-            primary = "open \(app)"
-        } else {
-            title = Self.title(app: app, lockKind: nil, kicked: kicked)
-            subtitle = Self.opensText(rule?.opensLeft ?? 0, rule?.minutesPerOpen ?? 0)
-            primary = "open \(app) (\(wait)s)"
-        }
-
         return ShieldConfiguration(
             backgroundBlurStyle: nil,
             backgroundColor: Self.cream,
             icon: icon,
-            title: .init(text: title, color: Self.ink),
-            subtitle: .init(text: subtitle, color: Self.ink2),
-            primaryButtonLabel: .init(text: primary, color: .white),
+            title: .init(text: "rilo locked \(app)", color: Self.ink),
+            subtitle: .init(text: Self.subtitle(rules: rules, rule: rule, kicked: kicked), color: Self.ink2),
+            primaryButtonLabel: .init(text: "talk to rilo", color: .white),
             primaryButtonBackgroundColor: Self.green,
-            secondaryButtonLabel: .init(text: "never mind", color: Self.ink))
+            secondaryButtonLabel: .init(text: "close app", color: Self.ink))
     }
 
     /// same rule as ShieldActionExtension.canOpen: a Limited app with an
@@ -111,33 +84,27 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
         return rule.mode == "limited" && rule.opensLeft > 0
     }
 
-    static func title(app: String, lockKind: String?, kicked: Bool) -> String {
-        switch lockKind {
-        case "bedtime": return "bedtime. \(app) can wait."
-        case "school": return "school hours. \(app) can wait."
-        case "focus": return "focus block. \(app) can wait."
-        case "blocked": return "\(app) is blocked."
-        case "noopens", "halfstranded": return "no opens left for \(app)."
-        default: return kicked ? "time's up on \(app)." : "hey. \(app) again?"
+    /// one short line under the title: how many opens are left, or why
+    /// there are none
+    static func subtitle(rules: SharedRules, rule: SharedApp?, kicked: Bool) -> String {
+        if let kind = rules.scheduleKind ?? rule?.lockKind,
+           ["bedtime", "school", "focus"].contains(kind) {
+            let what = kind == "focus" ? "focus block" : kind == "school" ? "school hours" : "bedtime"
+            return rules.scheduleKind != nil ? "\(what) · opens again at \(fmtClock(rules.scheduleUntil))" : what
         }
+        if rule?.mode == "blocked" || rule?.lockKind == "blocked" { return "blocked today" }
+        if kicked { return "time's up. " + opensText(rule?.opensLeft ?? 0) }
+        if rule?.mode == "limited" { return opensText(rule?.opensLeft ?? 0) }
+        return "tell rilo what it's for first"
     }
 
-    static func subtitle(rules: SharedRules, rule: SharedApp?, lockKind: String?, kicked: Bool) -> String {
-        if rules.scheduleKind != nil { return "opens again at \(fmtClock(rules.scheduleUntil))." }
-        switch lockKind {
-        case "blocked": return "talk to rilo if it's an emergency."
-        case "noopens", "halfstranded": return "fresh opens at midnight.\ntalk to rilo about your emergency pass."
-        default: return "talk to rilo first."
-        }
-    }
-
-    /// Limits.opensText ("2½ opens left today · 15 min each")
-    static func opensText(_ left: Double, _ minutes: Int) -> String {
+    /// "3 opens left today", "2½ opens left today", "no opens left today"
+    static func opensText(_ left: Double) -> String {
         if left <= 0 { return "no opens left today" }
-        if left == 0.5 { return "½ an open left today · \(minutes) min" }
+        if left == 0.5 { return "½ an open left today" }
         let whole = Int(left)
         let n = "\(whole)\(left - Double(whole) >= 0.5 ? "½" : "")"
-        return "\(n) \(left == 1 ? "open" : "opens") left today · \(minutes) min each"
+        return "\(n) \(left == 1 ? "open" : "opens") left today"
     }
 
     /// Addons.fmtClock: "07:00" → "7:00am", "15:30" → "3:30pm"

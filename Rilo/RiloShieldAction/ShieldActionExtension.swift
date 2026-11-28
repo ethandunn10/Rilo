@@ -5,23 +5,17 @@ import UserNotifications
 /// Target: RiloShieldAction (Shield Action Extension).
 /// Also needs Shared/AppGroup.swift, Shared/RiloShared.swift, Shared/RiloTokens.swift.
 ///
-/// The shield's two buttons (ShieldConfigurationExtension draws them), the
-/// ScreenZen-style open:
+/// The shield's two buttons (ShieldConfigurationExtension draws them):
 ///
-///   "open instagram (5s)"  1st tap: the wait starts and the shield is drawn
-///                          again with the seconds left (`.defer` asks iOS to
-///                          redraw it; a shield can't tick on its own).
-///                          A tap once the wait is over: the shield comes off
-///                          that one app for one open, iOS's timer starts
-///                          (it shields it again when the time's up), the open
-///                          is counted, and the Live Activity starts.
-///   "talk to rilo"         (out of opens, blocked, bedtime / school / focus)
-///                          opens Rilo itself (`.openParentalControlsApp`,
-///                          iOS 26.5+) on that app's check-in.
-///   "never mind"           closes the app; a win, counted when Rilo opens.
+///   "talk to rilo"   sends a notification at once ("talk to rilo about
+///                    tiktok") and closes the app. Tapping the notification
+///                    opens Rilo straight on that app's check-in
+///                    (RiloNotifications reads `rilo.shieldTapped`). A
+///                    shieldTapped event in the App Group is the backup: if
+///                    they open Rilo themselves within 10 minutes, it still
+///                    lands on the check-in.
+///   "close app"      closes the app; a win, counted when Rilo opens.
 nonisolated final class ShieldActionExtension: ShieldActionDelegate {
-    private let store = ManagedSettingsStore(named: .rilo)
-
     override func handle(action: ShieldAction, for application: ApplicationToken,
                          completionHandler: @escaping (ShieldActionResponse) -> Void) {
         respond(action, key: RiloTokens.key(for: application), completionHandler)
@@ -46,45 +40,17 @@ nonisolated final class ShieldActionExtension: ShieldActionDelegate {
 
     private func respond(_ action: ShieldAction, key: String,
                          _ completionHandler: @escaping (ShieldActionResponse) -> Void) {
-        let rules = RiloShared.rules
-        let rule = rules.apps[key]
         switch action {
         case .primaryButtonPressed:
-            guard Self.canOpen(rules, rule) else {
-                /* locked: Rilo's check-in (emergency pass rules) */
-                RiloShared.post(SharedEvent(kind: "shieldTapped", app: key, at: RiloShared.nowMs))
-                completionHandler(.openParentalControlsApp)
-                return
-            }
-            guard let left = RiloShared.waitLeft(key, rule, strict: rules.strict) else {
-                /* first tap: start the wait, draw the shield again */
-                RiloShared.shieldWaits[key] = RiloShared.nowMs
-                completionHandler(.defer)
-                return
-            }
-            if left > 0 {
-                /* not yet: redraw with the seconds left */
-                completionHandler(.defer)
-                return
-            }
+            /* "talk to rilo": the backup event, then the notification. The
+               extension can be stopped the moment it answers, so answer
+               only once iOS has the notification. */
             RiloShared.shieldWaits[key] = nil
-            guard let session = RiloTokens.unlockFromShield(key, store: store) else {
-                completionHandler(.defer)
-                return
-            }
-            /* the timer in the Dynamic Island. iOS may not let an extension
-               start one (it's documented for the app in the foreground); if
-               it says no, a notification takes its place, and Rilo starts
-               the Live Activity the next time it's opened. */
-            if RiloLiveActivity.start(session, from: "shield") != nil {
-                nonisolated(unsafe) let finish = completionHandler
-                notifyStarted(session) { finish(.none) }
-                return
-            }
-            /* the shield is off this app now: stay in it */
-            completionHandler(.none)
+            RiloShared.post(SharedEvent(kind: "shieldTapped", app: key, at: RiloShared.nowMs))
+            nonisolated(unsafe) let finish = completionHandler
+            notifyTalk(key) { finish(.close) }
         case .secondaryButtonPressed:
-            /* "never mind": a win, counted by the app when it next opens */
+            /* "close app": a win, counted by the app when it next opens */
             RiloShared.shieldWaits[key] = nil
             RiloShared.post(SharedEvent(kind: "shieldNeverMind", app: key, at: RiloShared.nowMs))
             completionHandler(.close)
@@ -93,24 +59,19 @@ nonisolated final class ShieldActionExtension: ShieldActionDelegate {
         }
     }
 
-    /// Only when the Live Activity couldn't start: "instagram's open ·
-    /// 10 min. tap here when you're done." Tapping it opens Rilo on the
-    /// relock screen. Delivered at once, time-sensitive, fresh id each time.
-    private func notifyStarted(_ s: SharedSession, then done: @escaping @Sendable () -> Void) {
+    /// "talk to rilo about tiktok" right now. Tapping it opens Rilo on that
+    /// app's check-in (the key rides in `rilo.shieldTapped`).
+    private func notifyTalk(_ key: String, then done: @escaping @Sendable () -> Void) {
         let content = UNMutableNotificationContent()
-        let name = RiloShared.userName(s.app) ?? "your app"
-        content.title = "\(name) · \(Int(s.minutes)) min"
-        content.body = "rilo locks it again when the time's up. tap here when you're done."
+        let name = RiloShared.userName(key)
+        content.title = "talk to rilo" + (name.map { " about \($0)" } ?? "")
+        content.body = "tap here. tell rilo what you're opening it for."
+        content.sound = .default
         content.interruptionLevel = .timeSensitive
-        content.threadIdentifier = "rilo-session"
-        content.userInfo = ["rilo.relock": s.app]
-        let center = UNUserNotificationCenter.current()
-        center.getDeliveredNotifications { delivered in
-            let old = delivered.map(\.request.identifier).filter { $0.hasPrefix("rilo-session-") }
-            if !old.isEmpty { center.removeDeliveredNotifications(withIdentifiers: old) }
-            let request = UNNotificationRequest(identifier: "rilo-session-\(UUID().uuidString)", content: content,
-                                                trigger: nil)
-            center.add(request) { _ in done() }
-        }
+        content.threadIdentifier = "rilo-shield"
+        content.userInfo = ["rilo.shieldTapped": key]
+        /* the same id each time: a newer one replaces the old one */
+        let request = UNNotificationRequest(identifier: "rilo-shield", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { _ in done() }
     }
 }

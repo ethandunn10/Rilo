@@ -26,19 +26,22 @@ struct AutomationSetupView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("make rilo pop up first")
+                        Text("extra strict setup")
                             .font(.fredoka(32, 700))
                             .foregroundStyle(RC.ink)
                             .accessibilityAddTraits(.isHeader)
-                        Text("one shortcut per app. about a minute each.")
+                        Text("optional. rilo's shield already blocks your apps. this makes rilo pop up the second you open one. about a minute per app.")
                             .font(.inter(16, 600))
                             .foregroundStyle(RC.ink2)
 
+                        /* the shortcut needs to know which app is which first */
+                        if apps.isEmpty {
+                            PillButton(title: "first, name your apps") { state.go(.matchapps) }
+                        }
                         step(1, "square.grid.2x2", "open shortcuts. tap automation, then +.")
-                        step(2, "app.badge", "tap app. choose \(firstName). tick \u{201C}is opened\u{201D} and \u{201C}run immediately\u{201D}.")
-                        step(3, "bell.slash", "turn off \u{201C}notify when run\u{201D}, then next.")
-                        step(4, "plus.magnifyingglass", "new blank automation \u{25B8} add action \u{25B8} search \u{201C}rilo\u{201D} \u{25B8} rilo check-in. set app to \(firstName). done.")
-                        step(5, "repeat", "do the same for your other apps.")
+                        step(2, "app.badge", "tap app. pick \(firstName). tick \u{201C}is opened\u{201D} and \u{201C}run immediately\u{201D}. next.")
+                        step(3, "plus.magnifyingglass", "tap new blank automation. add action. search \u{201C}rilo\u{201D}, tap rilo check-in, set app to \(firstName). done.")
+                        step(4, "repeat", "same again for each app below.")
 
                         PillButton(title: "open shortcuts") {
                             if let url = URL(string: "shortcuts://") { openURL(url) }
@@ -98,7 +101,7 @@ struct AutomationSetupView: View {
                         .font(.inter(14, 600))
                         .foregroundStyle(RC.ink2)
                 }
-                PillButton(title: waiting.isEmpty && !apps.isEmpty ? "done" : "skip, use the shield") { leave() }
+                PillButton(title: waiting.isEmpty && !apps.isEmpty ? "done" : "not now, keep the shield") { leave() }
                 if !waiting.isEmpty {
                     Text("apps without the shortcut get rilo's shield instead.")
                         .font(.inter(13, 600))

@@ -167,7 +167,12 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
+        await handleTap(response.notification.request.content.userInfo)
+    }
+
+    /// Where a tapped notification goes (also FlowCheck's way in, since a
+    /// real UNNotificationResponse can't be made in code).
+    nonisolated func handleTap(_ info: [AnyHashable: Any]) async {
         let raw = info["screen"] as? String
         /* the shield's notification carries the app's key: go straight to
            its check-in (not via the App Group event, which can lag) */

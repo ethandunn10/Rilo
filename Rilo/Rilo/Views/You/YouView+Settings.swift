@@ -89,7 +89,7 @@ extension YouView {
                         .buttonStyle(.tap)
                         Spacer(minLength: 0)
                         Button { state.go(.automation) } label: {
-                            Text("shortcut check-in").font(.fredoka(16, 600)).foregroundStyle(RC.greenDeep)
+                            Text("extra strict setup").font(.fredoka(16, 600)).foregroundStyle(RC.greenDeep)
                         }
                         .buttonStyle(.tap)
                     }

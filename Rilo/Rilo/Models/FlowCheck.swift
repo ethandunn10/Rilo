@@ -474,6 +474,31 @@ enum FlowCheck {
         ok("relaunch with a broken screen → home", AppState.restoredScreen(mid) == .home)
         ok("a broken save starts fresh", Storage.decode(Data("{oops".utf8)) == nil)
 
+        // MARK: the shield's "talk to rilo" notification (real Screen Time's
+        // default blocking; the extension sends it, this is the tap)
+        lines.append("— shield notification")
+        let shieldApp = state.tracked.first ?? "tiktok"
+        state.goTo(.home); await settle()
+        let wired = RiloNotifications.shared.onShield
+        ok("the app listens for the shield's notification", wired != nil)
+        await RiloNotifications.shared.handleTap(["rilo.shieldTapped": shieldApp])
+        await settle()
+        ok("tap it → that app's check-in", state.screen == .checkin && state.session.app == shieldApp,
+           "app \(state.session.app ?? "none")")
+        state.checkInNeverMind(shieldApp, win: false); await settle()
+        ok("check-in never mind → out of the check-in", state.screen != .checkin)
+        /* (a level-up from earlier xp can show first) */
+        state.goTo(.home); await settle()
+        /* Rilo wasn't running: the tap waits until the app is ready */
+        RiloNotifications.shared.onShield = nil
+        await RiloNotifications.shared.handleTap(["rilo.shieldTapped": shieldApp])
+        await settle()
+        at("tapped before rilo is ready → nothing yet", .home)
+        RiloNotifications.shared.onShield = wired
+        await settle()
+        ok("rilo ready → the check-in", state.screen == .checkin && state.session.app == shieldApp)
+        state.checkInNeverMind(shieldApp, win: false); await settle()
+
         // MARK: start over, free path, brand-new empty account
         lines.append("— start over")
         state.startOver(); await settle()
