@@ -1,252 +1,179 @@
 import SwiftUI
 
-/// Port of app/src/screens/YourPlan.jsx — "here's your plan", the last
-/// screen before the paywall: the daily goal, your limits, what you'll do
-/// instead, and the Pro parts shown locked rather than hidden.
+/// "<name>, here's what i'd do." Rilo recommends ONE blocking rule from
+/// their answers; they swipe between the three cards and tap one:
+///   daily limit   X hours a day in total on the picked apps
+///   open limit    X opens a day, Y min each
+///   block time    locked during school hours / after 10pm
+/// Each card: a big icon, a title, one plain line, "edit". Nothing else.
+/// AppState+Plan makes each rule really block.
 struct YourPlanView: View {
     @Environment(AppState.self) private var state
+    @State private var page: String = ""
+    @State private var editing: String? = nil
 
-    /* Rilo only says it once per drift */
-    @State private var hushed = false
-
-    static let LOCKED: [(name: String, sub: String)] = [
-        ("nightly check-in", "thirty seconds before bed, tomorrow planned"),
-        ("the weekly step-down", "one thing gets tighter each week"),
-        ("where your time goes", "the full per-app breakdown"),
-        ("strict mode", "no half opens, 24 hours to loosen anything"),
-        ("creator mode", "focused Instagram sessions for posting or research"),
+    static let CARDS: [(kind: String, icon: String, title: String)] = [
+        ("daily", "hourglass", "daily limit"),
+        ("opens", "hand.tap.fill", "open limit"),
+        ("blocktime", "moon.zzz.fill", "block time"),
     ]
 
-    private var avgMins: Double { state.breakdown?.blocked ?? 0 }
-    private var check: PlanCheck { state.check }
-    private var over: Bool { check.over && !hushed }
-
-    private var limited: [String] {
-        state.tracked.filter {
-            let m = state.settingOf($0).mode
-            return m == .limited || m == .blocked || m == .free
-        }
-    }
-
     var body: some View {
+        let name = state.name.trimmingCharacters(in: .whitespaces).lowercased()
+
         ZStack {
             SkyView(hills: .low).ignoresSafeArea()
-            VStack(spacing: 0) {
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: false) {
-                        column
-                            .padding(.top, WebLayout.top(52))
+            VStack(spacing: 14) {
+                BackButton { state.goTo(.rather, dir: .back) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 22)
+                RiloView(skin: AppState.OG_SKIN, mood: "proud", size: 110, talks: true)
+                Text(name.isEmpty ? "here's what i'd do." : "\(name), here's what i'd do.")
+                    .font(.fredoka(28, 700))
+                    .foregroundStyle(RC.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 22)
+
+                TabView(selection: $page) {
+                    ForEach(Self.CARDS, id: \.kind) { c in
+                        card(c.kind, icon: c.icon, title: c.title)
                             .padding(.horizontal, 22)
-                            .padding(.bottom, 12)
-                        Color.clear.frame(height: 0).id("planBottom")
+                            .padding(.bottom, 44)
+                            .tag(c.kind)
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    #if DEBUG
-                    /* -scrollbottom: screenshot the bottom of the plan */
-                    .task {
-                        guard DemoSeed.arguments.contains("-scrollbottom") else { return }
-                        try? await Task.sleep(for: .milliseconds(800))
-                        proxy.scrollTo("planBottom", anchor: .bottom)
-                    }
-                    #endif
                 }
+                .tabViewStyle(.page(indexDisplayMode: .always))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
+                .frame(maxHeight: 330)
+
+                Spacer(minLength: 0)
                 pinned
             }
-
-            /* their limits add up to more than the goal they just set */
-            if over {
-                YourPlanOverDialog(check: check, onLeave: { hushed = true },
-                                   onFit: { hushed = true; state.makeRiloPlan() })
-                    .zIndex(40)
-            }
+            .padding(.top, WebLayout.top(52))
+        }
+        .onAppear {
+            /* Rilo's pick, on and showing, the first time */
+            if !state.planRule.chosen { state.applyPlanRule(state.recommendedRule) }
+            if page.isEmpty { page = state.planRule.kind }
+        }
+        .sheet(item: Binding(get: { editing.map(EditSheet.init) }, set: { editing = $0?.id })) { e in
+            editSheet(e.id)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
     }
 
-    private var column: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Dots(active: 3)
+    // MARK: one rule
 
-            BackButton { state.goTo(.rather, dir: .back) }
-
-            HStack(spacing: 10) {
-                RiloView(skin: AppState.OG_SKIN, mood: "proud", size: 92, talks: true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("here's your plan.")
-                        .accessibilityAddTraits(.isHeader)
-                        .font(.fredoka(26, 700))
-                        .foregroundStyle(RC.ink)
-                    Text(avgMins != 0 ? "pick your goal and i'll fit your limits to it."
-                                      : "aiming at \(Plan.fmtMins(Double(state.goalMins))) a day.")
-                        .font(.inter(13.5, 600))
-                        .foregroundStyle(RC.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            goalCard
-            limitsCard
-            insteadCard
-            /* payments off: nothing is locked, so no "with rilo pro" card */
-            if FeatureFlags.PAYMENTS { proCard }
-        }
-    }
-
-    // MARK: the daily goal, above the limits it drives
-
-    private var goalCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            /* what they are on today, right above the goal they set against it */
-            if avgMins > 0 {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("your screen time now")
-                        .font(.inter(13, 700))
-                        .foregroundStyle(Color(hex: "#52715A"))
-                    Spacer(minLength: 0)
-                    Text("\(Plan.fmtMins(avgMins)) a day")
-                        .font(.fredoka(24, 700))
-                        .foregroundStyle(RC.ink)
-                        /* narrow phones: the label wraps, the number stays on one line */
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .layoutPriority(1)
-                }
-                .accessibilityElement(children: .combine)
-                .padding(.bottom, 10)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.rgba(18, 48, 26, 0.10)).frame(height: 1.5)
-                }
-                .padding(.bottom, 2)
-            }
-
-            GoalStepper(time: state.time, setTime: { state.yourPlanSetTime($0) }, floor: Plan.GOAL_FLOOR_HOURS)
-        }
-        .planCard()
-    }
-
-    // MARK: the limits
-
-    private var limitsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("your limits")
-                .font(.fredoka(19, 600))
-                .foregroundStyle(RC.ink)
-                .accessibilityAddTraits(.isHeader)
-
-            ForEach(limited, id: \.self) { app in
-                let s = state.settingOf(app)
-                HStack(spacing: 10) {
-                    AppLogo(label: app, size: 32, radius: 10)
-                    AppName(app: app)
-                        .font(.fredoka(16, 600))
-                        .foregroundStyle(RC.ink)
-                        /* big Text Size: shrink a long name, never break it mid-word */
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(s.mode == .limited ? "\(Limits.fmtOpens(s.opens)) opens × \(s.minutes) min"
-                         : s.mode == .blocked ? "blocked" : "no limit")
-                        .font(.inter(13.5, 700))
-                        .foregroundStyle(Color(hex: "#1F6B2E"))
-                        /* big Text Size: keep "3 opens × 10 min" on one line */
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .layoutPriority(1)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(Apps.name(app)): " + (s.mode == .limited
-                    ? A11ySpeak.text("\(Limits.fmtOpens(s.opens)) opens") + ", \(s.minutes) minutes each"
-                    : s.mode == .blocked ? "blocked" : "no limit"))
-            }
-
-            Button { state.go(.limitsonboard) } label: {
-                Text("edit")
-                    .accessibilityLabel("edit your limits")
-                    .font(.fredoka(13.5, 600))
+    private func card(_ kind: String, icon: String, title: String) -> some View {
+        let on = state.planRule.kind == kind
+        let pick = state.recommendedRule == kind
+        return Button { state.applyPlanRule(kind) } label: {
+            VStack(spacing: 12) {
+                Text(pick ? "rilo's pick" : " ")
+                    .font(.fredoka(14, 600))
+                    .foregroundStyle(RC.greenDeep)
+                Image(systemName: icon)
+                    .font(.system(size: 46, weight: .semibold))
+                    .foregroundStyle(on ? RC.greenDeep : RC.ink)
+                    .frame(height: 60)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.fredoka(26, 700))
+                    .foregroundStyle(RC.ink)
+                Text(state.planLine(kind))
+                    .font(.fredoka(17, 600))
                     .foregroundStyle(RC.ink2)
-                    .padding(.horizontal, 13.5)
-                    .frame(minHeight: 34)
-                    .overlay(Capsule().strokeBorder(Color.rgba(18, 48, 26, 0.3), lineWidth: 1.5))
-            }
-            .buttonStyle(.tap)
-        }
-        .planCard()
-    }
-
-    // MARK: and what replaces it
-
-    private var insteadCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("what you'll do instead")
-                    .font(.fredoka(19, 600))
-                    .accessibilityAddTraits(.isHeader)
-                Text("this is the part that actually works")
-                    .font(.inter(12.5, 600))
-                    .foregroundStyle(Color(hex: "#9FD8A9"))
-            }
-
-            ForEach(state.insteadSwaps, id: \.id) { row in
-                HStack(alignment: .top, spacing: 10) {
-                    Circle().fill(RC.green).frame(width: 7, height: 7).padding(.top, 7)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("\(row.when): \(row.what)")
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                HStack {
+                    Text(on ? "✓ on" : "tap to pick")
+                        .font(.fredoka(16, 700))
+                        .foregroundStyle(on ? RC.greenDeep : RC.ink2)
+                    Spacer()
+                    Button { edit(kind) } label: {
+                        Text("edit")
                             .font(.fredoka(16, 600))
-                            .webLineHeight(16, 1.25)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("instead of \(row.instead)")
-                            .font(.inter(12.5, 600))
-                            .foregroundStyle(Color(hex: "#C9E6CE"))
-                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(RC.ink)
+                            .underline()
+                            .frame(minWidth: 44, minHeight: 44)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
+                    .buttonStyle(.tap)
+                    .accessibilityLabel("edit \(title)")
                 }
             }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(RC.card))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(on ? RC.greenDeep : RC.line, lineWidth: on ? 3 : 2))
         }
-        .foregroundStyle(.white)
-        .padding(.vertical, 14)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(RC.ink))
-        .cssShadow(Color.rgba(10, 40, 20, 0.25), y: 12, blur: 30)
+        .buttonStyle(.tap(0.97))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    // MARK: what pro adds
+    private func edit(_ kind: String) {
+        if state.planRule.kind != kind { state.applyPlanRule(kind) }
+        /* open limit: the per-app opens screen that's already there */
+        if kind == "opens" { state.go(.limitsonboard); return }
+        editing = kind
+    }
 
-    private var proCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text("with rilo pro")
-                .font(.inter(11.5, 700))
-                .tracking(11.5 * 0.08)
-                .textCase(.uppercase)
-                .foregroundStyle(RC.ink2)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(Self.LOCKED, id: \.name) { f in
-                HStack(alignment: .top, spacing: 9) {
-                    PlanLockIcon().padding(.top, 2)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(f.name)
-                            .font(.fredoka(15.5, 600))
-                            .foregroundStyle(RC.ink3)
-                        Text(f.sub)
-                            .font(.inter(12, 600))
-                            .foregroundStyle(Color(hex: "#5A7A64"))
-                            .fixedSize(horizontal: false, vertical: true)
+    // MARK: edits
+
+    private struct EditSheet: Identifiable { let id: String }
+
+    @ViewBuilder
+    private func editSheet(_ kind: String) -> some View {
+        @Bindable var st = state
+        ZStack {
+            RC.card.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 16) {
+                Text(kind == "daily" ? "daily limit" : "block time")
+                    .font(.fredoka(26, 700))
+                    .foregroundStyle(RC.ink)
+                if kind == "daily" {
+                    Text("all your picked apps together, each day.")
+                        .font(.fredoka(17, 600))
+                        .foregroundStyle(RC.ink2)
+                    HStack(spacing: 18) {
+                        stepper("−") { state.setDailyLimit(state.planRule.dailyMins - 15) }
+                        Text(Plan.fmtMins(Double(state.planRule.dailyMins)))
+                            .font(.fredoka(40, 700))
+                            .monospacedDigit()
+                            .foregroundStyle(RC.ink)
+                            .frame(maxWidth: .infinity)
+                        stepper("+") { state.setDailyLimit(state.planRule.dailyMins + 15) }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint("locked, rilo pro")
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        ScheduleCard(bedtime: $st.bedtime, school: $st.school, focus: $st.focus)
+                    }
+                }
+                Spacer(minLength: 0)
+                PillButton(title: "done", fill: RC.greenDeep, textColor: .white) {
+                    state.syncScreenTime(force: true)
+                    editing = nil
                 }
             }
+            .padding(24)
         }
-        .padding(.vertical, 16)
-        .padding(.horizontal, 18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.white.opacity(0.6)))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .strokeBorder(Color.rgba(18, 48, 26, 0.3), style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+    }
+
+    private func stepper(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.fredoka(30, 700))
+                .foregroundStyle(RC.ink)
+                .frame(width: 58, height: 58)
+                .background(Circle().fill(Color.white))
+                .overlay(Circle().strokeBorder(RC.line, lineWidth: 2))
+        }
+        .buttonStyle(.tap)
+        .accessibilityLabel(label == "+" ? "15 minutes more" : "15 minutes less")
     }
 
     private var pinned: some View {

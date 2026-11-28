@@ -53,6 +53,7 @@ struct RootView: View {
         case .matchapps: MatchAppsView()
         case .automation: AutomationSetupView()
         case .permission: PermissionView()
+        case .notifyask: NotifyAskView()
         case .hours: HoursView()
         case .crunching: CrunchingView()
         case .rather: RatherView()

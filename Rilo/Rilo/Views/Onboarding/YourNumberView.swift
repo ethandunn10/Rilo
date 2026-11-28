@@ -253,12 +253,16 @@ private struct YearBar: View {
 
     var body: some View {
         VStack(spacing: 6) {
+            /* the fill is the share of the year (30 days ≈ 8%), from 0 when
+               the screen shows; a thin sliver at least, so a small number
+               still shows. The track clips it, so a sliver stays a sliver. */
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.75))
-                    Capsule().fill(color)
-                        .frame(width: max(44, g.size.width * min(1, max(0, shown))))
+                    Rectangle().fill(color)
+                        .frame(width: shown <= 0 ? 0 : max(Self.MIN_FILL, g.size.width * min(1, shown)))
                 }
+                .clipShape(Capsule())
             }
             .frame(height: 44)
             .overlay(Capsule().strokeBorder(RC.ink.opacity(0.85), lineWidth: 2.5))
@@ -270,9 +274,16 @@ private struct YearBar: View {
             .foregroundStyle(RC.ink)
         }
         .accessibilityHidden(true)
-        .onAppear {
-            if reduced { shown = fraction; return }
-            withAnimation(.easeOut(duration: 1.6).delay(0.15)) { shown = fraction }
-        }
+        .onAppear { fill() }
+        .onChange(of: fraction) { shown = 0; fill() }
+    }
+
+    /// the narrowest fill that still reads as "some" on the 44pt bar
+    static let MIN_FILL: CGFloat = 12
+
+    private func fill() {
+        let target = min(1, max(0, fraction))
+        if reduced { shown = target; return }
+        withAnimation(.easeOut(duration: 1.6).delay(0.15)) { shown = target }
     }
 }

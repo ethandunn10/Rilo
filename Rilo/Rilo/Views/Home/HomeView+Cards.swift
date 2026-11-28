@@ -1,4 +1,5 @@
 import SwiftUI
+import DeviceActivity
 
 /// Home's three rows under Rilo: today against the goal, one thing to do
 /// instead, and their apps with the opens left on each.
@@ -9,7 +10,23 @@ extension HomeView {
 
     // MARK: 2. the one number that matters: today against the goal (§8)
 
-    var scoreCard: some View {
+    /// Real Screen Time with the RiloReport extension installed: iOS draws
+    /// TOTAL screen time today against the goal (Rilo itself never sees
+    /// the number). Without it, the locked-apps card below.
+    @ViewBuilder var scoreCard: some View {
+        if state.realScreenTime && RiloReportContext.installed {
+            DeviceActivityReport(RiloReportContext.totalToday, filter: RiloReportContext.today)
+                .frame(height: 64)
+                .homeCard()
+                .tourTarget("score", radius: 22)
+                .rise(0.12, distance: 14, duration: 0.5)
+        } else {
+            lockedAppsCard
+        }
+    }
+
+    /// what Rilo can count itself: time in the apps it locks
+    private var lockedAppsCard: some View {
         let used = state.usedTotalToday
         let goal = Double(state.goalMins)
         /* a scoreboard, never a lock */
@@ -22,7 +39,8 @@ extension HomeView {
                     .font(.fredoka(34, 700))
                     .webLineHeight(34, 1)
                     .foregroundStyle(over ? Color(hex: "#C2541F") : RC.ink)
-                Text("of \(Plan.fmtMins(goal)) today")
+                /* real Screen Time: Rilo only sees the apps it locks */
+                Text(state.realScreenTime ? "on locked apps today" : "of \(Plan.fmtMins(goal)) today")
                     .font(.inter(14, 600))
                     .foregroundStyle(Color(hex: "#52715A"))
             }
@@ -42,7 +60,8 @@ extension HomeView {
         }
         /* "1 hour 20 minutes of 2 hours today, 67 percent" */
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(A11ySpeak.mins(used)) of \(A11ySpeak.mins(goal)) today")
+        .accessibilityLabel(state.realScreenTime ? "\(A11ySpeak.mins(used)) on locked apps today"
+                                                 : "\(A11ySpeak.mins(used)) of \(A11ySpeak.mins(goal)) today")
         .accessibilityValue(over ? "over your goal" : "\(Int(pct)) percent of your goal")
         .homeCard()
         .tourTarget("score", radius: 22)
@@ -135,4 +154,24 @@ extension HomeView {
             .font(.inter(12, 600))
             .foregroundStyle(Color(hex: "#52715A"))
     }
+}
+
+/// Home's link to the RiloReport extension (RiloReport-files/)
+enum RiloReportContext {
+    /// the same name the extension answers to
+    static let totalToday = DeviceActivityReport.Context("rilo.totalToday")
+
+    /// today, all apps, this iPhone
+    static var today: DeviceActivityFilter {
+        let start = Calendar.current.startOfDay(for: Date())
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? Date()
+        return DeviceActivityFilter(segment: .daily(during: DateInterval(start: start, end: end)),
+                                    users: .all, devices: .init([.iPhone]))
+    }
+
+    /// the extension is inside Rilo.app (it's added in Xcode by hand)
+    static let installed: Bool = {
+        guard let dir = Bundle.main.builtInPlugInsURL else { return false }
+        return FileManager.default.fileExists(atPath: dir.appendingPathComponent("RiloReport.appex").path)
+    }()
 }
