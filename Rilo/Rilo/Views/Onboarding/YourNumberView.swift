@@ -195,7 +195,7 @@ struct YourNumberView: View {
 
     private var showPlan: some View {
         PillButton(title: "show me the plan", fill: Color(hex: "#2E8B3E"), textColor: .white) {
-            state.go(.rather)
+            state.go(.realitycheck)
         }
         .padding(.top, 10)
         .padding(.horizontal, 22)

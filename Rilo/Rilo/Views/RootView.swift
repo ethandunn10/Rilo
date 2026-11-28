@@ -57,6 +57,7 @@ struct RootView: View {
         case .crunching: CrunchingView()
         case .rather: RatherView()
         case .yournumber: YourNumberView()
+        case .realitycheck: RealityCheckView()
         case .yourplan: YourPlanView()
         case .limitsonboard: LimitsView(onboarding: true)
         case .paywall, .upgrade: PaywallView()

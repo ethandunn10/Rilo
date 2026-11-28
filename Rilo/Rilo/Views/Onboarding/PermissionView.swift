@@ -14,6 +14,7 @@ struct PermissionView: View {
     @State private var sheet = false
     @State private var denied = false
     @State private var asking = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var real: Bool { ScreenTime.isReal(state.screenTimeService) }
 
@@ -31,7 +32,7 @@ struct PermissionView: View {
                         Text(denied
                              ? (real ? "i need screen time to put limits on your apps. it stays on your phone."
                                      : "no problem. i'll go off your hours and your goal instead.")
-                             : (real ? "turn on screen time so i can help with the apps you pick."
+                             : (real ? "i need screen time to lock the apps you pick."
                                      : "i need to see where your time goes to build your plan."))
                             .font(.fredoka(28, 600))
                             .webLineHeight(28, 1.25)
@@ -41,6 +42,7 @@ struct PermissionView: View {
                             .accessibilityAddTraits(.isHeader)
                             .id(denied)
                             .rise(0.1, duration: 0.5)
+                        if !denied { hint }
                         Spacer(minLength: 0)
                         buttons
                     }
@@ -78,6 +80,44 @@ struct PermissionView: View {
             if DemoSeed.arguments.contains("-permdenied") { denied = true }
             #endif
         }
+    }
+
+    /// Rilo can't touch Apple's pop-up, so he points at where its button
+    /// will be (the right half, the middle of the screen), plus the promise
+    private var hint: some View {
+        VStack(spacing: 14) {
+            HStack(alignment: .bottom, spacing: 0) {
+                Text("iphone asks next. tap continue.")
+                    .font(.fredoka(18, 600))
+                    .foregroundStyle(RC.ink)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                TimelineView(.animation(paused: reduce)) { ctx in
+                    let p = Motion.phase(ctx.date.timeIntervalSinceReferenceDate, period: 1.1)
+                    let k = Motion.keyframes([(0, 0), (0.5, 1), (1, 0)], p, ease: Motion.easeInOut)
+                    Image(systemName: "arrow.down.right")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(RC.greenDeep)
+                        .offset(x: reduce ? 0 : 5 * k, y: reduce ? 0 : 6 * k)
+                }
+                .frame(width: 54, height: 44)
+                .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .accessibilityHidden(true)
+                Text("everything stays 100% on your phone.")
+                    .font(.inter(15, 700))
+            }
+            .foregroundStyle(RC.ink)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 14)
+            .background(Capsule().fill(Color.white.opacity(0.9)))
+        }
+        .rise(0.25, duration: 0.5)
     }
 
     @ViewBuilder private var buttons: some View {
