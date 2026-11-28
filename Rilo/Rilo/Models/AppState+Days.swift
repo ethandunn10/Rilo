@@ -213,6 +213,7 @@ extension AppState {
         introTourDone = false
         rather = []
         numberBeat = 0
+        planRule = PlanRule()
         loosenAsk = nil
         handoff = false
         promise = nil

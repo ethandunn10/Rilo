@@ -16,6 +16,18 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
 
     override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
+        /* the backup relock: the open's time is up by the clock. If the
+           usage event already did it, there's nothing left to do. */
+        if activity == .riloRelock {
+            guard let key = RiloShared.pendingRelock else { return }
+            relock(key)
+            return
+        }
+        /* block time: a school / bedtime window starts, the picked apps lock */
+        if let kind = RiloTokens.blockKind(activity) {
+            lockAll(kind)
+            return
+        }
         guard activity == .riloDaily else { return }
         /* only on a real new day: the app re-registers this schedule mid-day
            (when its Shortcuts apps change) and that can start it again */
@@ -29,7 +41,11 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
            lift, and apps whose check-in is the Shortcuts automation drop
            their shield again (the app redoes all of this when it opens) */
         for (k, var a) in rules.apps {
-            if a.lockKind == "noopens" || a.lockKind == "halfstranded" {
+            if a.lockKind == "dailylimit" {
+                /* the daily limit starts over */
+                a.lockKind = nil
+                a.shielded = RiloShared.baseShielded(a, rules)
+            } else if a.lockKind == "noopens" || a.lockKind == "halfstranded" {
                 a.lockKind = nil
                 if let fresh = a.opensPerDay { a.opensLeft = fresh }
                 if a.automated == true { a.shielded = false }
@@ -44,6 +60,11 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
 
     override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
+        /* block time: the window's over, its locks lift */
+        if let kind = RiloTokens.blockKind(activity) {
+            unlockAll(kind)
+            return
+        }
         /* the session's window closed before its minutes ran out: they left */
         guard activity == .riloSession, let s = RiloShared.session else { return }
         /* only if it's THIS session's window (not one the app just replaced) */
@@ -56,6 +77,12 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         /* the Shortcuts safety net: an app whose check-in is the automation
            got 2 minutes of use today with no Rilo session behind it. The
            automation is gone (or off), so put its shield back. */
+        /* the daily-limit rule: the picked apps' total ran out */
+        if activity == .riloDaily, event == .riloDailyLimit {
+            RiloShared.dailyLimitHit = RiloShared.todayKey()
+            lockAll("dailylimit")
+            return
+        }
         if activity == .riloDaily, let key = RiloTokens.guardedKey(event) {
             if RiloShared.session?.app == key { return }
             if (RiloShared.usageToday()[key] ?? 0) > 0 { return }
@@ -64,17 +91,31 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             reshield()
             return
         }
-        guard activity == .riloSession, var s = RiloShared.session else { return }
-        if event == .riloHalf {
-            s.halfReached = true
-            RiloShared.session = s
+        guard activity == .riloSession, let (kind, key) = RiloTokens.sessionEvent(event) else { return }
+        if kind == "half" {
+            if var s = RiloShared.session, s.app == key {
+                s.halfReached = true
+                RiloShared.session = s
+            }
             return
         }
-        if event == .riloTimeUp {
+        /* time's up: shield it again, whatever else is or isn't saved */
+        relock(key)
+    }
+
+    /// The open on `key` is over by its time: the shield goes back up on
+    /// top of the app right away (first, before anything that could fail),
+    /// then the session is charged and the timer taken down.
+    private func relock(_ key: String) {
+        if RiloShared.rules.apps[key]?.mode != "always" { RiloShared.kicked.insert(key) }
+        RiloShared.pendingRelock = nil
+        if let s = RiloShared.session, s.app == key {
             endSession(s, timeUp: true)
-            /* no need to keep watching this window */
-            DeviceActivityCenter().stopMonitoring([.riloSession])
+        } else {
+            reshield()
+            RiloLiveActivity.endAllAndWait()
         }
+        DeviceActivityCenter().stopMonitoring([.riloSession, .riloRelock])
     }
 
     /// Shield it again and tell the app what to charge. Opens are charged in
@@ -87,15 +128,38 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         else { minutes = min(1, s.minutes / 2) }
 
         RiloShared.session = nil
-        /* the Live Activity's timer goes stale on its own at the end time;
-           also try to take it down now (iOS may not let an extension) */
-        RiloLiveActivity.endAll()
-        /* shield it now even if the automation does its check-ins: that's
-           the only way to get them out of the app (the app lifts it again
-           when they check in) */
+        /* shield it now, first: that's the only way to get them out of the
+           app (the app lifts it again when they check in) */
         if s.kind != "always" { RiloShared.kicked.insert(s.app) }
+        reshield()
         RiloShared.addUsage(app: s.app, minutes: minutes)
         RiloShared.post(SharedEvent(kind: "sessionEnded", app: s.app, minutes: minutes, at: RiloShared.nowMs))
+        /* the Live Activity's timer goes stale on its own at the end time;
+           take it down now too */
+        RiloLiveActivity.endAllAndWait()
+    }
+
+    /// every picked app (but always-allowed) locks for `kind`
+    private func lockAll(_ kind: String) {
+        var rules = RiloShared.rules
+        for (k, var a) in rules.apps where a.mode != "always" {
+            a.shielded = true
+            if a.lockKind == nil { a.lockKind = kind }
+            rules.apps[k] = a
+        }
+        RiloShared.rules = rules
+        reshield()
+    }
+
+    /// the `kind` locks lift; each app goes back to its rule's usual shield
+    private func unlockAll(_ kind: String) {
+        var rules = RiloShared.rules
+        for (k, var a) in rules.apps where a.lockKind == kind {
+            a.lockKind = nil
+            a.shielded = RiloShared.baseShielded(a, rules)
+            rules.apps[k] = a
+        }
+        RiloShared.rules = rules
         reshield()
     }
 

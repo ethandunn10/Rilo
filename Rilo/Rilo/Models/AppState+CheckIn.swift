@@ -8,6 +8,8 @@ import Foundation
 ///   Rilo's own app list    tapping an app on Home
 /// All of them land on CheckInView for that app ("unlock tiktok?"), once.
 /// The open is counted only when they really open it.
+nonisolated enum UnlockStep: String, Sendable { case unlock, instead, reason, breathe, open }
+
 extension AppState {
     /// two routes firing for the same app inside this window are one check-in
     static let CHECKIN_DEDUPE_MS: Double = 20_000
@@ -33,6 +35,9 @@ extension AppState {
         if screen == .appopen && session.app == app { return }
         lastCheckIn = (app, now)
         session.app = app
+        /* every check-in starts at the top of the flow */
+        unlockStep = .unlock
+        unlockReason = nil
         banner = false
         track("checkin", "via \(via)")
         /* straight there: no slide to wait out (a slide in progress would
@@ -45,6 +50,13 @@ extension AppState {
     func openFromRecentShield() {
         guard let app = RiloShared.takeRecentShieldHit() else { return }
         checkIn(app, via: "shield")
+    }
+
+    /// the shield's notification, tapped: that app's unlock screen (and the
+    /// saved hit is used up, so it isn't opened twice)
+    func unlockFromNotification(_ app: String) {
+        _ = RiloShared.takeRecentShieldHit()
+        checkIn(app, via: "notification")
     }
 
     /// opens of `app` they've really taken today
@@ -64,27 +76,70 @@ extension AppState {
         wait <= 10 ? "coach" : wait < 45 ? "letdown" : "angry"
     }
 
-    /// "open <app>" after the breathing: one open (the app's minutes, or 5
-    /// for "5 more"), then straight back into the real app
-    func checkInOpen(_ app: String, reason: CheckinReason) {
-        let full = Double(settingOf(app).minutes)
-        let minutes = reason.id == "5more" ? min(5, full) : full
-        let before = JS.nowMs
-        countOpen(app)
-        startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
-        if sessionStarted(app, since: before) { reopenApp(app) }
+    // MARK: the unlock flow, one step at a time
+    // unlock → instead → reason → breathe → open. Each step only moves on
+    // from the one before it, so nothing can be skipped.
+
+    /// "unlock": Rilo's one thing to do instead first
+    func unlockTapped() {
+        guard unlockStep == .unlock else { return }
+        unlockStep = .instead
     }
 
-    private func sessionStarted(_ app: String, since: Double) -> Bool {
-        session.app == app && session.startedAt >= since
+    /// "i still need it": what for
+    func insteadStillNeed() {
+        guard unlockStep == .instead else { return }
+        unlockStep = .reason
+    }
+
+    /// a reason: the breathing, as long as today's opens of this app say
+    func unlockReasonPicked(_ r: CheckinReason) {
+        guard unlockStep == .reason else { return }
+        unlockReason = r
+        breatheWait = checkInWait(currentApp)
+        breatheStartedAt = JS.nowMs
+        track("checkin", "\(r.label) · wait \(breatheWait)s")
+        unlockStep = .breathe
+    }
+
+    /// the breathing ran its whole length (checked against the clock)
+    func breatheFinished(now: Double = JS.nowMs) {
+        guard unlockStep == .breathe,
+              now - breatheStartedAt >= Double(breatheWait) * 1000 - 50 else { return }
+        unlockStep = .open
+    }
+
+    /// they left during the breathing: it starts over, from home
+    func breatheCancelled() {
+        guard unlockStep == .breathe else { return }
+        track("checkin", "left during the breathing")
+        unlockStep = .unlock
+        go(.home, dir: .back)
+    }
+
+    /// The open screen's button: one open (the app's minutes, or 5 for
+    /// "5 more") and the session screen. Rilo doesn't launch the app;
+    /// they go back to it themselves.
+    func checkInOpen(_ app: String) {
+        guard unlockStep == .open, let reason = unlockReason else { return }
+        let full = Double(settingOf(app).minutes)
+        let minutes = reason.id == "5more" ? min(5, full) : full
+        countOpen(app)
+        startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
+        unlockStep = .unlock
+        unlockReason = nil
+    }
+
+    /// minutes this open will get (the open screen's "10 min, then...")
+    func unlockMinutes(_ app: String) -> Int {
+        let full = settingOf(app).minutes
+        return unlockReason?.id == "5more" ? min(5, full) : full
     }
 
     /// the emergency pass from the out-of-opens check-in
     func checkInPass(_ app: String) {
-        let before = JS.nowMs
         countOpen(app)
         spendEmergencyPass(app, why: "from the check-in")
-        if sessionStarted(app, since: before) { reopenApp(app) }
     }
 
     /// "ok, i'll do that": the app stays locked, small xp

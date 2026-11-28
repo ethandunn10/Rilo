@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 /// The open's timer on the Lock Screen and in the Dynamic Island:
-/// "instagram · 9:42 left" with Rilo. Started by the shield or by Rilo
+/// Rilo, the app's name, "8:54 left". Started by the shield or by Rilo
 /// (RiloShared.swift, RiloLiveActivity). Tapping it opens Rilo, which lands
 /// on the relock screen ("done? relock it") while the open is running.
 /// The countdown is drawn by iOS (Text(timerInterval:)), so it ticks with
@@ -12,52 +12,77 @@ struct RiloSessionLiveActivity: Widget {
     private static let ink = Color(red: 0x12 / 255, green: 0x30 / 255, blue: 0x1A / 255)
     private static let ink2 = Color(red: 0x2C / 255, green: 0x4A / 255, blue: 0x36 / 255)
     private static let cream = Color(red: 0xFF / 255, green: 0xFB / 255, blue: 0xF1 / 255)
+    /// Rilo's sky, top of the card
+    private static let sky = Color(red: 0xCF / 255, green: 0xEC / 255, blue: 0xF7 / 255)
+    /// RC.greenDeep: the countdown on the light card
+    private static let greenDeep = Color(red: 0x2E / 255, green: 0x8B / 255, blue: 0x3E / 255)
+    /// RC.green: the countdown on the Dynamic Island's black
     private static let green = Color(red: 0x7E / 255, green: 0xD9 / 255, blue: 0x57 / 255)
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RiloSessionAttributes.self) { context in
-            /* Lock Screen / banner: cream card, dark text */
-            HStack(spacing: 12) {
-                rilo(context, size: 52)
-                VStack(alignment: .leading, spacing: 2) {
-                    line(context, big: true)
+            /* Lock Screen / banner: Rilo's sky fading to cream, Rilo on the
+               left, the name, the big countdown, one small line */
+            HStack(spacing: 14) {
+                rilo(context, size: 64)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(context.attributes.label)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(Self.ink)
-                    Text(context.isStale ? "rilo locked it again." : "tap when you're done to relock it.")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .lineLimit(1)
+                    countdown(context, size: 34, color: Self.greenDeep)
+                    Text(note(context))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Self.ink2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(16)
+            .padding(.vertical, 14)
+            .padding(.horizontal, 16)
+            .background(LinearGradient(colors: [Self.sky, Self.cream], startPoint: .top, endPoint: .bottom))
             .activityBackgroundTint(Self.cream)
             .activitySystemActionForegroundColor(Self.ink)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { rilo(context, size: 44) }
+                DynamicIslandExpandedRegion(.leading) {
+                    rilo(context, size: 52).padding(.leading, 4)
+                }
                 DynamicIslandExpandedRegion(.center) {
-                    line(context, big: true).foregroundStyle(.white)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(context.attributes.label)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        countdown(context, size: 30, color: Self.green)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.isStale ? "rilo locked it again." : "tap when you're done to relock it.")
+                    Text(note(context))
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.8))
                 }
             } compactLeading: {
-                rilo(context, size: 22)
+                rilo(context, size: 24)
             } compactTrailing: {
                 timer(context)
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(Self.green)
                     .frame(maxWidth: 52)
             } minimal: {
-                rilo(context, size: 20)
+                rilo(context, size: 22)
             }
         }
     }
 
+    /// the small panda made for Live Activities (RiloWidget assets
+    /// la-rilo-<skin>, 156px: a full-size image is too big and iOS draws
+    /// a grey box instead)
     private func rilo(_ context: ActivityViewContext<RiloSessionAttributes>, size: CGFloat) -> some View {
-        let skin = context.attributes.skin
-        let img = UIImage(named: "rilo-\(skin)-coach") ?? UIImage(named: "rilo-original-coach")
+        let name = "la-rilo-\(context.attributes.skin)"
+        let img = UIImage(named: name) ?? UIImage(named: "la-rilo-original")
         return Group {
             if let img { Image(uiImage: img).resizable().scaledToFit() } else { Color.clear }
         }
@@ -65,21 +90,31 @@ struct RiloSessionLiveActivity: Widget {
         .accessibilityHidden(true)
     }
 
-    /// "instagram · 9:42 left" (or "time's up on instagram")
-    private func line(_ context: ActivityViewContext<RiloSessionAttributes>, big: Bool) -> some View {
-        let label = context.attributes.label
-        return Group {
-            if context.isStale || context.state.endsAt <= Date() {
-                Text("time's up on \(label)")
+    private func note(_ context: ActivityViewContext<RiloSessionAttributes>) -> String {
+        over(context) ? "rilo locked it again." : "tap when you're done to relock it."
+    }
+
+    private func over(_ context: ActivityViewContext<RiloSessionAttributes>) -> Bool {
+        context.isStale || context.state.endsAt <= Date()
+    }
+
+    /// "8:54 left" (or "time's up")
+    private func countdown(_ context: ActivityViewContext<RiloSessionAttributes>, size: CGFloat,
+                           color: Color) -> some View {
+        Group {
+            if over(context) {
+                Text("time's up")
             } else {
-                HStack(spacing: 0) {
-                    Text("\(label) · ")
-                    timer(context)
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    /* a timer Text takes all the width it can: keep " left"
+                       right after the numbers */
+                    timer(context).fixedSize()
                     Text(" left")
                 }
             }
         }
-        .font(.system(size: big ? 19 : 15, weight: .bold, design: .rounded))
+        .font(.system(size: size, weight: .bold, design: .rounded))
+        .foregroundStyle(color)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }

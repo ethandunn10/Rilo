@@ -80,16 +80,49 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
                           minutesPerOpen: a.minutesPerOpen, lockKind: a.lockKind, automated: a.automated,
                           opensPerDay: a.opensPerDay)
             },
-            strict: rules.strict, scheduleKind: rules.scheduleKind, scheduleUntil: rules.scheduleUntil)
+            strict: rules.strict, scheduleKind: rules.scheduleKind, scheduleUntil: rules.scheduleUntil,
+            planRule: rules.planRule)
         shieldNow()
         updateWidget(rules)
         /* the Shortcuts apps changed: re-register the daily schedule with
            their safety-net events */
         let now = rules.apps.filter { $0.value.automated }.map(\.key).sorted()
-        if now != guarded {
+        /* the daily-limit rule: the total to watch for (0 = none) */
+        let limit = rules.planRule == "daily" ? rules.dailyMins : 0
+        if now != guarded || limit != dailyLimit {
             guarded = now
+            dailyLimit = limit
             startDailySchedule(force: true)
         }
+        /* the block-time rule: its windows, run by iOS */
+        if rules.blocks != blocks {
+            blocks = rules.blocks
+            startBlockSchedules()
+        }
+    }
+
+    /// the daily limit being watched, in minutes (0 = none)
+    private var dailyLimit: Int = -1
+    /// the block windows registered with iOS
+    private var blocks: [ScreenTimeRules.BlockWindow]? = nil
+
+    /// Each block window as its own repeating DeviceActivity schedule
+    /// ("rilo.block.<kind>.<id>"): the monitor shields the picked apps when
+    /// one starts and lifts them when it ends, with Rilo closed.
+    private func startBlockSchedules() {
+        let old = activity.activities.filter { $0.rawValue.hasPrefix("rilo.block.") }
+        if !old.isEmpty { activity.stopMonitoring(old) }
+        for w in blocks ?? [] {
+            var start = DateComponents(hour: w.from / 60, minute: w.from % 60)
+            var end = DateComponents(hour: w.to / 60, minute: w.to % 60, second: w.to == 24 * 60 - 1 ? 59 : 0)
+            start.weekday = w.weekday
+            end.weekday = w.weekday
+            let schedule = DeviceActivitySchedule(intervalStart: start, intervalEnd: end, repeats: true)
+            do { try activity.startMonitoring(.riloBlock(kind: w.kind, id: w.id), during: schedule) }
+            catch { track("screentime", "block \(w.id) failed: \(error.localizedDescription)") }
+        }
+        /* already inside a window: shield now (the monitor only hears starts) */
+        shieldNow()
     }
 
     private func shieldNow() {
@@ -112,7 +145,7 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
                                    startedAt: session.startedAt)
         RiloShared.session = shared
         shieldNow()
-        if session.kind == "always" { activity.stopMonitoring([.riloSession]); return }
+        if session.kind == "always" { activity.stopMonitoring([.riloSession, .riloRelock]); return }
         do {
             try RiloTokens.startSessionMonitoring(shared, center: activity)
             /* Rilo is on screen, so iOS lets it start the Live Activity */
@@ -126,12 +159,13 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
     }
 
     func endSession(app: String, minutesUsed: Double) {
+        if RiloShared.pendingRelock == app { RiloShared.pendingRelock = nil }
         if RiloShared.session?.app == app {
             RiloShared.session = nil
             /* the monitor's safety net reads this: a Rilo session ran today */
             if minutesUsed > 0 { RiloShared.addUsage(app: app, minutes: minutesUsed) }
         }
-        activity.stopMonitoring([.riloSession])
+        activity.stopMonitoring([.riloSession, .riloRelock])
         RiloLiveActivity.endAll()
         shieldNow()
     }
@@ -156,6 +190,15 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
             events[.riloGuard(key)] = DeviceActivityEvent(applications: apps, categories: cats, webDomains: [],
                                                           threshold: DateComponents(minute: 2))
         }
+        /* the daily-limit rule: all the picked apps together, counted by iOS
+           from midnight (today's use so far counts too) */
+        if dailyLimit > 0, !sel.applicationTokens.isEmpty || !sel.categoryTokens.isEmpty {
+            events[.riloDailyLimit] = DeviceActivityEvent(applications: sel.applicationTokens,
+                                                          categories: sel.categoryTokens, webDomains: [],
+                                                          threshold: DateComponents(hour: dailyLimit / 60,
+                                                                                    minute: dailyLimit % 60),
+                                                          includesPastActivity: true)
+        }
         do { try activity.startMonitoring(.riloDaily, during: schedule, events: events) }
         catch { track("screentime", "daily schedule failed: \(error.localizedDescription)") }
     }
@@ -165,7 +208,7 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
 
     func dayRolledOver(to dateKey: String) {
         RiloShared.session = nil
-        activity.stopMonitoring([.riloSession])
+        activity.stopMonitoring([.riloSession, .riloRelock])
         var rules = RiloShared.rules
         rules.dateKey = dateKey
         RiloShared.rules = rules

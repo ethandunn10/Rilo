@@ -93,8 +93,9 @@ nonisolated enum MockAI {
     ]
 
     static func insteadPlan(picks: [String] = [], apps: [String] = []) -> [InsteadSwap] {
-        let worst = apps.first ?? "the feed"
-        let second = apps.count > 1 ? apps[1] : worst
+        /* a real Screen Time pick's name is hidden: never print its code */
+        let worst = apps.first.map(Apps.name) ?? "the feed"
+        let second = apps.count > 1 ? Apps.name(apps[1]) : worst
         var out: [InsteadSwap] = []
         var usedWhen = Set<String>()
         for id in picks {

@@ -64,6 +64,7 @@ extension AppState {
         introTourDone = d.introTourDone
         rather = d.rather
         numberBeat = d.numberBeat
+        planRule = d.planRule
         riloWhy = d.riloWhy
         riloLead = d.riloLead
         pendingSkin = d.pendingSkin
@@ -93,6 +94,7 @@ extension AppState {
     func appBecameActive() {
         rollOverIfNeeded()
         rescheduleNotifications(force: true)
+        RiloNotifications.shared.refreshAllowed()
         /* Phase 8: shields match the rules, then whatever happened while away.
            They're in Rilo, not in an app, so nobody needs kicking out any
            more: apps whose time ran out go back to their usual check-in. */

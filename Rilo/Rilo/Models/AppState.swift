@@ -99,6 +99,8 @@ final class AppState {
     var handoff = false
     /// which beat of the YourNumber sequence they're on
     var numberBeat = 0 { didSet { scheduleSave() } }
+    /// the plan screen's one blocking rule (AppState+Plan)
+    var planRule = PlanRule() { didSet { scheduleSave() } }
     /// the reason they gave on the check-in, for this session
     var promise: Checkin? = nil
     /// "you said quick check on messages, and you used the whole open"
@@ -123,6 +125,12 @@ final class AppState {
     @ObservationIgnored var lastNotifyKey: String? = nil
     /// the last check-in that was opened (AppState+CheckIn's de-dupe)
     @ObservationIgnored var lastCheckIn: (app: String, at: Double)? = nil
+    /// where the unlock flow is (CheckInView draws this step), its reason,
+    /// and the breathing's length and start (AppState+CheckIn)
+    var unlockStep: UnlockStep = .unlock
+    var unlockReason: CheckinReason? = nil
+    var breatheWait: Int = Limits.WAIT_NORMAL
+    var breatheStartedAt: Double = 0
     /// the session (by its start) already charged (AppState+Sessions)
     @ObservationIgnored var finishedSessionAt: Double = 0
     @ObservationIgnored private var lastBreakdownKey: String? = nil
@@ -184,6 +192,7 @@ final class AppState {
         introTourDone = saved.introTourDone
         rather = saved.rather
         numberBeat = saved.numberBeat
+        planRule = saved.planRule
         riloWhy = saved.riloWhy
         riloLead = saved.riloLead
         pendingSkin = saved.pendingSkin
@@ -207,7 +216,7 @@ final class AppState {
             introTourDone: introTourDone,
             calendar: calendar, night: night, demoClock: demoClock, drip: drip, strict: strict,
             screen: screen.rawValue, rather: rather, numberBeat: numberBeat,
-            riloWhy: riloWhy, riloLead: riloLead, pendingSkin: pendingSkin, memory: memory)
+            riloWhy: riloWhy, riloLead: riloLead, pendingSkin: pendingSkin, memory: memory, planRule: planRule)
     }
 
     private func scheduleSave() {

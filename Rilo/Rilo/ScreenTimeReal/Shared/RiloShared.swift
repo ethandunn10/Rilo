@@ -42,6 +42,9 @@ nonisolated struct SharedRules: Codable, Equatable, Sendable {
     var strict: Bool
     var scheduleKind: String?
     var scheduleUntil: String?
+    /// the plan's rule: 'opens' | 'daily' | 'blocktime' (nil = opens, from
+    /// rules saved before it existed)
+    var planRule: String? = nil
 
     static let empty = SharedRules(dateKey: "", apps: [:], strict: false, scheduleKind: nil, scheduleUntil: nil)
 }
@@ -184,6 +187,52 @@ nonisolated enum RiloShared {
 
     static func usageToday() -> [String: Double] {
         (read(USAGE, as: [String: [String: Double]].self) ?? [:])[todayKey()] ?? [:]
+    }
+
+    // MARK: the daily-limit rule (the monitor writes, the app reads)
+
+    /// the day (YYYY-MM-DD) the picked apps' total reached the daily limit
+    static var dailyLimitHit: String? {
+        get { AppGroup.defaults.string(forKey: "rilo.dailyLimitHit") }
+        set { AppGroup.defaults.set(newValue, forKey: "rilo.dailyLimitHit") }
+    }
+
+    /// Whether an app's shield is up when nothing's locking it: with the
+    /// opens rule every open is a check-in; with daily limit / block time
+    /// the apps are free until something locks them.
+    static func baseShielded(_ a: SharedApp, _ rules: SharedRules) -> Bool {
+        if a.mode == "always" { return false }
+        if a.mode == "blocked" { return true }
+        if (rules.planRule ?? "opens") != "opens" { return false }
+        return a.automated != true
+    }
+
+    // MARK: the daily goal (the app writes, the RiloReport extension reads)
+
+    static var goalMins: Double {
+        get { AppGroup.defaults.double(forKey: "rilo.goalMins") }
+        set { AppGroup.defaults.set(newValue, forKey: "rilo.goalMins") }
+    }
+
+    // MARK: the backup relock (the app writes, the monitor reads)
+
+    private static let RELOCK = "rilo.pendingRelock"
+
+    /// the app whose open the clock-based backup relock is waiting on
+    static var pendingRelock: String? {
+        get { AppGroup.defaults.string(forKey: RELOCK) }
+        set { AppGroup.defaults.set(newValue, forKey: RELOCK) }
+    }
+
+    // MARK: notifications (the app writes, the shield reads)
+
+    private static let NOTIFY = "rilo.notificationsOn"
+
+    /// whether Rilo may send notifications, so the shield can say "tap open
+    /// rilo" (a notification follows) or "open rilo to unlock" (it won't)
+    static var notificationsOn: Bool {
+        get { AppGroup.defaults.bool(forKey: NOTIFY) }
+        set { AppGroup.defaults.set(newValue, forKey: NOTIFY) }
     }
 
     // MARK: shield hits (both shield extensions write, the app reads)
@@ -359,6 +408,19 @@ nonisolated enum RiloLiveActivity {
         for a in Activity<RiloSessionAttributes>.activities {
             Task { await a.end(nil, dismissalPolicy: .immediate) }
         }
+    }
+
+    /// For the extensions, which iOS can stop as soon as their callback
+    /// returns: end the timers and wait (briefly) until they're gone.
+    static func endAllAndWait(timeout: TimeInterval = 1.5) {
+        let list = Activity<RiloSessionAttributes>.activities
+        guard !list.isEmpty else { return }
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            for a in list { await a.end(nil, dismissalPolicy: .immediate) }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + timeout)
     }
 }
 #endif

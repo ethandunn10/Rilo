@@ -50,9 +50,11 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
     /// The default blocking, no setup needed:
     ///   "rilo locked tiktok"
     ///   "open rilo to unlock · rilo stopped you 3x today"
-    ///   [ok]  closes the app (ShieldActionExtension)
-    /// Unlocking happens in Rilo: opening Rilo within 10 minutes goes
-    /// straight to "unlock tiktok?" (AppState.openFromRecentShield).
+    ///   [open rilo]  a notification ("tap to unlock tiktok") that opens
+    ///                Rilo on the unlock screen, and the app closes
+    ///                (ShieldActionExtension). With notifications off the
+    ///                line says "open rilo to unlock" and opening Rilo within
+    ///                10 minutes still lands there (openFromRecentShield).
     private func make(name: String, key: String?) -> ShieldConfiguration {
         let app = name.lowercased()
         let rules = RiloShared.rules
@@ -69,16 +71,20 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
         let icon = UIImage(named: "rilo-shield-\(skin)-\(mood)") ?? UIImage(named: "rilo-shield-original-\(mood)")
             ?? UIImage(named: "rilo-original-\(mood)")
 
-        var subtitle = Self.subtitle(rules: rules, rule: rule, kicked: kicked)
+        var subtitle = Self.subtitle(rules: rules, rule: rule, kicked: kicked,
+                                     notifications: RiloShared.notificationsOn)
         if let hits { subtitle += " · rilo stopped you \(hits)x today" }
 
+        /* always light, whatever the phone's mode: a light blur under
+           Rilo's cream (nil means the system's own material, which is dark
+           grey in dark mode and swallowed the cream) */
         return ShieldConfiguration(
-            backgroundBlurStyle: nil,
+            backgroundBlurStyle: .extraLight,
             backgroundColor: Self.cream,
             icon: icon,
             title: .init(text: "rilo locked \(app)", color: Self.ink),
             subtitle: .init(text: subtitle, color: Self.ink2),
-            primaryButtonLabel: .init(text: "ok", color: .white),
+            primaryButtonLabel: .init(text: "open rilo", color: .white),
             primaryButtonBackgroundColor: Self.green,
             secondaryButtonLabel: nil)
     }
@@ -91,7 +97,7 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
     }
 
     /// why it's locked, always ending in "open rilo"
-    static func subtitle(rules: SharedRules, rule: SharedApp?, kicked: Bool) -> String {
+    static func subtitle(rules: SharedRules, rule: SharedApp?, kicked: Bool, notifications: Bool) -> String {
         if let kind = rules.scheduleKind ?? rule?.lockKind,
            ["bedtime", "school", "focus"].contains(kind) {
             let what = kind == "focus" ? "focus block" : kind == "school" ? "school hours" : "bedtime"
@@ -100,8 +106,9 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
         }
         if rule?.mode == "blocked" || rule?.lockKind == "blocked" { return "blocked today. open rilo" }
         if rule?.mode == "limited" && (rule?.opensLeft ?? 0) <= 0 { return "no opens left today. open rilo" }
-        if kicked { return "time's up. open rilo to unlock" }
-        return "open rilo to unlock"
+        if rule?.lockKind == "dailylimit" { return "daily limit hit. open rilo" }
+        if kicked { return notifications ? "time's up. tap open rilo" : "time's up. open rilo to unlock" }
+        return notifications ? "tap open rilo to unlock" : "open rilo to unlock"
     }
 
     /// Addons.fmtClock: "07:00" → "7:00am", "15:30" → "3:30pm"

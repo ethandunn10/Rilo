@@ -114,8 +114,13 @@ extension AppState {
     func opensUsedFor(_ app: String) -> Double { Limits.opensUsedFor(app, day) }
 
     func lockOf(_ app: String) -> LockInfo {
-        Limits.lockFor(app: app, appSettings: appSettings, day: day, borrow: borrow, dateKey: dateKey,
-                       strictOn: strict.on, schedule: schedule)
+        let lock = Limits.lockFor(app: app, appSettings: appSettings, day: day, borrow: borrow, dateKey: dateKey,
+                                  strictOn: strict.on, schedule: schedule)
+        /* the daily-limit rule: the picked apps' total ran out today */
+        if !lock.locked && dailyLimitHit && lock.setting.mode != .always {
+            return LockInfo(locked: true, kind: "dailylimit", setting: lock.setting, passable: true)
+        }
+        return lock
     }
 
     func availOf(_ app: String) -> Double {

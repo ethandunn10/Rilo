@@ -505,6 +505,46 @@ enum FlowCheck {
         state.checkInDidInstead(shieldApp, task: "test"); await settle()
         ok("ok, i'll do that → out, xp never drops", state.screen != .checkin && state.xp >= xpI)
         state.goTo(.home); await settle()
+        /* the whole unlock flow, step by step: nothing can be skipped */
+        state.opens = OpenCounts(date: state.dateKey)
+        state.applySetting(shieldApp, AppSetting(mode: .limited, opens: 3, minutes: 10))
+        state.checkIn(shieldApp, via: "flowcheck"); await settle()
+        ok("unlock flow starts on unlock", state.screen == .checkin && state.unlockStep == .unlock)
+        state.insteadStillNeed(); state.unlockReasonPicked(CheckInView.REASONS[0]); state.checkInOpen(shieldApp)
+        ok("can't jump ahead from unlock", state.unlockStep == .unlock && state.opensTakenToday(shieldApp) == 0)
+        state.unlockTapped()
+        ok("unlock → rilo's one thing instead", state.unlockStep == .instead)
+        state.unlockReasonPicked(CheckInView.REASONS[0]); state.checkInOpen(shieldApp)
+        ok("can't skip the instead", state.unlockStep == .instead)
+        state.insteadStillNeed()
+        ok("i still need it → what for", state.unlockStep == .reason)
+        state.unlockReasonPicked(CheckInView.REASONS[1])
+        ok("a reason → breathing, 5s for the 1st open", state.unlockStep == .breathe && state.breatheWait - (state.strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0) == 5)
+        state.breatheFinished(now: state.breatheStartedAt + 1000)
+        ok("the breathing can't end early", state.unlockStep == .breathe)
+        state.checkInOpen(shieldApp)
+        ok("can't open mid-breath", state.unlockStep == .breathe && state.opensTakenToday(shieldApp) == 0)
+        state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000)
+        ok("breathing done → the open screen", state.unlockStep == .open)
+        state.checkInOpen(shieldApp); await settle()
+        ok("unlock it → one open, the session screen", state.screen == .appopen && state.opensTakenToday(shieldApp) == 1
+           && state.session.cap == 10, "cap \(state.session.cap)")
+        state.finishSession(shieldApp, minutesUsed: 2); await settle()
+        state.goTo(.home); await settle()
+        /* leaving mid-breath starts over */
+        state.checkIn(shieldApp, via: "flowcheck"); await settle()
+        state.unlockTapped(); state.insteadStillNeed(); state.unlockReasonPicked(CheckInView.REASONS[3])
+        ok("2nd open: 15s", state.breatheWait - (state.strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0) == 15)
+        state.breatheCancelled(); await settle()
+        ok("leaving the breathing → out, back to the start", state.screen != .checkin && state.unlockStep == .unlock)
+        /* (a level-up from earlier xp can show first) */
+        state.goTo(.home); await settle()
+        /* the notification's tap lands on the same flow */
+        state.unlockFromNotification(shieldApp); await settle()
+        ok("tap the shield's notification → unlock it?", state.screen == .checkin && state.unlockStep == .unlock)
+        state.checkInNeverMind(shieldApp); await settle()
+        state.goTo(.home); await settle()
+
         /* the breathing gets longer with each open today */
         let extra = state.strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0
         state.opens = OpenCounts(date: state.dateKey)
@@ -514,6 +554,37 @@ enum FlowCheck {
         ok("rilo: coach → let down → angry", AppState.breatheMood(5) == "coach"
            && AppState.breatheMood(15) == "letdown" && AppState.breatheMood(60) == "angry")
         state.opens = OpenCounts(date: state.dateKey)
+        /* the plan's three rules really change what's locked */
+        lines.append("— plan rules")
+        let ruleApp = state.tracked.first ?? "tiktok"
+        state.applySetting(ruleApp, AppSetting(mode: .limited, opens: 4, minutes: 15))
+        state.planRule = PlanRule()
+        state.applyPlanRule("daily")
+        ok("daily limit: apps are free, no shield till the limit",
+           state.settingOf(ruleApp).mode == .free && state.screenTimeRules.apps[ruleApp]?.shielded == false
+           && state.screenTimeRules.dailyMins == state.planRule.dailyMins)
+        RiloShared.dailyLimitHit = state.dateKey
+        ok("daily limit hit → locked, shield up", state.lockOf(ruleApp).kind == "dailylimit"
+           && state.screenTimeRules.apps[ruleApp]?.shielded == true)
+        RiloShared.dailyLimitHit = nil
+        let bed0 = state.bedtime, school0 = state.school
+        state.bedtime.on = false; state.school.on = false
+        state.applyPlanRule("blocktime")
+        let windows = state.screenTimeRules.blocks
+        ok("block time: school + after 10pm windows for iOS", state.bedtime.on && state.school.on
+           && windows.contains { $0.kind == "bedtime" && $0.from == 22 * 60 }
+           && windows.filter { $0.kind == "school" }.count == state.school.days.count)
+        ok("block time: free outside the windows", state.schedule.locked
+           || state.screenTimeRules.apps[ruleApp]?.shielded == false)
+        state.applyPlanRule("opens")
+        ok("back to open limit → the same opens as before", state.settingOf(ruleApp) == AppSetting(mode: .limited, opens: 4, minutes: 15)
+           && state.screenTimeRules.apps[ruleApp]?.shielded == true && state.screenTimeRules.blocks.isEmpty,
+           "\(state.settingOf(ruleApp)) shielded \(String(describing: state.screenTimeRules.apps[ruleApp]?.shielded)) blocks \(state.screenTimeRules.blocks.count) lock \(String(describing: state.lockOf(ruleApp).kind))")
+        state.bedtime = bed0; state.school = school0
+        state.planRule = PlanRule()
+        ok("windows never cross midnight", ScreenTimeRules.blockWindows(bedtime: Bedtime(on: true, from: "22:00", to: "07:00"),
+            school: School()).allSatisfy { $0.from < $0.to })
+
         /* the reality check */
         ok("reality check: 4h a day → 15 years", RealityCheckView.fmtYears(RealityCheckView.years(hoursPerDay: 4)) == "15")
 

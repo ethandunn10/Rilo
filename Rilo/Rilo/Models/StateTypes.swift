@@ -111,6 +111,22 @@ nonisolated struct Checkin: Codable, Equatable, Sendable {
     var over: Bool? = nil
 }
 
+/// The one blocking rule they picked on the plan screen (AppState+Plan):
+///   opens      X opens a day, Y min each, per app (the Limited apps)
+///   daily      X minutes a day in total on the picked apps, then all lock
+///   blocktime  the picked apps lock during school hours / after 10pm
+///              (Bedtime + School, which already lock any app)
+nonisolated struct PlanRule: Codable, Equatable, Sendable {
+    var kind = "opens"
+    /// daily: the total, in minutes
+    var dailyMins = 120
+    /// picked yet? (until then the plan screen applies Rilo's pick)
+    var chosen = false
+    /// the per-app opens while another rule is on, so switching back
+    /// gives them back
+    var opensSettings: [String: AppSetting] = [:]
+}
+
 nonisolated struct Bedtime: Codable, Equatable, Sendable {
     var on = false
     var from = "22:30"

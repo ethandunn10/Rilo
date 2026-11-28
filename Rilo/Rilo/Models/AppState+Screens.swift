@@ -31,19 +31,16 @@ extension AppState {
         }
         screenTime = true
         track("screentime", "allowed")
-        /* notifications are asked after picking apps (pickAppsDoneReal),
-           where the reason makes sense */
-        go(.pickapps)
+        /* next: notifications, with Rilo's reason (NotifyAskView) */
+        go(.notifyask)
         return true
     }
 
     /// Real Screen Time: PickApps' button, once the apps are picked (the
-    /// permission is already done). Notifications are asked here, with the
-    /// reason on the screen ("so rilo can check in when you open these
-    /// apps"), then the hours question. No Shortcuts and no app matching in
-    /// onboarding: those are optional, in You ▸ advanced.
+    /// permission is already done, and notifications were asked right after
+    /// it, NotifyAskView), then the hours question. No Shortcuts and no app
+    /// matching in onboarding: those are optional, in You ▸ advanced.
     func pickAppsDoneReal() {
-        if !Track.muted { RiloNotifications.shared.askPermission() }
         go(.hours)
     }
 

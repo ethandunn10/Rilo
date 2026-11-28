@@ -27,8 +27,11 @@ extension AppState {
                bedtime / school / focus), so the two never show at once.
                No shields until onboarding is done (the setup step's "test
                it" has to reach the automation, not a shield). */
+            /* daily limit / block time: the apps are free until something
+               locks them (the limit ran out, a block window) */
+            let byRule = planRule.kind == "opens" || lock.locked || mode == .blocked
             let shielded = onboarded && ScreenTimeRules.shields(mode)
-                && (!automated || lock.locked || mode == .blocked)
+                && (!automated || lock.locked || mode == .blocked) && byRule
             apps[app] = ScreenTimeRules.App(mode: mode,
                                             shielded: shielded,
                                             opensLeft: availOf(app),
@@ -41,12 +44,18 @@ extension AppState {
         return ScreenTimeRules(dateKey: dateKey, apps: apps, strict: strict.on,
                                scheduleKind: sched.locked ? sched.kind : nil,
                                scheduleUntil: sched.locked ? sched.until : nil,
-                               mood: riloMood, note: riloNote, skin: chosenRilo)
+                               mood: riloMood, note: riloNote, skin: chosenRilo,
+                               planRule: planRule.kind,
+                               dailyMins: planRule.kind == "daily" ? planRule.dailyMins : 0,
+                               blocks: planRule.kind == "blocktime"
+                                   ? ScreenTimeRules.blockWindows(bedtime: bedtime, school: school) : [])
     }
 
     /// Hand the service the rules when they've changed (after every save).
     func syncScreenTime(force: Bool = false) {
         let rules = screenTimeRules
+        /* the RiloReport card compares today's total against this */
+        if RiloShared.goalMins != Double(goalMins) { RiloShared.goalMins = Double(goalMins) }
         if !force && rules == lastScreenTimeRules { return }
         lastScreenTimeRules = rules
         screenTimeService.apply(rules)

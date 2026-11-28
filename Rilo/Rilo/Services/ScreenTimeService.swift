@@ -108,6 +108,45 @@ nonisolated struct ScreenTimeRules: Equatable, Sendable {
     var mood: String
     var note: String
     var skin: String
+    /// the plan's rule: 'opens' | 'daily' | 'blocktime'
+    var planRule: String = "opens"
+    /// daily: the picked apps' total a day, in minutes
+    var dailyMins: Int = 0
+    /// blocktime: the windows iOS runs as schedules (shields up inside)
+    var blocks: [BlockWindow] = []
+
+    /// One repeating lock window. `weekday` 1 = sunday … 7 = saturday, nil
+    /// = every day. Never crosses midnight (bedtime is split in two).
+    struct BlockWindow: Equatable, Sendable {
+        var id: String
+        /// 'bedtime' | 'school' (the lock's kind on the shield)
+        var kind: String
+        var from: Int
+        var to: Int
+        var weekday: Int? = nil
+    }
+
+    /// School + Bedtime as windows (minutes since midnight)
+    static func blockWindows(bedtime: Bedtime, school: School) -> [BlockWindow] {
+        var out: [BlockWindow] = []
+        if bedtime.on {
+            let from = Addons.toMins(bedtime.from), to = Addons.toMins(bedtime.to)
+            if from < to {
+                out.append(BlockWindow(id: "bedtime", kind: "bedtime", from: from, to: to))
+            } else {
+                out.append(BlockWindow(id: "bedtime.pm", kind: "bedtime", from: from, to: 24 * 60 - 1))
+                if to > 0 { out.append(BlockWindow(id: "bedtime.am", kind: "bedtime", from: 0, to: to)) }
+            }
+        }
+        if school.on {
+            let from = Addons.toMins(school.from), to = Addons.toMins(school.to)
+            /* SCHOOL_DAYS are monday-first; Calendar weekdays are sunday = 1 */
+            for (i, d) in Addons.SCHOOL_DAYS.enumerated() where school.days.contains(d) && from < to {
+                out.append(BlockWindow(id: "school.\(d)", kind: "school", from: from, to: to, weekday: (i + 1) % 7 + 1))
+            }
+        }
+        return out
+    }
 
     static let empty = ScreenTimeRules(dateKey: "", apps: [:], strict: false, scheduleKind: nil, scheduleUntil: nil,
                                        mood: "proud", note: "", skin: "original")

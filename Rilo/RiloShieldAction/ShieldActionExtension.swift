@@ -1,13 +1,16 @@
 import Foundation
 import ManagedSettings
+import UserNotifications
 
 /// Target: RiloShieldAction (Shield Action Extension).
 /// Also needs Shared/AppGroup.swift, Shared/RiloShared.swift, Shared/RiloTokens.swift.
 ///
-/// The shield has one button, "ok" (ShieldConfigurationExtension draws
-/// it): it closes the app. No notifications. Unlocking happens in Rilo:
-/// the shield hit is saved in the App Group, and opening Rilo in the next
-/// 10 minutes goes straight to "unlock <app>?".
+/// The shield has one button, "open rilo" (ShieldConfigurationExtension
+/// draws it). Tapping it records the hit, sends a notification right away
+/// ("tap to unlock instagram") whose tap opens Rilo on that app's unlock
+/// screen (RiloNotifications reads `rilo.unlock`), and closes the app.
+/// Notifications off: the hit is still saved, and opening Rilo in the next
+/// 10 minutes goes to the same screen.
 nonisolated final class ShieldActionExtension: ShieldActionDelegate {
     override func handle(action: ShieldAction, for application: ApplicationToken,
                          completionHandler: @escaping (ShieldActionResponse) -> Void) {
@@ -25,11 +28,27 @@ nonisolated final class ShieldActionExtension: ShieldActionDelegate {
         respond(RiloTokens.key(for: category), completionHandler)
     }
 
-    /// "ok": remember the hit (in case the shield's own count didn't save;
-    /// the same look is never counted twice) and close the app
     private func respond(_ key: String, _ completionHandler: @escaping (ShieldActionResponse) -> Void) {
         RiloShared.shieldWaits[key] = nil
         RiloShared.recordShieldHit(key)
-        completionHandler(.close)
+        /* the extension can be stopped the moment it answers, so answer
+           once iOS has the notification */
+        nonisolated(unsafe) let finish = completionHandler
+        notify(key) { finish(.close) }
+    }
+
+    /// "tap to unlock instagram", from Rilo, right now. The name is the one
+    /// they typed in Rilo (Apple never tells Rilo it), else "your app".
+    private func notify(_ key: String, then done: @escaping @Sendable () -> Void) {
+        let content = UNMutableNotificationContent()
+        content.title = "rilo"
+        content.body = "tap to unlock \(RiloShared.userName(key) ?? "your app")"
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.threadIdentifier = "rilo-unlock"
+        content.userInfo = ["rilo.unlock": key]
+        /* the same id each time: a newer one replaces the old one */
+        let request = UNNotificationRequest(identifier: "rilo-unlock", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { _ in done() }
     }
 }

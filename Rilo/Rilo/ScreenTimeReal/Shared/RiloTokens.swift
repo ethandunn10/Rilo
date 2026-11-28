@@ -107,7 +107,7 @@ extension RiloTokens {
     /// DeviceActivityMonitorExtension shields it again), inside a window a
     /// little longer than the session (leaving early closes the window).
     nonisolated static func startSessionMonitoring(_ s: SharedSession, center: DeviceActivityCenter = DeviceActivityCenter()) throws {
-        center.stopMonitoring([.riloSession])
+        center.stopMonitoring([.riloSession, .riloRelock])
         if s.kind == "always" { return }
         let sel = selection
         let apps: Set<ApplicationToken> = appToken(s.app, in: sel).map { [$0] } ?? []
@@ -118,14 +118,17 @@ extension RiloTokens {
             let secs = max(60, Int((minutes * 60).rounded()))
             return DateComponents(minute: secs / 60, second: secs % 60)
         }
+        /* the exact relock: this app's own usage reaching the open's
+           length. The app's key rides in the event's name, so the monitor
+           can shield it again even if nothing else is saved. */
         var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [
-            .riloTimeUp: DeviceActivityEvent(applications: apps, categories: cats, webDomains: [],
-                                            threshold: usage(s.minutes)),
+            .riloTimeUp(s.app): DeviceActivityEvent(applications: apps, categories: cats, webDomains: [],
+                                                   threshold: usage(s.minutes)),
         ]
         /* strict mode has no halves, so no half-way marker */
         if !RiloShared.rules.strict && s.kind == "open" {
-            events[.riloHalf] = DeviceActivityEvent(applications: apps, categories: cats, webDomains: [],
-                                                    threshold: usage(s.minutes / 2))
+            events[.riloHalf(s.app)] = DeviceActivityEvent(applications: apps, categories: cats, webDomains: [],
+                                                          threshold: usage(s.minutes / 2))
         }
         let cal = Calendar.current
         let start = Date(timeIntervalSince1970: s.startedAt / 1000)
@@ -135,6 +138,17 @@ extension RiloTokens {
                                               intervalEnd: cal.dateComponents(parts, from: end),
                                               repeats: false)
         try center.startMonitoring(.riloSession, during: schedule, events: events)
+
+        /* the backup relock, by the clock: a window that STARTS when the
+           open's time is up (iOS wants windows of 15 min or more, so it
+           runs 15 min past that; only its start matters). The monitor
+           shields the app again in intervalDidStart. */
+        let relockAt = start.addingTimeInterval(s.minutes * 60)
+        RiloShared.pendingRelock = s.app
+        let backup = DeviceActivitySchedule(intervalStart: cal.dateComponents(parts, from: relockAt),
+                                            intervalEnd: cal.dateComponents(parts, from: relockAt.addingTimeInterval(15 * 60)),
+                                            repeats: false)
+        try? center.startMonitoring(.riloRelock, during: backup)
     }
 
     /// The shield's "open instagram" after the wait: lift the shield on this
@@ -181,18 +195,41 @@ extension DeviceActivityName {
     nonisolated static var riloDaily: Self { Self("rilo.daily") }
     /// the one session running now: its window, with its time thresholds
     nonisolated static var riloSession: Self { Self("rilo.session") }
+    /// the backup relock: starts the moment the open's time is up
+    nonisolated static var riloRelock: Self { Self("rilo.relock") }
+    /// one block-time window ("rilo.block.bedtime.bedtime.pm", …)
+    nonisolated static func riloBlock(kind: String, id: String) -> Self { Self("rilo.block.\(kind).\(id)") }
 }
 
 extension DeviceActivityEvent.Name {
     /// half the session's minutes used (opens are charged in halves)
-    nonisolated static var riloHalf: Self { Self("rilo.half") }
+    nonisolated static func riloHalf(_ key: String) -> Self { Self("rilo.half.\(key)") }
     /// all of the session's minutes used: shield again
-    nonisolated static var riloTimeUp: Self { Self("rilo.timeup") }
+    nonisolated static func riloTimeUp(_ key: String) -> Self { Self("rilo.timeup.\(key)") }
+    /// the daily-limit rule: the picked apps' total today reached it
+    nonisolated static var riloDailyLimit: Self { Self("rilo.dailylimit") }
     /// the Shortcuts safety net for one app (RiloTokens.guardedKey)
     nonisolated static func riloGuard(_ key: String) -> Self { Self("rilo.guard.\(key)") }
 }
 
 extension RiloTokens {
+    /// the lock kind behind a block-time window ("bedtime" / "school")
+    nonisolated static func blockKind(_ activity: DeviceActivityName) -> String? {
+        let parts = activity.rawValue.split(separator: ".")
+        guard parts.count >= 3, parts[0] == "rilo", parts[1] == "block" else { return nil }
+        return String(parts[2])
+    }
+
+    /// the app key behind a session event ("rilo.timeup.<key>" /
+    /// "rilo.half.<key>"), and which one it is
+    nonisolated static func sessionEvent(_ event: DeviceActivityEvent.Name) -> (kind: String, key: String)? {
+        let raw = event.rawValue
+        for kind in ["timeup", "half"] where raw.hasPrefix("rilo.\(kind).") {
+            return (kind, String(raw.dropFirst("rilo.\(kind).".count)))
+        }
+        return nil
+    }
+
     /// the app key behind a safety-net event, if it is one
     nonisolated static func guardedKey(_ event: DeviceActivityEvent.Name) -> String? {
         let raw = event.rawValue

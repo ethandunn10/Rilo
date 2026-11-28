@@ -42,6 +42,23 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
         didSet { if let w = waiting, let onOpen { waiting = nil; onOpen(w) } }
     }
 
+    /// the shield's "tap to unlock" notification's app, waiting for the app
+    /// to be ready (it was closed when they tapped it)
+    private var waitingUnlock: String? = nil
+    /// set by ContentView: the shield's notification → that app's unlock screen
+    var onUnlock: ((String) -> Void)? {
+        didSet { if let w = waitingUnlock, let onUnlock { waitingUnlock = nil; onUnlock(w) } }
+    }
+
+    /// Tell the shield whether a notification can follow "open rilo"
+    /// (RiloShared.notificationsOn). On every return to Rilo and after the ask.
+    func refreshAllowed() {
+        center.getNotificationSettings { settings in
+            let s = settings.authorizationStatus
+            RiloShared.notificationsOn = s == .authorized || s == .provisional || s == .ephemeral
+        }
+    }
+
     /// RiloApp.init: the delegate has to be in place before launch finishes
     /// so a tap that launched the app is delivered.
     func install() { center.delegate = self }
@@ -49,6 +66,7 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// The system prompt, once. Whatever they answer, `then` runs after.
     func askPermission(then: @escaping @MainActor () -> Void = {}) {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            RiloShared.notificationsOn = granted
             Task { @MainActor in
                 track("notifications", granted ? "allowed" : "not allowed")
                 then()
@@ -168,6 +186,14 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// real UNNotificationResponse can't be made in code).
     nonisolated func handleTap(_ info: [AnyHashable: Any]) async {
         let raw = info["screen"] as? String
+        /* the shield's "tap to unlock instagram": straight to its unlock screen */
+        if let key = info["rilo.unlock"] as? String {
+            await MainActor.run {
+                track("notifications", "opened unlock")
+                if let onUnlock { onUnlock(key) } else { waitingUnlock = key }
+            }
+            return
+        }
         await MainActor.run {
             guard let raw, let screen = Screen(rawValue: raw) else { return }
             track("notifications", "opened \(raw)")
