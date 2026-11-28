@@ -87,6 +87,53 @@ nonisolated enum Profile {
                           task: "20 minutes of \(hobby)", meta: "about 20 min · +40 xp")
     }
 
+    /// The check-in's one "do this instead", short enough to just go do:
+    /// "go shoot around for 10 min?". From their hobbies first, then their
+    /// goals, then something anyone can do. `nth` walks through them.
+    static let QUICK_INSTEAD: [String: String] = [
+        "basketball": "go shoot around for 10 min?",
+        "soccer": "go take some shots for 10 min?",
+        "football": "go throw the ball around for 10 min?",
+        "golf": "go work on your swing for 10 min?",
+        "gym": "knock out a quick 10 min workout?",
+        "running": "go for a quick 10 min run?",
+        "skating": "go skate for 10 min?",
+        "swimming": "go get some laps in?",
+        "gaming": "play an actual game instead? one you pick.",
+        "making videos": "go film one clip for your next video?",
+        "photography": "go take 10 photos outside?",
+        "drawing": "draw something for 10 min?",
+        "music": "play some music for 10 min?",
+        "guitar": "grab the guitar for 10 min?",
+        "piano": "go play piano for 10 min?",
+        "reading": "read 10 pages instead?",
+        "writing": "write for 10 min?",
+        "coding": "go build something small for 10 min?",
+        "cooking": "go make yourself a snack?",
+        "hanging with friends": "text a friend and go do something?",
+        "better grades": "knock out 10 min of homework?",
+        "get fit": "do 20 pushups and a quick walk?",
+        "grow my content": "go make something instead of watching it?",
+        "build something": "work on your project for 10 min?",
+        "sleep more": "put the phone down and get some rest?",
+        "read more": "read 10 pages instead?",
+        "learn an instrument": "practice for 10 min?",
+        "make a team": "go get some reps in?",
+        "less phone": "put it down and go outside for 10 min?",
+        "save money": "skip the ads. go do something free outside?",
+        "learn to code": "do 10 min of coding practice?",
+        "spend time with family": "go hang with your family for a bit?",
+    ]
+
+    static func quickInstead(_ about: About?, nth: Int = 0) -> String {
+        let goals = (GOALS + (about?.extra.goal ?? [])).filter { about?.on[$0] == true }
+        let picks = pickedHobbies(about) + goals
+        guard !picks.isEmpty else { return "go outside for 10 min instead?" }
+        let pick = picks[((nth % picks.count) + picks.count) % picks.count]
+        /* a hobby they typed themselves */
+        return QUICK_INSTEAD[pick] ?? "go do some \(pick.lowercased()) for 10 min?"
+    }
+
     static let CREATOR_ANSWERS = [
         CreatorAnswer(id: "yes", label: "yes, all the time", sub: "posting is the point"),
         CreatorAnswer(id: "sometimes", label: "sometimes", sub: "a few times a month"),

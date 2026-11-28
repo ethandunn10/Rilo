@@ -155,6 +155,9 @@ extension AppState {
 
     /// "pretend you opened X": bump that app's real count for today
     func openApp(_ label: String) {
+        /* real Screen Time: tapping an app in Rilo is a check-in from Rilo
+           (the open is counted when they really open it) */
+        if realScreenTime && settingOf(label).mode != .always { checkIn(label, via: "rilo"); return }
         countOpen(label)
 
         /* an always-allowed app has no shield and no pop-up — it just opens */
@@ -162,8 +165,6 @@ extension AppState {
             beginAppSession(Session(app: label, cap: 15, carried: 0, charged: 0, kind: "always", minutes: 15))
             return
         }
-        /* real Screen Time: tapping an app in Rilo is a check-in from Rilo */
-        if realScreenTime { checkIn(label, via: "rilo", counted: true); return }
         /* the demo draws its own shield; with real Screen Time iOS already
            showed one, so straight to Rilo's questions */
         go(screenTimeService.drawsShieldInApp ? .shield : .intercept)

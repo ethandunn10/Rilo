@@ -1,23 +1,25 @@
 import Foundation
 
 /// The one check-in, however they got there (real Screen Time):
-///   Shortcuts automation   "when instagram is opened → rilo check-in"
+///   the shield             "rilo locked tiktok" → they open Rilo within 10
+///                          minutes → here (openFromRecentShield)
+///   Shortcuts automation   optional "extra strict setup"
 ///                          (RiloCheckInIntent → CheckInRouter → here)
-///   the shield             "talk to rilo" → notification → here
 ///   Rilo's own app list    tapping an app on Home
-/// All three land on CheckInView for that app, once: the same open is never
-/// counted twice when two of them fire for one tap.
+/// All of them land on CheckInView for that app ("unlock tiktok?"), once.
+/// The open is counted only when they really open it.
 extension AppState {
-    /// two routes firing for the same tap (the notification AND the App
-    /// Group event) inside this window are one check-in
+    /// two routes firing for the same app inside this window are one check-in
     static let CHECKIN_DEDUPE_MS: Double = 20_000
-    /// "never mind" is a win, but not one to farm: xp for the first few a day
+    /// "never mind" / "ok, i'll do that" are wins, but not ones to farm:
+    /// xp for the first few a day
     static let NEVER_MIND_XP = 10
     static let NEVER_MIND_XP_PER_DAY = 3
+    /// the breathing wait before each open of an app today: 1st, 2nd, 3rd, 4th+
+    static let BREATHE_WAITS = [Limits.WAIT_NORMAL, 15, 30, 60]
 
-    /// Open the check-in for `app` (a token key). `counted`: openApp
-    /// already counted this open.
-    func checkIn(_ app: String, via: String, counted: Bool = false) {
+    /// Open the check-in for `app` (a token key).
+    func checkIn(_ app: String, via: String) {
         guard onboarded, tracked.contains(app) else {
             track("checkin", "ignored \(via): \(onboarded ? "not a picked app" : "still onboarding")")
             return
@@ -27,10 +29,9 @@ extension AppState {
            screen == .checkin || screen == .whyopen || screen == .appopen {
             return
         }
-        /* a session already running on it: back to its screen, nothing counted */
+        /* a session already running on it: back to its screen */
         if screen == .appopen && session.app == app { return }
         lastCheckIn = (app, now)
-        if !counted { countOpen(app) }
         session.app = app
         banner = false
         track("checkin", "via \(via)")
@@ -39,19 +40,37 @@ extension AppState {
         jump(to: .checkin)
     }
 
-    /// The check-in's wait before "open" unlocks, escalating with each open
-    /// of this app today: 5s, 10s, 15s, then 20s. Strict mode adds 10s.
+    /// Rilo came to the front: if a shield showed in the last 10 minutes,
+    /// straight to "unlock <app>?" (the shield saved it in the App Group)
+    func openFromRecentShield() {
+        guard let app = RiloShared.takeRecentShieldHit() else { return }
+        checkIn(app, via: "shield")
+    }
+
+    /// opens of `app` they've really taken today
+    func opensTakenToday(_ app: String) -> Int {
+        opens.date == dateKey ? (opens.counts[app] ?? 0) : 0
+    }
+
+    /// The breathing wait before this open: 5s, 15s, 30s, then 60s, by how
+    /// many opens of this app they've taken today. Strict mode adds 10s.
     func checkInWait(_ app: String) -> Int {
-        let n = max(1, opens.date == dateKey ? (opens.counts[app] ?? 1) : 1)
-        let base = [Limits.WAIT_NORMAL, 10, 15, 20][min(n, 4) - 1]
+        let base = Self.BREATHE_WAITS[min(opensTakenToday(app), Self.BREATHE_WAITS.count - 1)]
         return base + (strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0)
     }
 
-    /// "open": one session (the app's minutes per open, or what's left of
-    /// the last open), then straight back into the real app
+    /// Rilo's face during the wait: coach, then let down, then angry
+    static func breatheMood(_ wait: Int) -> String {
+        wait <= 10 ? "coach" : wait < 45 ? "letdown" : "angry"
+    }
+
+    /// "open <app>" after the breathing: one open (the app's minutes, or 5
+    /// for "5 more"), then straight back into the real app
     func checkInOpen(_ app: String, reason: CheckinReason) {
-        let minutes = Double(settingOf(app).minutes)
+        let full = Double(settingOf(app).minutes)
+        let minutes = reason.id == "5more" ? min(5, full) : full
         let before = JS.nowMs
+        countOpen(app)
         startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
         if sessionStarted(app, since: before) { reopenApp(app) }
     }
@@ -63,8 +82,17 @@ extension AppState {
     /// the emergency pass from the out-of-opens check-in
     func checkInPass(_ app: String) {
         let before = JS.nowMs
+        countOpen(app)
         spendEmergencyPass(app, why: "from the check-in")
         if sessionStarted(app, since: before) { reopenApp(app) }
+    }
+
+    /// "ok, i'll do that": the app stays locked, small xp
+    func checkInDidInstead(_ app: String, task: String) {
+        saidNo()
+        neverMindWin()
+        track("checkin", "doing instead: \(task)")
+        go(.home, dir: .back)
     }
 
     /// "never mind": that's a win

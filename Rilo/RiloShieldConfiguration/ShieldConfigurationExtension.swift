@@ -43,21 +43,24 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
     // MARK: what the shield says
 
     /// Apple lets a shield set: the background colour and blur, one icon,
-    /// the title and subtitle (text + colour), and two buttons' labels and
-    /// colours. Nothing else. Every colour is set here (a default one turns
-    /// white in dark mode).
+    /// the title and subtitle (text + colour), and up to two buttons' labels
+    /// and colours. Nothing else. Every colour is set here (a default one
+    /// turns white in dark mode).
     ///
-    /// The default blocking, no setup needed. Always the same two buttons:
-    ///   "rilo locked tiktok" / "3 opens left today"
-    ///   [talk to rilo]  → a notification; tapping it opens Rilo's check-in
-    ///                     for this app (ShieldActionExtension)
-    ///   [close app]     → closes it; a win, counted when Rilo opens
+    /// The default blocking, no setup needed:
+    ///   "rilo locked tiktok"
+    ///   "open rilo to unlock · rilo stopped you 3x today"
+    ///   [ok]  closes the app (ShieldActionExtension)
+    /// Unlocking happens in Rilo: opening Rilo within 10 minutes goes
+    /// straight to "unlock tiktok?" (AppState.openFromRecentShield).
     private func make(name: String, key: String?) -> ShieldConfiguration {
         let app = name.lowercased()
         let rules = RiloShared.rules
         let rule = key.flatMap { rules.apps[$0] }
         let kicked = key.map { RiloShared.kicked.contains($0) } ?? false
         let canOpen = Self.canOpen(rules, rule)
+        /* this look at the shield counts (and Rilo will open on it) */
+        let hits = key.map { RiloShared.recordShieldHit($0) }
 
         let skin = RiloShared.widget?.skin ?? "original"
         let mood = !canOpen || kicked ? "letdown" : "coach"
@@ -66,15 +69,18 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
         let icon = UIImage(named: "rilo-shield-\(skin)-\(mood)") ?? UIImage(named: "rilo-shield-original-\(mood)")
             ?? UIImage(named: "rilo-original-\(mood)")
 
+        var subtitle = Self.subtitle(rules: rules, rule: rule, kicked: kicked)
+        if let hits { subtitle += " · rilo stopped you \(hits)x today" }
+
         return ShieldConfiguration(
             backgroundBlurStyle: nil,
             backgroundColor: Self.cream,
             icon: icon,
             title: .init(text: "rilo locked \(app)", color: Self.ink),
-            subtitle: .init(text: Self.subtitle(rules: rules, rule: rule, kicked: kicked), color: Self.ink2),
-            primaryButtonLabel: .init(text: "talk to rilo", color: .white),
+            subtitle: .init(text: subtitle, color: Self.ink2),
+            primaryButtonLabel: .init(text: "ok", color: .white),
             primaryButtonBackgroundColor: Self.green,
-            secondaryButtonLabel: .init(text: "close app", color: Self.ink))
+            secondaryButtonLabel: nil)
     }
 
     /// same rule as ShieldActionExtension.canOpen: a Limited app with an
@@ -84,27 +90,18 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
         return rule.mode == "limited" && rule.opensLeft > 0
     }
 
-    /// one short line under the title: how many opens are left, or why
-    /// there are none
+    /// why it's locked, always ending in "open rilo"
     static func subtitle(rules: SharedRules, rule: SharedApp?, kicked: Bool) -> String {
         if let kind = rules.scheduleKind ?? rule?.lockKind,
            ["bedtime", "school", "focus"].contains(kind) {
             let what = kind == "focus" ? "focus block" : kind == "school" ? "school hours" : "bedtime"
-            return rules.scheduleKind != nil ? "\(what) · opens again at \(fmtClock(rules.scheduleUntil))" : what
+            let until = rules.scheduleKind != nil ? " till \(fmtClock(rules.scheduleUntil))" : ""
+            return "\(what)\(until). open rilo"
         }
-        if rule?.mode == "blocked" || rule?.lockKind == "blocked" { return "blocked today" }
-        if kicked { return "time's up. " + opensText(rule?.opensLeft ?? 0) }
-        if rule?.mode == "limited" { return opensText(rule?.opensLeft ?? 0) }
-        return "tell rilo what it's for first"
-    }
-
-    /// "3 opens left today", "2½ opens left today", "no opens left today"
-    static func opensText(_ left: Double) -> String {
-        if left <= 0 { return "no opens left today" }
-        if left == 0.5 { return "½ an open left today" }
-        let whole = Int(left)
-        let n = "\(whole)\(left - Double(whole) >= 0.5 ? "½" : "")"
-        return "\(n) \(left == 1 ? "open" : "opens") left today"
+        if rule?.mode == "blocked" || rule?.lockKind == "blocked" { return "blocked today. open rilo" }
+        if rule?.mode == "limited" && (rule?.opensLeft ?? 0) <= 0 { return "no opens left today. open rilo" }
+        if kicked { return "time's up. open rilo to unlock" }
+        return "open rilo to unlock"
     }
 
     /// Addons.fmtClock: "07:00" → "7:00am", "15:30" → "3:30pm"

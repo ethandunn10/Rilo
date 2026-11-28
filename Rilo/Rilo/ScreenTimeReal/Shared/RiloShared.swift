@@ -186,7 +186,65 @@ nonisolated enum RiloShared {
         (read(USAGE, as: [String: [String: Double]].self) ?? [:])[todayKey()] ?? [:]
     }
 
-    // MARK: the shield's countdown (ShieldAction writes, ShieldConfiguration reads)
+    // MARK: shield hits (both shield extensions write, the app reads)
+
+    private static let HITS = "rilo.shieldHits"
+
+    /// how many times each app's shield showed today, and the last one
+    nonisolated struct ShieldHits: Codable, Equatable, Sendable {
+        var dateKey: String = ""
+        var counts: [String: Int] = [:]
+        /// the last app whose shield showed, until Rilo opens on it
+        var lastApp: String? = nil
+        /// ms since 1970, the last time any shield counted
+        var lastAt: Double = 0
+        var lastAtByApp: [String: Double] = [:]
+    }
+
+    /// one look at the shield isn't counted twice: iOS can ask for the
+    /// same shield more than once, and "ok" also records it
+    static let SHIELD_HIT_SAME_MS: Double = 30 * 1000
+    /// opening Rilo this soon after a shield goes straight to "unlock <app>?"
+    static let SHIELD_HIT_FRESH_MS: Double = 10 * 60 * 1000
+
+    static var shieldHits: ShieldHits {
+        get {
+            let h = read(HITS, as: ShieldHits.self) ?? ShieldHits()
+            if h.dateKey == todayKey() { return h }
+            /* a new day: counts start again (a hit just before midnight
+               still opens the unlock screen) */
+            return ShieldHits(dateKey: todayKey(), counts: [:], lastApp: h.lastApp, lastAt: h.lastAt)
+        }
+        set { write(HITS, newValue) }
+    }
+
+    /// The shield for `key` is up: count it (once per look) and remember it
+    /// so Rilo opens on it. Returns today's count for that app.
+    @discardableResult
+    static func recordShieldHit(_ key: String, now: Double = nowMs) -> Int {
+        var h = shieldHits
+        if now - (h.lastAtByApp[key] ?? 0) >= SHIELD_HIT_SAME_MS {
+            h.counts[key, default: 0] += 1
+        }
+        h.counts[key] = max(1, h.counts[key] ?? 0)
+        h.lastAtByApp[key] = now
+        h.lastApp = key
+        h.lastAt = now
+        shieldHits = h
+        return h.counts[key] ?? 1
+    }
+
+    /// The app whose shield showed in the last 10 minutes, handed out once
+    /// (Rilo opening on it uses it up).
+    static func takeRecentShieldHit(now: Double = nowMs) -> String? {
+        var h = shieldHits
+        guard let app = h.lastApp else { return nil }
+        h.lastApp = nil
+        shieldHits = h
+        return now - h.lastAt <= SHIELD_HIT_FRESH_MS ? app : nil
+    }
+
+    // MARK: the shield's countdown (no longer used by the shield; kept so old saves decode)
 
     private static let WAITS = "rilo.shieldWaits"
 

@@ -1,140 +1,292 @@
 import SwiftUI
 
-/// The check-in (real Screen Time), from the Shortcuts automation, the
-/// shield's "talk to rilo" notification, or an app tapped on Home.
+/// The check-in (real Screen Time). Rilo opens here when a shield showed in
+/// the last 10 minutes, from the optional Shortcuts automation, or when an
+/// app is tapped on Home. One screen, five steps:
 ///
-/// Rilo with his mood, "what's it for?", the opens left as dots, and an
-/// "open in 5s" button whose wait grows with each open today
-/// (AppState.checkInWait). "open" starts one session and goes straight
-/// back into the app. "never mind" is a win. Out of opens (or locked by a
-/// schedule, or blocked): no countdown, just the emergency pass rules.
+///   unlock     the app's icon, opens left today, Rilo (coach).
+///              "unlock <app>" or a small "never mind" (small xp, home).
+///              Out of opens / blocked / bedtime: the emergency pass rules.
+///   instead    one thing to do instead, from their hobbies and goals
+///              ("go shoot around for 10 min?"). "ok, i'll do that" (small
+///              xp, the app stays locked) or "i still need it".
+///   reason     bored / need it / a break / 5 more min
+///   breathe    full screen: the circle grows on the breath in and shrinks
+///              on the breath out. 5s, 15s, 30s, then 60s by today's opens
+///              of this app (AppState.checkInWait); Rilo goes coach → let
+///              down → angry. Leaving the screen cancels it.
+///   ready      "go back to <app> now" + "open <app>": one open.
 struct CheckInView: View {
     @Environment(AppState.self) private var state
-    @State private var left: Int = -1
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    enum Stage { case unlock, instead, reason, breathe, ready }
+
+    @State private var stage: Stage = .unlock
     @State private var picked: CheckinReason? = nil
-    @State private var timer: Timer? = nil
+    @State private var wait = Limits.WAIT_NORMAL
+    @State private var breathStart = Date()
+    /// "something else": walks their other hobbies and goals
+    @State private var nth = 0
+
+    static let REASONS = [
+        CheckinReason(id: "bored", label: "bored", sub: ""),
+        CheckinReason(id: "need", label: "need it", sub: ""),
+        CheckinReason(id: "break", label: "a break", sub: ""),
+        CheckinReason(id: "5more", label: "5 more min", sub: ""),
+    ]
 
     var body: some View {
         let app = state.currentApp
-        let name = Apps.name(app)
-        let lock = state.lockOf(app)
-        let setting = state.settingOf(app)
-        let limited = setting.mode == .limited
-        let stuck = lock.locked || setting.mode == .blocked
-        let opensToday = state.opens.date == state.dateKey ? (state.opens.counts[app] ?? 1) : 1
 
         ZStack {
-            SkyView(hills: .mid)
-            GeometryReader { geo in
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 14) {
-                        HStack(spacing: 10) {
-                            AppLogo(label: app, size: 34, radius: 10)
-                            AppName(app: app)
-                                .font(.fredoka(19, 600))
-                                .foregroundStyle(RC.ink)
-                        }
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 14)
-                        .background(Capsule().fill(Color.white.opacity(0.85)))
-
-                        RiloView(skin: state.chosenRilo,
-                                 mood: InterceptView.moodFor(stuck: stuck, opensToday: opensToday),
-                                 size: 150, talks: true)
-
-                        if stuck { outOfOpens(app, name: name, lock: lock) } else {
-                            Text("what's it for?")
-                                .font(.fredoka(32, 700))
-                                .foregroundStyle(RC.ink)
-                                .accessibilityAddTraits(.isHeader)
-                            if limited {
-                                Opens(total: state.totalOpensFor(app), used: lock.used ?? 0,
-                                      minutes: setting.minutes, size: 18, align: .center)
-                            }
-                            reasons
-                            if let picked {
-                                Text(Self.reply(picked, minutes: setting.minutes))
-                                    .font(.fredoka(18, 600))
-                                    .foregroundStyle(RC.ink)
-                                    .multilineTextAlignment(.center)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(.horizontal, 8)
-                                    .transition(.opacity)
-                            }
-                            Spacer(minLength: 4)
-                            openButton(app, name: name, minutes: setting.minutes)
-                        }
-
-                        Button { state.checkInNeverMind(app, win: !stuck) } label: {
-                            Text(stuck ? "alright, close it" : "never mind")
-                                .font(.fredoka(18, 600))
-                                .foregroundStyle(RC.ink)
-                                .frame(maxWidth: .infinity, minHeight: 52)
-                                .background(Capsule().fill(Color.white.opacity(0.92)))
-                                .overlay(Capsule().strokeBorder(RC.line, lineWidth: 1.5))
-                        }
-                        .buttonStyle(.tap)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.top, WebLayout.top(28))
-                    .padding(.bottom, WebLayout.bottom(28))
-                    .frame(minHeight: geo.size.height)
-                }
+            SkyView(hills: stage == .breathe ? .low : .mid)
+            switch stage {
+            case .unlock: column { unlockStep(app) }
+            case .instead: column { insteadStep(app) }
+            case .reason: column { reasonStep(app) }
+            case .breathe: breatheStep(app)
+            case .ready: column { readyStep(app) }
             }
         }
-        .animation(.easeOut(duration: 0.2), value: picked)
-        .onAppear { start(app) }
-        .onDisappear { timer?.invalidate() }
+        .animation(.easeOut(duration: 0.2), value: stage)
+        /* the breathing only counts if they stay: leaving cancels it */
+        .onChange(of: scenePhase) { _, phase in
+            if stage == .breathe && phase != .active { cancelBreathing() }
+        }
+        .task(id: breathStart) {
+            guard stage == .breathe else { return }
+            try? await Task.sleep(for: .seconds(wait))
+            if Task.isCancelled || stage != .breathe { return }
+            Haptics.success()
+            stage = .ready
+        }
+    }
+
+    // MARK: 1. unlock <app>?
+
+    @ViewBuilder
+    private func unlockStep(_ app: String) -> some View {
+        let lock = state.lockOf(app)
+        let setting = state.settingOf(app)
+        let stuck = lock.locked || setting.mode == .blocked
+
+        AppLogo(label: app, size: 84, radius: 22)
+        AppName(app: app)
+            .font(.fredoka(20, 600))
+            .foregroundStyle(RC.ink)
+        RiloView(skin: state.chosenRilo, mood: stuck ? "letdown" : "coach", size: 150, talks: true)
+
+        if stuck {
+            outOfOpens(app, lock: lock)
+            smallButton(stuck ? "alright, close it" : "never mind") { state.checkInNeverMind(app, win: false) }
+        } else {
+            appLine("unlock", app, "?")
+                .font(.fredoka(34, 700))
+                .foregroundStyle(RC.ink)
+                .accessibilityAddTraits(.isHeader)
+            if setting.mode == .limited {
+                Opens(total: state.totalOpensFor(app), used: lock.used ?? 0,
+                      minutes: setting.minutes, size: 18, align: .center)
+            }
+            Spacer(minLength: 8)
+            bigButton { appLine("unlock", app) } action: { stage = .instead }
+            smallButton("never mind") { state.checkInNeverMind(app) }
+        }
+    }
+
+    // MARK: 2. one thing instead
+
+    @ViewBuilder
+    private func insteadStep(_ app: String) -> some View {
+        let idea = Profile.quickInstead(state.about, nth: nth)
+        RiloView(skin: state.chosenRilo, mood: "coach", size: 170, motion: .jump, talks: true)
+        Text("wait. what about this:")
+            .font(.fredoka(20, 600))
+            .foregroundStyle(RC.ink2)
+        Text(idea)
+            .font(.fredoka(30, 700))
+            .foregroundStyle(RC.ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .id(idea)
+            .transition(.opacity)
+        Spacer(minLength: 8)
+        bigButton { Text("ok, i'll do that") } action: { state.checkInDidInstead(app, task: idea) }
+        smallButton("i still need it") { stage = .reason }
+    }
+
+    // MARK: 3. what for
+
+    @ViewBuilder
+    private func reasonStep(_ app: String) -> some View {
+        RiloView(skin: state.chosenRilo, mood: "curious", size: 150, talks: true)
+        Text("what's it for?")
+            .font(.fredoka(32, 700))
+            .foregroundStyle(RC.ink)
+            .accessibilityAddTraits(.isHeader)
+        VStack(spacing: 10) {
+            ForEach(Self.REASONS) { r in
+                Button { startBreathing(app, r) } label: {
+                    Text(r.label)
+                        .font(.fredoka(20, 600))
+                        .foregroundStyle(RC.ink)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .background(Capsule().fill(Color.white))
+                        .overlay(Capsule().strokeBorder(RC.line, lineWidth: 1.5))
+                }
+                .buttonStyle(.tap)
+            }
+        }
+        Spacer(minLength: 8)
+        smallButton("never mind") { state.checkInNeverMind(app) }
+    }
+
+    // MARK: 4. breathe
+
+    private func breatheStep(_ app: String) -> some View {
+        /* a short wait is one breath; longer ones are 4s in, 4s out */
+        let period = wait <= Limits.WAIT_NORMAL ? Double(wait) : 8
+        return TimelineView(.animation(paused: reduce)) { ctx in
+            let t = max(0, ctx.date.timeIntervalSince(breathStart))
+            let p = (t.truncatingRemainder(dividingBy: period)) / period
+            let breathingIn = p < 0.5
+            /* 0 → 1 on the way in, 1 → 0 on the way out, eased */
+            let k = Motion.easeInOut(breathingIn ? p * 2 : 2 - p * 2)
+            let secondsLeft = max(0, Int((Double(wait) - t).rounded(.up)))
+
+            VStack(spacing: 22) {
+                RiloView(skin: state.chosenRilo, mood: AppState.breatheMood(wait), size: 110)
+                Spacer(minLength: 0)
+                ZStack {
+                    Circle()
+                        .fill(RC.green.opacity(0.35))
+                        .frame(width: 300, height: 300)
+                        .scaleEffect(reduce ? 0.8 : 0.45 + 0.55 * k)
+                    Circle()
+                        .fill(RC.greenDeep)
+                        .frame(width: 150, height: 150)
+                        .scaleEffect(reduce ? 1 : 0.7 + 0.3 * k)
+                    Text("\(secondsLeft)")
+                        .font(.fredoka(52, 700))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                }
+                .frame(width: 300, height: 300)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(secondsLeft) seconds left")
+                Text(breathingIn ? "breathe in" : "breathe out")
+                    .font(.fredoka(30, 700))
+                    .foregroundStyle(RC.ink)
+                Spacer(minLength: 0)
+                Text("stay here. leaving starts it over.")
+                    .font(.inter(14, 600))
+                    .foregroundStyle(RC.ink2)
+                smallButton("never mind") {
+                    cancelBreathing(home: false)
+                    state.checkInNeverMind(app)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, WebLayout.top(28))
+            .padding(.bottom, WebLayout.bottom(28))
+        }
+    }
+
+    // MARK: 5. open it
+
+    @ViewBuilder
+    private func readyStep(_ app: String) -> some View {
+        RiloView(skin: state.chosenRilo, mood: "coach", size: 150, talks: true)
+        appLine("go back to", app, " now")
+            .font(.fredoka(28, 700))
+            .foregroundStyle(RC.ink)
+            .accessibilityAddTraits(.isHeader)
+        Text(picked?.id == "5more" ? "5 minutes. i'll lock it after."
+             : "one open. \(state.settingOf(app).minutes) min, then i lock it again.")
+            .font(.fredoka(18, 600))
+            .foregroundStyle(RC.ink2)
+            .multilineTextAlignment(.center)
+        Spacer(minLength: 8)
+        bigButton { appLine("open", app) } action: {
+            if let picked { state.checkInOpen(app, reason: picked) }
+        }
+        smallButton("never mind") { state.checkInNeverMind(app) }
+    }
+
+    // MARK: the breathing
+
+    private func startBreathing(_ app: String, _ r: CheckinReason) {
+        picked = r
+        wait = state.checkInWait(app)
+        track("checkin", "\(r.label) · wait \(wait)s")
+        breathStart = Date()
+        stage = .breathe
+    }
+
+    private func cancelBreathing(home: Bool = true) {
+        guard stage == .breathe else { return }
+        track("checkin", "left during the breathing")
+        stage = .unlock
+        if home { state.go(.home, dir: .back) }
     }
 
     // MARK: pieces
 
-    private var reasons: some View {
-        ChipFlow(spacing: 8) {
-            ForEach(Addons.checkinReasons(state.about.creator)) { r in
-                let on = picked?.id == r.id
-                Button { picked = r } label: {
-                    Text(r.label)
-                        .font(.fredoka(17, 600))
-                        .foregroundStyle(on ? .white : RC.ink)
-                        .padding(.vertical, 11)
-                        .padding(.horizontal, 16)
-                        .background(Capsule().fill(on ? RC.ink : Color.white))
-                        .overlay(Capsule().strokeBorder(RC.line, lineWidth: 1.5))
-                }
-                .buttonStyle(.tap)
-                .accessibilityAddTraits(on ? .isSelected : [])
+    private func column<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let content = content()
+        return GeometryReader { geo in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) { content }
+                    .padding(.horizontal, 24)
+                    .padding(.top, WebLayout.top(28))
+                    .padding(.bottom, WebLayout.bottom(28))
+                    .frame(minHeight: geo.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .frame(maxWidth: .infinity)
     }
 
-    private func openButton(_ app: String, name: String, minutes: Int) -> some View {
-        let waiting = left > 0
-        let ready = !waiting && picked != nil
-        let title = waiting ? "open in \(left)s" : picked == nil ? "pick a reason" : "open \(name) · \(minutes) min"
-        return Button {
-            if let picked, ready { state.checkInOpen(app, reason: picked) }
-        } label: {
-            Text(title)
+    /// "unlock tiktok?" with the app's real name (only iOS can draw it)
+    private func appLine(_ before: String, _ app: String, _ after: String = "") -> some View {
+        HStack(spacing: 0) {
+            Text(before + " ")
+            AppName(app: app)
+            if !after.isEmpty { Text(after) }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+
+    private func bigButton<Label: View>(@ViewBuilder _ label: () -> Label, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label()
                 .font(.fredoka(20, 700))
-                .monospacedDigit()
-                .foregroundStyle(ready ? .white : RC.ink.opacity(0.8))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: 58)
-                /* waiting: a solid pale pill with dark text (readable over the hills) */
-                .background(Capsule().fill(ready ? RC.greenDeep : Color.white.opacity(0.9)))
-                .overlay(Capsule().strokeBorder(ready ? Color.clear : RC.line, lineWidth: 1.5))
-                .contentTransition(.numericText())
+                .background(Capsule().fill(RC.greenDeep))
         }
         .buttonStyle(.tap)
-        .disabled(!ready)
-        .accessibilityLabel(waiting ? "open, in \(left) seconds" : title)
+    }
+
+    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.fredoka(17, 600))
+                .foregroundStyle(RC.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.tap)
     }
 
     @ViewBuilder
-    private func outOfOpens(_ app: String, name: String, lock: LockInfo) -> some View {
+    private func outOfOpens(_ app: String, lock: LockInfo) -> some View {
         let passes = state.passesLeft
-        Text(Self.stuckTitle(lock, name: name))
+        Text(Self.stuckTitle(lock))
             .font(.fredoka(30, 700))
             .foregroundStyle(RC.ink)
             .multilineTextAlignment(.center)
@@ -174,19 +326,7 @@ struct CheckInView: View {
         .sticker(fill: RC.card, radius: 22, drop: 3)
     }
 
-    // MARK: words
-
-    static func stuckTitle(_ lock: LockInfo, name: String) -> String {
-        switch lock.kind {
-        case "bedtime": return "it's bedtime. \(name) is locked."
-        case "school": return "school hours. \(name) is locked."
-        case "focus": return "focus block. \(name) is locked."
-        case "blocked": return "\(name) is blocked."
-        default: return "you're out of opens today."
-        }
-    }
-
-    /// Rilo's one-line reply to the reason, in his voice
+    /// Rilo's one-line reply to a reason (RealSessionView uses it too)
     static func reply(_ r: CheckinReason, minutes: Int) -> String {
         switch r.id {
         case "messages": return "reply, then get out. \(minutes) min."
@@ -197,15 +337,13 @@ struct CheckInView: View {
         }
     }
 
-    // MARK: the wait
-
-    private func start(_ app: String) {
-        timer?.invalidate()
-        left = state.checkInWait(app)
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { t in
-            MainActor.assumeIsolated {
-                if left <= 1 { left = 0; t.invalidate() } else { left -= 1 }
-            }
+    static func stuckTitle(_ lock: LockInfo) -> String {
+        switch lock.kind {
+        case "bedtime": return "it's bedtime. it's locked."
+        case "school": return "school hours. it's locked."
+        case "focus": return "focus block. it's locked."
+        case "blocked": return "this one's blocked."
+        default: return "you're out of opens today."
         }
     }
 }

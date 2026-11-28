@@ -104,8 +104,10 @@ enum FlowCheck {
         ok("number back on beat 0 → hours", state.screen == .hours)
         state.goTo(.yournumber); await settle()
         state.numberBeat = 2
+        state.go(.realitycheck); await settle()
+        at("your number → reality check", .realitycheck)
         state.go(.rather); await settle()
-        at("your number → rather", .rather)
+        at("reality check → rather", .rather)
         state.goTo(.pickapps, dir: .back); await settle()
         ok("pick apps kept", state.screen == .pickapps
            && state.tracked.count == (FeatureFlags.PAYMENTS ? 3 : 5))
@@ -474,30 +476,46 @@ enum FlowCheck {
         ok("relaunch with a broken screen → home", AppState.restoredScreen(mid) == .home)
         ok("a broken save starts fresh", Storage.decode(Data("{oops".utf8)) == nil)
 
-        // MARK: the shield's "talk to rilo" notification (real Screen Time's
-        // default blocking; the extension sends it, this is the tap)
-        lines.append("— shield notification")
+        // MARK: the shield → open rilo → "unlock <app>?" (real Screen Time's
+        // default blocking; the shield extensions record the hit)
+        lines.append("— shield → rilo")
         let shieldApp = state.tracked.first ?? "tiktok"
         state.goTo(.home); await settle()
-        let wired = RiloNotifications.shared.onShield
-        ok("the app listens for the shield's notification", wired != nil)
-        await RiloNotifications.shared.handleTap(["rilo.shieldTapped": shieldApp])
-        await settle()
-        ok("tap it → that app's check-in", state.screen == .checkin && state.session.app == shieldApp,
-           "app \(state.session.app ?? "none")")
-        state.checkInNeverMind(shieldApp, win: false); await settle()
-        ok("check-in never mind → out of the check-in", state.screen != .checkin)
-        /* (a level-up from earlier xp can show first) */
+        let t0 = RiloShared.nowMs
+        let hits0 = RiloShared.shieldHits.counts[shieldApp] ?? 0
+        RiloShared.recordShieldHit(shieldApp, now: t0)
+        RiloShared.recordShieldHit(shieldApp, now: t0 + 1000)
+        ok("one look at the shield counts once", RiloShared.shieldHits.counts[shieldApp] == hits0 + 1)
+        RiloShared.recordShieldHit(shieldApp, now: t0 + RiloShared.SHIELD_HIT_SAME_MS + 1000)
+        ok("another look counts again", RiloShared.shieldHits.counts[shieldApp] == hits0 + 2)
+        state.openFromRecentShield(); await settle()
+        ok("open rilo after a shield → unlock that app", state.screen == .checkin && state.currentApp == shieldApp)
+        state.checkInNeverMind(shieldApp); await settle()
+        ok("never mind → out of the check-in", state.screen != .checkin)
         state.goTo(.home); await settle()
-        /* Rilo wasn't running: the tap waits until the app is ready */
-        RiloNotifications.shared.onShield = nil
-        await RiloNotifications.shared.handleTap(["rilo.shieldTapped": shieldApp])
-        await settle()
-        at("tapped before rilo is ready → nothing yet", .home)
-        RiloNotifications.shared.onShield = wired
-        await settle()
-        ok("rilo ready → the check-in", state.screen == .checkin && state.session.app == shieldApp)
-        state.checkInNeverMind(shieldApp, win: false); await settle()
+        state.openFromRecentShield(); await settle()
+        at("it's used up: opening rilo again → stays home", .home)
+        RiloShared.recordShieldHit(shieldApp, now: RiloShared.nowMs - RiloShared.SHIELD_HIT_FRESH_MS - 60_000)
+        state.openFromRecentShield(); await settle()
+        at("a shield over 10 min ago → stays home", .home)
+        /* the instead */
+        ok("rilo has something to do instead", !Profile.quickInstead(state.about).isEmpty)
+        state.checkIn(shieldApp, via: "flowcheck"); await settle()
+        let xpI = state.xp
+        state.checkInDidInstead(shieldApp, task: "test"); await settle()
+        ok("ok, i'll do that → out, xp never drops", state.screen != .checkin && state.xp >= xpI)
+        state.goTo(.home); await settle()
+        /* the breathing gets longer with each open today */
+        let extra = state.strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0
+        state.opens = OpenCounts(date: state.dateKey)
+        var waits: [Int] = []
+        for _ in 0..<5 { waits.append(state.checkInWait(shieldApp) - extra); state.countOpen(shieldApp) }
+        ok("breathing: 5s, 15s, 30s, then 60s", waits == [5, 15, 30, 60, 60], "\(waits)")
+        ok("rilo: coach → let down → angry", AppState.breatheMood(5) == "coach"
+           && AppState.breatheMood(15) == "letdown" && AppState.breatheMood(60) == "angry")
+        state.opens = OpenCounts(date: state.dateKey)
+        /* the reality check */
+        ok("reality check: 4h a day → 15 years", RealityCheckView.fmtYears(RealityCheckView.years(hoursPerDay: 4)) == "15")
 
         // MARK: start over, free path, brand-new empty account
         lines.append("— start over")
