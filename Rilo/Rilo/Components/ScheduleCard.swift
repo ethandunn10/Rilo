@@ -180,11 +180,8 @@ private struct TimeField: View {
         })
     }
 
-    private var shown: String {
-        let f = DateFormatter()
-        f.dateFormat = "h:mm a"
-        return f.string(from: date.wrappedValue)
-    }
+    /// "10:00pm", like every other time in the app
+    private var shown: String { Addons.fmtClock(value) }
 
     var body: some View {
         Text(shown)

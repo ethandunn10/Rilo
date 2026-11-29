@@ -84,11 +84,11 @@ struct CreatorModeView: View {
         if !state.hasPro {
             VStack(spacing: 0) {
                 RiloView(skin: "gold", mood: "coach", size: 112)
-                Text("Creator Mode is Pro")
+                Text("creator mode is pro")
                     .accessibilityAddTraits(.isHeader)
                     .font(.fredoka(24, 700))
                     .padding(.vertical, 20)
-                Text("Focused Instagram sessions for posting a video or doing research, with Creator time kept separate from your daily goal.")
+                Text("focused instagram sessions for posting a video or doing research, with creator time kept separate from your daily goal.")
                     .font(.inter(16, 500))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 16)
@@ -108,7 +108,7 @@ struct CreatorModeView: View {
     private var taskPicker: some View {
         Group {
             VStack(alignment: .leading, spacing: 3) {
-                Text("today: \(JS.num(state.creatorTodayMinutes)) Creator minutes")
+                Text("today: \(JS.num(state.creatorTodayMinutes)) creator minutes")
                     .font(.fredoka(18, 600))
                 Text("counted separately from your daily goal")
                     .font(.inter(12, 500))
@@ -118,7 +118,7 @@ struct CreatorModeView: View {
             .creatorCard()
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("What are you opening Instagram for?")
+                Text("what are you opening instagram for?")
                     .font(.fredoka(18, 600))
                     .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 8) {
@@ -129,7 +129,7 @@ struct CreatorModeView: View {
             .creatorCard()
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("How long?")
+                Text("how long?")
                     .font(.fredoka(18, 600))
                     .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 7) {
@@ -141,10 +141,10 @@ struct CreatorModeView: View {
             }
             .creatorCard()
 
-            Button(action: start) { primaryLabel("go on Instagram") }
+            Button(action: start) { primaryLabel("go on instagram") }
                 .buttonStyle(.tap(0.94))
 
-            Text("This demo simulates Instagram. On iPhone, Rilo can limit the whole app; it can\u{2019}t see Reels or pop up over that screen.")
+            Text("this demo simulates instagram. on iphone, rilo can limit the whole app; it can\u{2019}t see reels or pop up over that screen.")
                 .font(.inter(12, 600))
                 .webLineHeight(12, 1.4)
                 .foregroundStyle(Color(hex: "#5A7A64"))

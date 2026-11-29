@@ -121,7 +121,9 @@ struct NightCheckInView: View {
                 .opacity(thinking ? 0.5 : 1)
             } else {
                 #if DEBUG
+                #if DEBUG
                 if !state.realScreenTime { demoFill }
+                #endif
                 #endif
             }
         }

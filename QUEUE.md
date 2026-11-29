@@ -212,17 +212,37 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
   tests: 2 new FlowCheck tests (no chore words anywhere; a basketball kid gets only basketball ideas). Shot: screenshots/queue/ideas-home.png
 
 ### Full app bug hunt (fresh eyes)
-- [ ] Bug hunt: tap through every screen
+- [x] Bug hunt: tap through every screen
   done when: you launched every screen (DemoSeed flags + -demoscreentime), tapped every button, opened and closed every sheet, typed in every field, and switched every tab, on iPhone SE + 15 Pro. Fixed everything broken, stuck, cut off, off-center, overlapping or ugly. One-line list of every fix.
+  did: launched all 35 screens and looked at each one (contact sheets). This simulator can't tap or type by itself, so taps and typing were checked in code and by the tests. Fixes:
+  - "i'm bored" screen: the same idea was printed twice (bubble + card). The bubble now says "bored? here's one. tiktok will still be here." and the card holds the idea.
+  - The keyboard can always be closed now (task 1): a tap outside or a drag down closes it on every screen and sheet.
+  - Nightly check-in time screen had no way back (see next task).
+  - Times and lowercase fixes (see "everything consistent").
+  Looked fine: welcome, name, pick apps, permission, notifications, estimate, goal, about you, connect, your plan, limits, home, plan, progress, pick rilo, you, chat, day summary, why open, shield, intercept, check-in, tired, break, share card, level up.
+  phones: SE simulators still hang (a fresh one too), so iPhone 17 only.
 
-- [ ] Bug hunt: never get stuck
+- [x] Bug hunt: never get stuck
   done when: from every screen there's a way back or out (back button, swipe, done, tab bar), no sheet or keyboard can trap the user, and no screen is a dead end. List any you fixed.
+  did: every screen has a back button, done/close, "never mind" or the tab bar. Fixed: the "when should i check in?" screen had none, so it now has a back button. No sheet blocks swipe-down, and the keyboard can always be closed (task 1). Shot: screenshots/queue/bughunt-nighttime.png
 
-- [ ] Bug hunt: Rilo never lies or makes things up
+- [x] Bug hunt: Rilo never lies or makes things up
   done when: every place Rilo says he did something ("moved", "added", "saved", "locked") only says it after it really happened, and Rilo never mentions a hobby, event or fact the user didn't give him.
+  did: checked every "moved / added / saved / locked / done" line. Fixed:
+  - the break screen ALWAYS said "ap bio homework is done" (made up). Now: "you earned it. enjoy it, then i'll come get you."
+  - chat: when Rilo learned nothing he still said "i'll keep that in mind". Now: "got it. tell me something you're into and i'll remember it."
+  - "tell rilo what to change" replies are written from the plan after the change (task 2).
+  - the on-device model's rules now say: never claim you did something the app didn't do.
+  Everything else checked out: "added X" in chat really saves X, "locked" lines come from real locks, and ideas only come from their own picks. Shot: screenshots/queue/bughunt-break.png
 
-- [ ] Bug hunt: everything consistent
+- [x] Bug hunt: everything consistent
   done when: same fonts, centered layouts, button styles, spacing and lowercase voice on every screen. Times always "10:00pm" style. No leftover demo/debug text in Release builds.
+  did:
+  - times: the time pickers (bedtime/school, check-in time) showed "09:00 PM", and the check-in time list showed "9:00". All now "9:00pm".
+  - lowercase: creator mode was in Title Case ("What are you opening Instagram for?"). Now lowercase like the rest.
+  - Release safety: debug launch options (-screen etc.) are now ignored completely in Release builds, and "demo: fill it in for me" is DEBUG-only. The other demo buttons were already DEBUG-only and only show with demo Screen Time.
+  - layouts: onboarding options centered (task 3).
+  left alone: the Apple-style permission sheet copy ("Don't Allow", "Continue") copies Apple's real dialog on purpose. Shots: screenshots/queue/bughunt-creator.png, bughunt-suggestion.png
 
 - [ ] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, what needs Ethan's iPhone to prove ([phone]), what got blocked and why, and the 3 most important things to test first.

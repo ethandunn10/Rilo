@@ -92,9 +92,15 @@ enum DemoSeed {
         #endif
     }
 
+    /// a DEBUG-only launch argument's value (always nil in release, so no
+    /// demo screen or seed can ever show in a TestFlight / App Store build)
     static func arg(_ key: String) -> String? {
+        #if DEBUG
         guard let i = arguments.firstIndex(of: key), i + 1 < arguments.count else { return nil }
         return arguments[i + 1]
+        #else
+        return nil
+        #endif
     }
 
     static var screenArg: String? { arg("-screen") }
