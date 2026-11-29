@@ -52,7 +52,7 @@ extension AppState {
         time = TimeGoal(now: time.now, goal: hours)
         track("goal", "picked \(GoalStepper.fmtHours(hours))")
         RiloShared.goalMins = hours * 60
-        go(.aboutyou)
+        go(.connect)
     }
 
     /// "about how much screen time a day?": their own estimate (the top of
@@ -63,10 +63,10 @@ extension AppState {
         go(.goalpick)
     }
 
-    /// the three "about you" questions are done: the plan
+    /// about you is done (tiles → follow-ups → why): the plan
     func aboutDone() {
         track("about", "\(Profile.pickedHobbies(about).count) hobbies, \(Profile.pickedGoals(about).count) goals")
-        go(.connect)
+        go(.yourplan)
     }
 
     func hoursAnswered(_ hours: Double) {

@@ -28,8 +28,6 @@ struct YouView: View {
     /// restore purchases in the account section: busy, and Rilo's answer
     @State var restoring = false
     @State var restoreNote: String?
-    /// You ▸ what rilo knows (MemoryView)
-    @State var showMemory = DemoSeed.flag("-memory")
 
     var body: some View {
         @Bindable var s = state
@@ -51,7 +49,6 @@ struct YouView: View {
                             settingsPart
                             /* the blocking rule, switchable (same cards as onboarding) */
                             YourPlanSettingsCard()
-                            AboutYouSettingsRow()
                             NotificationsRow()
                             limitsPart
                             Color.clear.frame(height: 0).id("bottom")
@@ -104,7 +101,7 @@ struct YouView: View {
                 )
             }
         }
-        .sheet(isPresented: $showMemory) { MemoryView() }
+
         .alert("Start over? This clears your name, picks, xp and progress.",
                isPresented: $confirmStartOver) {
             Button("Cancel", role: .cancel) {}

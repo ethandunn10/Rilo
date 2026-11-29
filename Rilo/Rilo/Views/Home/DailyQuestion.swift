@@ -25,6 +25,6 @@ struct DailyQuestionPill: View {
         }
         .buttonStyle(.tap)
         .accessibilityLabel("today's question")
-        .sheet(isPresented: $open) { CheckInChatView().presentationDetents([.large]) }
+        .sheet(isPresented: $open) { CheckInChatView().keyboardSafe().presentationDetents([.large]) }
     }
 }

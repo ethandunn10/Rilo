@@ -39,7 +39,7 @@ struct PickRiloTile: View {
         .buttonStyle(.tap(0.96))
         .accessibilityLabel("\(item.name) rilo, " + (status.unlocked
             ? (status.tier == "pro" && FeatureFlags.PAYMENTS ? "available now, rilo pro later" : "unlocked")
-            : (status.reason == "pro" ? "rilo pro" : "unlocks at level \(item.level)")))
+            : "unlocks at level \(item.level)"))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -55,7 +55,7 @@ struct PickRiloTile: View {
                     SkinLockIcon(size: 11, color: .white)
                 } else {
                     SkinLockIcon(size: 8, color: Color(hex: "#3D2E00"))
-                    Text("\(item.level)")
+                    Text("lv \(item.level)")
                 }
             }
             .font(.fredoka(9, 600))

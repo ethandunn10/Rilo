@@ -61,6 +61,8 @@ struct TabBar: View {
                 )
                 .ignoresSafeArea(edges: .bottom)
         }
+        /* it would float up on the keyboard and cover the field being typed in */
+        .hiddenWhileTyping()
     }
 
     private func tab(_ name: String, icon: AnyView) -> some View {

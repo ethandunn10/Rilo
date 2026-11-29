@@ -173,6 +173,33 @@ extension AppState {
         return best.map { (fromHour: $0.0, label: $0.1, reason: $0.2, count: $0.3) }
     }
 
+    /// what rilo knows ▸ from your calendar: things that come back every
+    /// week ("basketball practice mon + wed", "church sun"), minus the ones
+    /// they deleted
+    var calendarRegulars: [(title: String, line: String)] {
+        guard calendar.on else { return [] }
+        let order = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        let byTitle = Dictionary(grouping: calendarEvents, by: \.title)
+        return byTitle.compactMap { title, evs -> (title: String, line: String)? in
+            guard !about.hiddenCal.contains(title) else { return nil }
+            let days = Array(Set(evs.map(\.day))).sorted { (order.firstIndex(of: $0) ?? 9) < (order.firstIndex(of: $1) ?? 9) }
+            guard days.count >= 2 || evs.contains(where: \.repeats) else { return nil }
+            return (title, "\(title) \(days.joined(separator: " + "))")
+        }
+        .sorted { $0.line < $1.line }
+    }
+
+    /// deleted from what rilo knows: never shown again
+    func hideCalendarRegular(_ title: String) {
+        if !about.hiddenCal.contains(title) { about.hiddenCal.append(title) }
+    }
+
+    /// what rilo knows ▸ patterns, in words (nil until there's enough)
+    var patternLine: String? {
+        guard let p = scrollPattern else { return nil }
+        return "you usually reach for your apps \(p.label), mostly \(p.reason == "bored" ? "when you're bored" : "for “\(p.reason)”")."
+    }
+
     /// show the pattern's suggestion on Home in the 2 hours before it starts
     func patternDue(now: Date = Date()) -> (fromHour: Int, label: String, reason: String, count: Int)? {
         guard let p = scrollPattern else { return nil }
@@ -270,5 +297,5 @@ extension AppState {
         if t.isEmpty { about.facts.remove(at: i) } else { about.facts[i] = t }
     }
 
-    func deleteFact(_ f: String) { about.facts.removeAll { $0 == f } }
+    func deleteFact(_ f: String) { forget(f) }
 }

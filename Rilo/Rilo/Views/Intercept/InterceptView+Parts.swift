@@ -147,7 +147,8 @@ struct InterceptWays: View {
 
             /* 2. the emergency pass (§5) */
             if !f.canSpend && f.passesLeft > 0 {
-                wide("emergency pass · \(JS.num(Limits.PASS_MINUTES)) min", sub: "one a day. this is it.") {
+                wide("emergency pass · \(JS.num(state.passMinutes(f.app))) min",
+                     sub: state.strict.on ? "one a day. this is it." : "half an open. costs xp.") {
                     bypass = "pass"
                 }
             }

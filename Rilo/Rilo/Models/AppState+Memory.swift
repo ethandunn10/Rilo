@@ -18,58 +18,53 @@ extension AppState {
 
     // MARK: remembering
 
+    /// Everything Rilo learns lands in ONE place: `about.facts` (You ▸
+    /// what rilo knows about you). A fact they deleted is never learned again.
     func remember(_ facts: [String]) {
-        var next = memory
+        var a = about
         for raw in facts {
             let text = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
-            guard text.count >= 3, text.count <= 120, !RiloSafety.isCrisis(text) else { continue }
-            /* already known: move it to the newest end */
-            next.removeAll { $0.text == text }
-            next.append(RiloMemory(text: text, date: dateKey))
+            guard text.count >= 3, text.count <= 120, !RiloSafety.isCrisis(text), !a.forgotten.contains(text) else { continue }
+            /* "into basketball" is shown by the tiles already */
+            if text.hasPrefix("into ") || text.hasPrefix("goal: ") { continue }
+            a.facts.removeAll { $0 == text }
+            a.facts.append(text)
         }
-        if next.count > Self.MEMORY_MAX { next = Array(next.suffix(Self.MEMORY_MAX)) }
-        if next != memory { memory = next }
+        if a.facts.count > Self.MEMORY_MAX { a.facts = Array(a.facts.suffix(Self.MEMORY_MAX)) }
+        if a != about { about = a }
     }
 
+    /// deleted from what rilo knows: gone, and never learned or used again
     func forget(_ text: String) {
-        memory.removeAll { $0.text == text }
+        var a = about
+        a.facts.removeAll { $0 == text }
+        if !a.forgotten.contains(text) { a.forgotten.append(text) }
+        about = a
         track("memory", "forgot one")
     }
 
     func forgetEverything() {
+        var a = about
+        a.forgotten += a.facts
+        a.facts = []
+        about = a
         memory = []
         track("memory", "forgot everything")
     }
 
-    /// what a chat taught him: facts, plus hobbies and goals onto the same
-    /// lists onboarding fills, so plans and suggestions use them too
+    /// what a chat taught him: facts, plus hobbies (onto the tiles) and
+    /// goals (onto the whys), the same store onboarding and check-ins fill
     func learn(_ turn: ChatTurn) {
-        addToProfile(turn.hobbiesToAdd, kind: "hobby")
-        addToProfile(turn.goalsToAdd, kind: "goal")
-        remember(turn.learned)
-    }
-
-    private func addToProfile(_ list: [String], kind: String) {
-        guard !list.isEmpty else { return }
-        var next = about
-        for raw in list {
-            let word = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !word.isEmpty, word.count <= 30 else { continue }
-            /* "playing soccer" → the "soccer" chip, when there is one */
-            let known = kind == "hobby" ? Listen.hobbiesIn(word) : Listen.goalsIn(word)
-            let listed = kind == "hobby" ? Profile.HOBBIES : Profile.GOALS
-            if !known.isEmpty {
-                for k in known { next.on[k] = true }
-            } else if listed.contains(word) {
-                next.on[word] = true
-            } else {
-                var extra = kind == "hobby" ? next.extra.hobby : next.extra.goal
-                if !extra.contains(word) && extra.count < 12 { extra.append(word) }
-                if kind == "hobby" { next.extra.hobby = extra } else { next.extra.goal = extra }
-                next.on[word] = true
-            }
+        var a = about
+        for raw in turn.hobbiesToAdd {
+            let w = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !w.isEmpty, w.count <= 30 else { continue }
+            if let (tile, detail) = Self.wordHit(w) { AboutModel.add(&a, tile: tile, detail: detail) }
+            else { AboutModel.addWords(&a, w) }
         }
-        if next != about { about = next }
+        for raw in turn.goalsToAdd { AboutModel.addGoal(&a, raw) }
+        if a != about { about = a }
+        remember(turn.learned)
     }
 
     // MARK: what the brain gets
@@ -120,7 +115,7 @@ extension AppState {
             out.append("last check-in (\(night.date)): today \"\(said.today.prefix(120))\", tomorrow \"\(said.tomorrow.prefix(120))\".")
         }
 
-        let facts = memory.suffix(25).map { "- \($0.text)" }
+        let facts = about.facts.suffix(25).map { "- \($0)" }
         if !facts.isEmpty { out.append("things they told you before:\n" + facts.joined(separator: "\n")) }
 
         let text = out.joined(separator: "\n")

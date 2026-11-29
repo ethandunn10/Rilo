@@ -58,24 +58,25 @@ extension AppState {
         startOpenSession(appName, wanted: pick.mins)
     }
 
-    /// the emergency pass: five minutes, no opens spent, but it costs xp
+    /// the emergency pass: HALF an open (half the per-open minutes), no
+    /// opens spent, costs xp. Leaving early gives nothing back.
     func spendEmergencyPass(_ appName: String, why: String?) {
         if passesLeft <= 0 { return }
         day.passes += 1
         awardXp(-Self.PASS_XP)
         track("pass", "\((why?.isEmpty == false) ? why! : "no reason given") · -\(Self.PASS_XP) xp")
-        beginAppSession(Session(app: appName, cap: Limits.PASS_MINUTES, carried: 0, charged: 0, kind: "pass",
+        beginAppSession(Session(app: appName, cap: passMinutes(appName), carried: 0, charged: 0, kind: "pass",
                                 minutes: settingOf(appName).minutes))
     }
 
     /// borrow half an open off tomorrow
-    func borrowFromTomorrow(_ appName: String, why: String? = nil) {
+    func borrowFromTomorrow(_ appName: String, why: String? = nil, thenCheckIn: Bool = true) {
         if !borrowableFor(appName) { return }
         day.borrowed = BorrowedToday(app: appName)
         borrow = BorrowIOU(date: Storage.tomorrow(), app: appName)
         track("borrow", "\(appName): ½ open off tomorrow · \((why?.isEmpty == false) ? why! : "no reason given")")
         /* the half open is theirs now — straight to the check-in */
-        go(.whyopen)
+        if thenCheckIn { go(.whyopen) }
     }
 
     func finishSession(_ appName: String, minutesUsed: Double, goHome: Bool = true) {

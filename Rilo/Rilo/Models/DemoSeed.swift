@@ -140,6 +140,41 @@ enum DemoSeed {
             state.session = Session(app: app, cap: 10, carried: 0, charged: 0, kind: "open", minutes: 10,
                                     startedAt: JS.nowMs - 78_000)
         }
+        /* -focusfield N: the keyboard up on the Nth field (screenshots) */
+        FocusField.runIfAsked()
+        /* -calendaron: the demo calendar connected (what rilo knows ▸ calendar) */
+        if arguments.contains("-calendaron") {
+            state.calendar.on = true
+            state.calendarEvents = MockAI.DEMO_CALENDAR + [CalendarEvent(day: "sun", at: "10:00", title: "church", kind: "other", repeats: true)]
+        }
+        /* -patterns: a few "bored" unlocks after school (what rilo knows ▸ patterns) */
+        if arguments.contains("-patterns") {
+            let cal = Calendar.current
+            state.checkins = (0..<4).map { i in
+                let d = cal.date(bySettingHour: 15, minute: 10 * i, second: 0, of: Date().addingTimeInterval(-86_400 * Double(i))) ?? Date()
+                return Checkin(app: "tiktok", reason: "bored", why: "bored", promised: 10, length: "full", cost: 1,
+                               at: d.timeIntervalSince1970 * 1000, date: state.dateKey)
+            }
+        }
+        /* -dripday N: the first-week question day (home ask cards) */
+        if let n = arg("-dripday").flatMap(Int.init) { state.drip = Drip(day: n, done: [], askedOn: 0) }
+        /* -noabout: nothing known about them yet (the "e.g. skating" asks) */
+        if arguments.contains("-noabout") { state.about = About(on: [:], migrated: true) }
+        /* -passes N: N emergency passes already used today (mad Rilo) */
+        if let n = arg("-passes").flatMap(Int.init) { state.day.passes = n }
+        /* -strict: strict mode on */
+        if arguments.contains("-strict") { state.strict.on = true }
+        /* -outofopens2: the first limited app has no opens left */
+        if arguments.contains("-outofopens2"), let app = state.tracked.first(where: { state.settingOf($0).mode == .limited }) {
+            state.day.opensUsed[app] = state.totalOpensFor(app)
+        }
+        /* -openbanner: Home's "you're all set for <app>" banner */
+        if arguments.contains("-openbanner") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                state.showOpenBanner(arg("-unlockapp") ?? "instagram")
+            }
+        }
         /* -unlockto breathe|open: walk the unlock flow to that step for the
            first picked app (-unlockapp key to choose; screenshots) */
         if let to = arg("-unlockto") {
@@ -147,7 +182,13 @@ enum DemoSeed {
                 try? await Task.sleep(for: .seconds(1.5))
                 let app = arg("-unlockapp") ?? state.tracked.first(where: { state.settingOf($0).mode == .limited }) ?? state.tracked.first ?? "tiktok"
                 state.checkIn(app, via: "screenshot")
-                state.unlockTapped(); state.insteadStillNeed(); state.unlockReasonPicked(CheckInView.REASONS[0])
+                if to == "unlock" { return }
+                if to == "pass" { state.passTapped(); return }
+                state.unlockTapped()
+                if to == "instead" { return }
+                state.insteadStillNeed()
+                if to == "reason" { return }
+                state.unlockReasonPicked(CheckInView.REASONS[0])
                 if to == "open" { state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000) }
             }
         }
@@ -176,9 +217,12 @@ enum DemoSeed {
     /// the screenshots' "about you": sports (basketball, hoop at home),
     /// music (guitar), reading; why: better grades
     static var sampleAbout: About {
-        About(on: [:], tiles: ["sports", "music", "reading"],
-              details: ["sports": ["basketball", AboutModel.HOME_PRACTICE], "music": ["guitar"]],
-              why: "better grades", migrated: true)
+        var a = About(on: [:], tiles: ["sports", "music", "reading"],
+                      details: ["sports": ["basketball", AboutModel.HOME_PRACTICE], "music": ["guitar"]],
+                      why: "better grades", migrated: true)
+        a.whys = ["better grades", "get better at my thing"]
+        a.facts = ["plays basketball, has a hoop at home", "wants to make varsity", "has a bio test friday"]
+        return a
     }
 
     static func seed(_ state: AppState, for screen: Screen) {

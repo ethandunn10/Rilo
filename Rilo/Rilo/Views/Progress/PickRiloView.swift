@@ -72,7 +72,7 @@ struct PickRiloView: View {
     // MARK: the big preview
 
     private func preview(_ cur: SkinStatus) -> some View {
-        let tag = selected == state.chosenRilo ? "wearing this" : cur.unlocked ? "yours" : "rilo pro"
+        let tag = selected == state.chosenRilo ? "wearing this" : cur.unlocked ? "yours" : "lv \(cur.info.level)"
         return VStack(spacing: 2) {
             RiloView(skin: selected, mood: "proud", size: cur.info.level > 10 ? 168 : 190, motion: .jump)
             Text("\(cur.info.name) rilo")
@@ -149,7 +149,7 @@ struct PickRiloView: View {
                 state.chosenRilo = selected
                 state.go(.home, dir: .back)
             }
-        } else if cur.reason == "pro" {
+        } else if cur.reason == "pro" && FeatureFlags.PAYMENTS {
             Button {
                 state.pickRiloLocked(cur.info.name)
                 state.go(.upgrade)

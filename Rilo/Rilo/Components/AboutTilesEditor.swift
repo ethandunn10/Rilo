@@ -35,12 +35,13 @@ struct AboutTilesEditor: View {
                 if let t = AboutModel.tile(id) { details(t, a) }
             }
             Text("why less screen time").font(.fredoka(17, 600)).padding(.top, 4)
-            ChipFlow(spacing: 7) {
-                ForEach(AboutModel.WHYS + (a.why.map { AboutModel.WHYS.contains($0) ? [] : [$0] } ?? []), id: \.self) { w in
-                    chip(w, on: a.why == w) { state.about.why = a.why == w ? nil : w }
-                }
+            Text("up to 3").font(.fredoka(13, 500)).foregroundStyle(RC.ink2)
+            WhyTiles(columns: 3, compact: true)
+            field("your own reason", text: $typedWhy) { w in
+                var n = state.about
+                if n.whys.count < About.MAX_WHYS && !n.whys.contains(w) { n.whys.append(w) }
+                state.about = n
             }
-            field("your own reason", text: $typedWhy) { state.about.why = $0 }
         }
         .youCard(0.05, fill: Color.white.opacity(0.55))
     }

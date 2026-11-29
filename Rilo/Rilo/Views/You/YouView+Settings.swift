@@ -6,11 +6,9 @@ extension YouView {
     @ViewBuilder var settingsPart: some View {
         @Bindable var s = state
         YouSection(title: "what rilo knows about you")
-        /* what they'd rather be doing + details + why: the onboarding's tiles */
-        AboutTilesEditor()
+        /* ONE page: tiles, whys, things you told rilo, calendar, patterns */
+        AboutYouSettingsRow()
             .id("about")
-        scrollWhenCard.id("scroll")
-        memoryCard.id("memory")
 
         YouSection(title: "your apps with rilo")
         appsCard
@@ -32,37 +30,6 @@ extension YouView {
     }
 
     // MARK: when they scroll (the day-4 question's own options)
-
-    private var scrollWhenCard: some View {
-        let options = Profile.SCROLL_TIMES
-        let picked = state.about.scrollWhen ?? []
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("when you scroll the most")
-                .font(.fredoka(17, 600))
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 8)
-            ChipFlow(spacing: 7) {
-                ForEach(options, id: \.id) { w in
-                    let on = picked.contains(w.id)
-                    Button {
-                        state.about.scrollWhen = on ? picked.filter { $0 != w.id } : picked + [w.id]
-                    } label: {
-                        Text(w.label)
-                            .font(.fredoka(15, 600))
-                            .foregroundStyle(on ? .white : RC.ink)
-                            .padding(.horizontal, 14 + 2)
-                            .frame(minHeight: 40)
-                            .background(Capsule().fill(on ? RC.greenDeep : .white))
-                            .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
-                    }
-                    .buttonStyle(.tap)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-        }
-        .youCard(0.22, fill: Color.white.opacity(0.55))
-    }
-
     // MARK: apps rilo watches
 
     private var appsCard: some View {
@@ -73,6 +40,7 @@ extension YouView {
             /* real Screen Time (FeatureFlags.REAL_SCREEN_TIME): Apple's picker */
             if ScreenTime.isReal(state.screenTimeService) {
                 AppPickerView(maxApps: state.hasPro ? .max : Plan.FREE_MAX_APPS)
+                OpenAppsRow()
             } else {
                 AppPicker(apps: $s.apps, sheet: $appSheet, refused: $refused,
                           maxApps: state.hasPro ? .max : Plan.FREE_MAX_APPS,
@@ -105,7 +73,7 @@ extension YouView {
                     Text("creator mode").font(.fredoka(19, 600))
                         .accessibilityAddTraits(.isHeader)
                     Text("Turn it on to add a Home button for focused Instagram posting or research." +
-                         (FeatureFlags.PAYMENTS ? " Pro feature." : ""))
+                         "")
                         .font(.inter(12, 600))
                         .webLineHeight(12, 1.35)
                         .foregroundStyle(RC.ink3)
@@ -193,18 +161,6 @@ extension YouView {
                     padding: EdgeInsets(top: 18, leading: 18, bottom: 18, trailing: 18),
                     radius: 26) { state.go(.upgrade) }
                 .rise(0.225, distance: 14, duration: 0.4)
-        }
-    }
-
-    // MARK: what he remembers (on the phone only)
-
-    private var memoryCard: some View {
-        let n = state.memory.count
-        return YouRowCard(delay: 0.22, skin: state.chosenRilo, mood: "curious",
-                          title: "what rilo knows",
-                          sub: n == 0 ? "nothing yet. talk to him and he'll remember."
-                                      : "\(n) thing\(n == 1 ? "" : "s") he remembers. see or delete them.") {
-            showMemory = true
         }
     }
 

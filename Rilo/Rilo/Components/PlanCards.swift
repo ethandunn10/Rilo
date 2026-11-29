@@ -27,6 +27,7 @@ struct PlanCards: View {
             .onAppear { if page.isEmpty { page = state.planRule.kind } }
             .sheet(item: Binding(get: { editing.map(EditSheet.init) }, set: { editing = $0?.id })) { e in
                 editSheet(e.id)
+                    .keyboardSafe()
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }

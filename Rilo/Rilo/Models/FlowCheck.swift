@@ -53,7 +53,7 @@ enum FlowCheck {
         // estimate → goal → about you (hobbies, goals, scroll times) → plan
         lines.append("— onboarding")
         ok("the order", Array(Screen.onboarding.prefix(10)) == [.welcome, .name, .permission, .notifyask, .pickapps,
-                                                                .hours, .goalpick, .aboutyou, .connect, .yourplan])
+                                                                .hours, .goalpick, .connect, .aboutyou, .yourplan])
         at("starts on welcome", .welcome)
         state.go(.name); await settle()
         at("welcome → name", .name)
@@ -85,7 +85,9 @@ enum FlowCheck {
         at("goal back → estimate", .hours)
         state.estimatePicked(7); await settle()
         state.goalPicked(3); await settle()
-        ok("goal → about you, THEIR goal (3h of 7h)", state.screen == .aboutyou && state.time.goal == 3 && state.time.now == 7)
+        ok("goal → calendar, THEIR goal (3h of 7h)", state.screen == .connect && state.time.goal == 3 && state.time.now == 7)
+        state.go(.aboutyou); await settle()
+        at("calendar (skip) → about you", .aboutyou)
         ok("nothing picked for them yet", state.about.tiles.isEmpty && state.about.why == nil)
         ok("no suggestion without their picks", Profile.quickInstead(state.about) == nil)
         SuggestFeedback.clearAll()
@@ -120,9 +122,7 @@ enum FlowCheck {
            IdeaBank.ALL.allSatisfy { i in i.text == i.text.lowercased() && i.text.count <= 70
                && !["$", "buy ", "drive ", "uber", "ask your parent", "pay "].contains { i.text.contains($0) } })
         state.aboutDone(); await settle()
-        at("about you → connect your calendar", .connect)
-        state.go(.yourplan); await settle()
-        at("calendar (skip) → plan", .yourplan)
+        at("about you (why) → plan", .yourplan)
         if !state.planRule.chosen { state.applyPlanRule(state.recommendedRule) }
         ok("plan: open limit by default, apps limited",
            state.planRule.kind == "opens" && state.tracked.allSatisfy { state.settingOf($0).mode == .limited })
@@ -262,31 +262,18 @@ enum FlowCheck {
         state.startCheckedIn(app, CheckinPick(reason: "custom", why: "more", mins: 15, length: "full", cost: 1))
         await settle()
         at("no opens left → back to the pop-up", .intercept)
-        ok("pass offered, borrow not yet (pass comes first)", state.passesLeft == 1 && !state.borrowableFor(app))
+        ok("normal mode: passes always offered, no borrowing", state.passesLeft > 100 && !state.borrowableFor(app))
 
-        // the emergency pass
+        // the emergency pass: half an open
         let xp2 = state.xp
         let usedBefore = state.opensUsedFor(app)
         state.spendEmergencyPass(app, why: "group project"); await settle()
-        ok("pass → 5 min session", state.screen == .appopen && state.session.kind == "pass" && state.session.cap == Limits.PASS_MINUTES)
-        ok("pass costs xp, one a day", state.xp == max(0, xp2 - AppState.PASS_XP) && state.passesLeft == 0)
-        state.finishSession(app, minutesUsed: 5); await settle()
-        ok("pass spends no opens", state.screen == .home && state.opensUsedFor(app) == usedBefore)
-
-        // borrowing ½ open from tomorrow
-        ok("borrow offered now", state.borrowableFor(app))
-        let totalBefore = state.totalOpensFor(app)
-        state.goTo(.intercept); await settle()
-        state.borrowFromTomorrow(app, why: "homework video"); await settle()
-        ok("borrow → what for", state.screen == .whyopen)
-        ok("borrow adds ½ today, owed tomorrow", state.totalOpensFor(app) == totalBefore + Limits.BORROW_OPENS
-           && state.borrow.app == app && state.borrow.date == Storage.tomorrow())
-        ok("borrow once a day", !state.borrowableFor(app))
-        state.startCheckedIn(app, CheckinPick(reason: "custom", why: "homework", mins: 7.5, length: "quick", cost: 0.5))
-        await settle()
-        ok("borrowed half → a half session", state.screen == .appopen && state.session.cap == 7.5, "cap \(state.session.cap)")
-        state.finishSession(app, minutesUsed: 2); await settle()
-        at("borrowed session → home", .home)
+        ok("pass → half an open (7.5 of 15 min)", state.screen == .appopen && state.session.kind == "pass"
+           && state.session.cap == 7.5, "cap \(state.session.cap)")
+        ok("pass costs xp", state.xp == max(0, xp2 - AppState.PASS_XP))
+        state.finishSession(app, minutesUsed: 1); await settle()
+        ok("pass spends no opens, leaving early gives nothing back", state.screen == .home
+           && state.opensUsedFor(app) == usedBefore && state.passesLeft > 100)
         state.goTo(.intercept); await settle()
         state.interceptReason("never mind")
         state.go(.home, dir: .back); await settle()
@@ -322,8 +309,19 @@ enum FlowCheck {
         ok("strict: no halves, a peek is 1 open", state.opensUsedFor(app) == 1, "\(state.opensUsedFor(app))")
         state.day.lastSession = nil
         state.day.opensUsed[app] = state.totalOpensFor(app)
+        state.day.passes = 0
+        state.day.borrowed = nil
+        state.borrow = BorrowIOU()
+        ok("strict, out of opens: 1 pass, or borrow ½", state.passesLeft == 1 && state.borrowableFor(app))
+        let totalBefore = state.totalOpensFor(app)
+        state.borrowFromTomorrow(app, why: "homework video", thenCheckIn: false)
+        ok("strict borrow adds ½ today, owed tomorrow", state.totalOpensFor(app) == totalBefore + Limits.BORROW_OPENS
+           && state.borrow.app == app && state.borrow.date == Storage.tomorrow())
+        ok("strict: after borrowing, no pass and no more borrowing", state.passesLeft == 0 && !state.borrowableFor(app))
+        state.day.borrowed = nil
+        state.borrow = BorrowIOU()
         state.day.passes = Limits.PASSES_PER_DAY
-        ok("strict: no borrowing", !state.borrowableFor(app))
+        ok("strict: after the pass, no borrowing either (locked for the day)", !state.borrowableFor(app) && state.passesLeft == 0)
         let strictPrev = state.settingOf(app)
         var looser = strictPrev; looser.opens += 1
         state.setAppSetting(app, looser)
@@ -476,7 +474,7 @@ enum FlowCheck {
         state.rollOverIfNeeded(); await settle()
         ok("home on a new day → day summary", state.screen == .daysummary && state.dayResult != nil)
         ok("yesterday scored, today fresh", state.history.count == historyBefore + 1 && state.day.date == state.dateKey
-           && state.passesLeft == Limits.PASSES_PER_DAY)
+           && state.passesUsedToday == 0)
         state.daySummaryDone(); await settle()
         ok("summary done → home", state.screen == .home && state.dayResult == nil)
         /* the demo's "end day", then "nice" tapped mid-slide: must not
@@ -551,11 +549,12 @@ enum FlowCheck {
         ok("can't open mid-breath", state.unlockStep == .breathe && state.opensTakenToday(shieldApp) == 0)
         state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000)
         await settle()
-        ok("breathing done → unlocked, timer running, 'you're in' stays up",
-           state.unlockStep == .open && state.screen == .checkin && state.opensTakenToday(shieldApp) == 1
+        ok("breathing done → unlocked, timer running, straight to the app (Rilo goes home underneath)",
+           state.unlockStep == .open && state.screen == .home && state.opensTakenToday(shieldApp) == 1
            && state.session.app == shieldApp && state.session.startedAt > 0 && state.session.cap == 10,
-           "step \(state.unlockStep) cap \(state.session.cap)")
-        ok("you're in: 10 min", state.unlockMinutes(shieldApp) == 10)
+           "step \(state.unlockStep) screen \(state.screen) cap \(state.session.cap)")
+        ok("10 min open", state.unlockMinutes(shieldApp) == 10)
+        ok("\(shieldApp) has a url to open it directly", !AppLaunch.urls(for: shieldApp).isEmpty)
         state.finishSession(shieldApp, minutesUsed: 2); await settle()
         state.goTo(.home); await settle()
 
@@ -583,8 +582,12 @@ enum FlowCheck {
             ok("breathing for \(b)", state.unlockStep == .breathe && state.unlockApp == b)
             state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000)
             await settle()
-            ok("you're in + the session bar: \(b)", state.unlockStep == .open && state.unlockApp == b
-               && state.session.app == b && state.runningSession()?.app == b)
+            ok("unlocked + the session bar: \(b)", state.unlockStep == .open && state.unlockApp == b
+               && state.session.app == b && state.runningSession()?.app == b && state.screen == .home)
+            if b == cat {
+                ok("a whole category can't be opened → home + 'you're all set' banner",
+                   AppLaunch.urls(for: b).isEmpty && state.openBanner == b)
+            }
             ok("\(a)'s session ended and was charged", state.opensUsedFor(a) > 0)
             state.finishSession(b, minutesUsed: 1); await settle()
             state.goTo(.home); await settle()
@@ -592,7 +595,7 @@ enum FlowCheck {
         state.apps = keepApps
         /* leaving mid-breath starts over */
         state.checkIn(shieldApp, via: "flowcheck"); await settle()
-        state.unlockTapped(); state.insteadStillNeed(); state.unlockReasonPicked(CheckInView.REASONS[3])
+        state.unlockTapped(); state.insteadStillNeed(); state.unlockReasonPicked(CheckInView.REASONS[2])
         ok("2nd open: still 5s", state.breatheWait == (state.strict.on ? Limits.WAIT_STRICT : 5))
         state.breatheCancelled(); await settle()
         ok("leaving the breathing → out, back to the start", state.screen != .checkin && state.unlockStep == .unlock)
@@ -650,20 +653,68 @@ enum FlowCheck {
         state.passTapped()
         ok("pass → what for", state.unlockStep == .reason && state.unlockIsPass)
         state.unlockReasonPicked(CheckinReason(id: "custom", label: "need directions", sub: ""))
-        ok("pass → 60s breathing", state.unlockStep == .breathe && state.breatheWait == 60)
-        state.breatheFinished(now: state.breatheStartedAt + 59_000)
+        ok("pass → 30s breathing", state.unlockStep == .breathe && state.breatheWait == 30)
+        state.breatheFinished(now: state.breatheStartedAt + 29_000)
         ok("pass breathing can't end early", state.unlockStep == .breathe)
         let opens0 = state.opensTakenToday(ruleApp)
-        state.breatheFinished(now: state.breatheStartedAt + 60_000)
+        state.breatheFinished(now: state.breatheStartedAt + 30_000)
         await settle()
-        ok("pass → you're in, 5 min", state.unlockStep == .open && state.unlockMinutes(ruleApp) == Int(Limits.PASS_MINUTES))
-        ok("pass used: a 5 min session, no open spent, none left", state.session.kind == "pass"
-           && state.opensTakenToday(ruleApp) == opens0 && state.passesLeft == 0)
+        ok("pass → half an open, no open spent", state.session.kind == "pass"
+           && state.session.cap == state.passMinutes(ruleApp) && state.opensTakenToday(ruleApp) == opens0)
+        state.finishSession(ruleApp, minutesUsed: 1); await settle()
+
+        /* NORMAL mode: a pass every time, each one half an open, 30s of
+           breathing, less xp each time, Rilo madder each time */
+        lines.append("— emergency passes (normal mode)")
+        state.strict.on = false
+        state.day.passes = 0
+        var xps: [Int] = [state.xp + 1000]
+        state.xp += 1000
+        var moods: [String] = []
+        var caps: [Double] = []
+        var passWaits: [Int] = []
+        for _ in 0..<4 {
+            state.checkIn(ruleApp, via: "flowcheck"); await settle()
+            moods.append(AppState.passMood(state.passesUsedToday).line)
+            state.passTapped()
+            state.unlockReasonPicked(CheckInView.NO_REASON)
+            passWaits.append(state.breatheWait)
+            state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000)
+            await settle()
+            caps.append(state.session.kind == "pass" ? state.session.cap : -1)
+            state.finishSession(ruleApp, minutesUsed: 0.5); await settle()
+            xps.append(state.xp)
+        }
+        ok("normal: 4 passes in a row all work", caps.count == 4 && caps.allSatisfy { $0 > 0 }, "\(caps)")
+        ok("normal: each pass = half the per-open time", caps.allSatisfy { $0 == Limits.passMinutes(state.settingOf(ruleApp).minutes) }, "\(caps)")
+        ok("normal: 30s breathing every pass", passWaits == [30, 30, 30, 30], "\(passWaits)")
+        ok("normal: xp goes down each time", zip(xps, xps.dropFirst()).allSatisfy { $1 < $0 }, "\(xps)")
+        ok("normal: rilo gets madder (bro → again?? → GO OUTSIDE!!!)",
+           moods.count == 4 && moods[0].hasPrefix("bro") && moods[1].hasPrefix("again??") && moods[2] == "GO OUTSIDE!!!"
+           && AppState.passMood(2).shake && !AppState.passMood(0).shake, "\(moods)")
+        ok("home shows the passes used today", state.passesUsedToday == 4)
+        let xpBack = state.xp
+        state.checkIn(ruleApp, via: "flowcheck"); await settle()
+        state.checkInNeverMind(ruleApp); await settle()
+        ok("never mind: one tap, a little xp back", state.screen != .checkin && state.xp >= xpBack)
+        state.goTo(.home); await settle()
+
+        /* STRICT: one pass, then locked for the day */
+        lines.append("— emergency passes (strict mode)")
+        state.strict.on = true
+        state.day.passes = 0
+        state.day.borrowed = nil
+        state.checkIn(ruleApp, via: "flowcheck"); await settle()
+        state.passTapped(); state.unlockReasonPicked(CheckInView.NO_REASON)
+        ok("strict pass: 30s breathing too", state.breatheWait == 30)
+        state.breatheFinished(now: state.breatheStartedAt + 30_000); await settle()
+        ok("strict: the one pass works (half an open)", state.session.kind == "pass" && state.session.cap == state.passMinutes(ruleApp))
         state.finishSession(ruleApp, minutesUsed: 1); await settle()
         state.checkIn(ruleApp, via: "flowcheck"); await settle()
         state.passTapped()
-        ok("no pass left → stays on 'you're done for today'", state.unlockStep == .unlock && !state.unlockIsPass)
+        ok("strict: 2nd pass refused → locked for the day", state.unlockStep == .unlock && !state.unlockIsPass && state.passesLeft == 0)
         state.checkInNeverMind(ruleApp, win: false); await settle()
+        state.strict.on = false
         state.goTo(.home); await settle()
         state.day.passes = 0
         state.setDailyLimit(135)
@@ -727,7 +778,7 @@ enum FlowCheck {
         let screen0 = state.screen
         state.goalPicked(1.5); await settle()
         ok("the goal is the one they picked (no halving)", state.time.goal == 1.5 && state.goalMins == 90
-           && RiloShared.goalMins == 90 && state.screen == .aboutyou)
+           && RiloShared.goalMins == 90 && state.screen == .connect)
         state.goTo(screen0); await settle()
         RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
         RiloShared.noteDailyUsed(45)
@@ -846,6 +897,27 @@ enum FlowCheck {
         ok("what rilo knows: a fact can be edited", state.about.facts.contains("practice: tuesdays 6-8"))
         state.deleteFact("practice: tuesdays 6-8")
         ok("what rilo knows: a fact can be deleted", !state.about.facts.contains { $0.hasPrefix("practice") })
+        /* ONE store: chat lands in the same place as check-ins */
+        state.learn(ChatTurn(reply: "", mood: "proud", learned: ["has a test friday", "wants to make varsity"],
+                             hobbiesToAdd: ["guitar"], goalsToAdd: ["sleep more"]))
+        ok("chat answer → what rilo knows (facts, tiles, whys)",
+           state.about.facts.contains("has a test friday") && state.about.facts.contains("wants to make varsity")
+           && (state.about.details["music"] ?? []).contains("guitar") && state.about.whys.contains("sleep more"))
+        state.deleteFact("has a test friday")
+        state.learn(ChatTurn(reply: "", mood: "proud", learned: ["has a test friday"]))
+        ok("deleted → gone, and never learned again", !state.about.facts.contains("has a test friday"))
+        ok("deleted facts aren't given to rilo's brain", !state.brainContext.text.contains("has a test friday"))
+        state.saveNow()
+        let after = Storage.loadState().about
+        ok("restart → chat + check-in facts and whys still there",
+           after.facts.contains("wants to make varsity") && after.facts.contains("working on in basketball: my free throws")
+           && after.whys.contains("sleep more") && after.forgotten.contains("has a test friday"))
+        var three = state.about
+        three.whys = []
+        for w in AboutModel.WHYS { AboutModel.toggleWhy(&three, w) }
+        ok("why: up to 3, no more", three.whys.count == 3 && three.why == three.whys.first)
+        AboutModel.toggleWhy(&three, three.whys[1])
+        ok("why: tap again to turn one off", three.whys.count == 2)
         ok("first week: no hobbies / scroll ask once onboarding answered them",
            { state.about.scrollWhen = ["night"]; let h = state.slotAsk("home"); return h?.id != "hobbies" && h?.id != "scroll" }())
         state.about = keepAbout

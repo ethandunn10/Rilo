@@ -128,11 +128,28 @@ extension AppState {
         setUnlockStep(.instead, "unlock tapped")
     }
 
-    /// the breathing before the emergency pass: always a full minute
-    static let PASS_BREATHE = 60
+    /// the breathing before any emergency pass (both modes)
+    static let PASS_BREATHE = 30
 
-    /// A locked app's "use my emergency pass": what for, then a minute of
-    /// breathing, then the pass. Only while there's one left today.
+    /// Rilo gets madder with each pass today (0 = the first one)
+    static func passMood(_ usedToday: Int) -> (mood: String, line: String, shake: Bool) {
+        switch usedToday {
+        case 0: return ("letdown", "bro. go outside!", false)
+        case 1: return ("angry", "again?? we talked about this. go outside!!!", false)
+        default: return ("angry", "GO OUTSIDE!!!", true)
+        }
+    }
+
+    /// strict mode: ½ an open off tomorrow instead of the pass, then on
+    /// through the normal unlock (reason → breathing)
+    func borrowTapped() {
+        guard unlockStep == .unlock, borrowableFor(unlockApp) else { UnlockLog.add("borrow tap ignored"); return }
+        borrowFromTomorrow(unlockApp, why: nil, thenCheckIn: false)
+        setUnlockStep(.reason, "borrowed ½ open")
+    }
+
+    /// A locked app's "use an emergency pass": what for (optional), then 30
+    /// seconds of breathing, then half an open.
     func passTapped() {
         guard unlockStep == .unlock else { UnlockLog.add("pass tap ignored on \(unlockStep)"); return }
         let lock = lockOf(unlockApp)
@@ -168,10 +185,32 @@ extension AppState {
         /* done: unlock it and start the timer now */
         let app = unlockApp
         checkInOpen(app)
-        /* straight into the app when Rilo knows its URL scheme; otherwise
-           (or if it won't open) "you're in. go back to …" stays up */
-        if !AppLaunch.urls(for: app).isEmpty {
-            AppLaunch.open(app) { ok in UnlockLog.add(ok ? "opened the app" : "couldn't open the app: fallback") }
+        /* straight INTO the app when Rilo knows its URL scheme (no
+           canOpenURL: that needs every scheme listed in Info.plist; open()'s
+           own result says if it worked). Rilo goes home underneath either
+           way; if it didn't open: "you're all set for <app>. go open it 👋" */
+        holdSessionScreen = true
+        jump(to: .home)
+        holdSessionScreen = false
+        if AppLaunch.urls(for: app).isEmpty {
+            UnlockLog.add("no url for \(app): home + banner")
+            showOpenBanner(app)
+        } else {
+            AppLaunch.open(app) { [weak self] ok in
+                UnlockLog.add(ok ? "opened the app" : "couldn't open the app: home + banner")
+                if !ok { self?.showOpenBanner(app) }
+            }
+        }
+    }
+
+    /// Home's "you're all set for instagram. go open it 👋" (a few seconds)
+    func showOpenBanner(_ app: String) {
+        openBanner = app
+        let shownAt = JS.nowMs
+        openBannerAt = shownAt
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            if self?.openBannerAt == shownAt { self?.openBanner = nil }
         }
     }
 
@@ -203,12 +242,13 @@ extension AppState {
         holdSessionScreen = true
         defer { holdSessionScreen = false }
         if unlockIsPass {
-            /* the pass: PASS_MINUTES, no opens spent, costs xp */
-            minutes = Limits.PASS_MINUTES
+            /* the pass: half an open, no opens spent, costs xp */
+            minutes = passMinutes(app)
             spendEmergencyPass(app, why: reason.label)
         } else {
+            /* a full open, or half when only half is left (borrowed) */
             let full = Double(settingOf(app).minutes)
-            minutes = reason.id == "5more" ? min(5, full) : full
+            minutes = max(0, min(full, lockOf(app).cap ?? full))
             countOpen(app)
             startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
         }
@@ -221,9 +261,8 @@ extension AppState {
     /// minutes this open got ("you've got 10 min")
     func unlockMinutes(_ app: String) -> Int {
         if unlockStep == .open && openMinutes > 0 { return openMinutes }
-        if unlockIsPass { return Int(Limits.PASS_MINUTES) }
-        let full = settingOf(app).minutes
-        return unlockReason?.id == "5more" ? min(5, full) : full
+        if unlockIsPass { return Int(passMinutes(app)) }
+        return settingOf(app).minutes
     }
 
     /// the emergency pass from the out-of-opens check-in

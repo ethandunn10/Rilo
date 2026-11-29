@@ -108,7 +108,14 @@ nonisolated enum Limits {
     static let MINUTE_STEP = 5
 
     // MARK: 2. the numbers that don't change
+    /// strict mode: one emergency pass a day (or one borrow), then locked.
+    /// Normal mode: as many as they want, each costs xp.
     static let PASSES_PER_DAY = 1
+    /// normal mode's "unlimited"
+    static let PASSES_UNLIMITED = 999
+    /// an emergency pass is always HALF an open: half the per-open minutes
+    static func passMinutes(_ minutesPerOpen: Int) -> Double { halfOf(minutesPerOpen) }
+    /// (old saves / demo seeds only)
     static let PASS_MINUTES: Double = 5
     static let BORROW_OPENS: Double = 0.5
     /// reopening this soon carries on the same session (ms)
@@ -252,9 +259,11 @@ nonisolated enum Limits {
     // MARK: 6. borrowing from tomorrow
     static func canBorrow(setting: AppSetting, app: String, day: DayState?, borrow: BorrowIOU?,
                           dateKey: String, strictOn: Bool, passesLeft: Int) -> Bool {
-        if strictOn { return false }
+        /* strict mode only: ½ an open off tomorrow INSTEAD of the day's one
+           pass (normal mode has unlimited passes, so no borrowing) */
+        if !strictOn { return false }
         if setting.mode != .limited { return false }
-        if passesLeft > 0 { return false }
+        if (day?.passes ?? 0) > 0 { return false }
         if day?.borrowed != nil { return false }
         return opensAvailFor(setting: setting, app: app, day: day, borrow: borrow, dateKey: dateKey) <= 0
     }

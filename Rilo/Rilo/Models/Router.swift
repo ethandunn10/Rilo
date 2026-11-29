@@ -15,8 +15,9 @@ nonisolated enum Screen: String, CaseIterable, Codable, Sendable {
     /// App.jsx ONBOARDING — loosening a limit here never asks "are you sure"
     static let onboarding: [Screen] = [
         /* the order: welcome → name → screen time permission → notifications
-           → pick apps → screen time estimate → goal → about you → calendar → plan */
-        .welcome, .name, .permission, .notifyask, .pickapps, .hours, .goalpick, .aboutyou, .connect, .yourplan,
+           → pick apps → screen time estimate → goal → calendar → about you
+           (tiles → follow-ups → why, up to 3) → plan */
+        .welcome, .name, .permission, .notifyask, .pickapps, .hours, .goalpick, .connect, .aboutyou, .yourplan,
         .limitsonboard, .paywall,
         /* old steps, only so a save from mid-onboarding restores (→ .hours) */
         .crunching, .yournumber, .realitycheck, .rather,

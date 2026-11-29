@@ -56,7 +56,7 @@ struct NightTimeView: View {
 
     private var column: some View {
         VStack(spacing: 12) {
-            Text("RILO PRO · NIGHTLY CHECK-IN")
+            Text(FeatureFlags.PAYMENTS ? "RILO PRO · NIGHTLY CHECK-IN" : "NIGHTLY CHECK-IN")
                 .font(.inter(12, 700))
                 .tracking(12 * 0.1)
                 .opacity(0.75)

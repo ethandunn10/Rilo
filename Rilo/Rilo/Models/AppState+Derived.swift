@@ -99,7 +99,14 @@ extension AppState {
     }
 
     /// one pass a day, no earning extras
-    var passesLeft: Int { max(0, Limits.PASSES_PER_DAY - day.passes) }
+    /// strict: 1 a day, and none once they've borrowed; normal: unlimited
+    var passesLeft: Int {
+        strict.on ? (day.borrowed != nil ? 0 : max(0, Limits.PASSES_PER_DAY - day.passes)) : Limits.PASSES_UNLIMITED
+    }
+    /// passes used today (Home shows it)
+    var passesUsedToday: Int { day.passes }
+    /// a pass for this app: half its per-open minutes
+    func passMinutes(_ app: String) -> Double { Limits.passMinutes(settingOf(app).minutes) }
 
     // MARK: the nightly check-in (Pro)
 

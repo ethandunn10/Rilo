@@ -31,13 +31,21 @@ struct RootView: View {
                         .animation(.easeIn(duration: NavMotion.exitDuration))))
 
             if state.showBanner { BannerOverlay().zIndex(40) }
+            Color.clear.frame(width: 0, height: 0)
+                .animation(.easeOut(duration: 0.25), value: state.openBanner)
             if state.loosenAsk != nil { BypassGuiltOverlay().zIndex(50) }
             if state.showTour { MeetRiloTourOverlay(screen: state.screen).zIndex(60) }
             if state.handoff { RiloHandoffOverlay().zIndex(70) }
+            /* "you're all set for instagram. go open it 👋" */
+            if let app = state.openBanner, state.screen == .home {
+                VStack { OpenBanner(app: app).padding(.top, 6); Spacer() }.zIndex(45)
+            }
             #if DEBUG
             if DemoSeed.arguments.contains("-lapreview") { LiveActivityPreview().zIndex(99) }
             #endif
         }
+        /* every text field stays visible above the keyboard (KeyboardSafe) */
+        .keyboardSafe()
     }
 
     /// DEBUG `-realsession`: show the real-Screen-Time session screen while

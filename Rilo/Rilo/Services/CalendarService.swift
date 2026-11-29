@@ -78,6 +78,7 @@ final class EventKitCalendarService: CalendarService {
             .map { e in
                 var ev = CalendarMapping.event(title: e.title ?? "", start: e.startDate, calendar: cal)
                 if let end = e.endDate { ev.end = TodayItem.hhmm(end) }
+                ev.repeats = e.hasRecurrenceRules
                 return ev
             }
     }

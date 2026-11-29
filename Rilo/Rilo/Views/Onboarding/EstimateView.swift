@@ -1,10 +1,7 @@
 import SwiftUI
-import DeviceActivity
 
-/// Onboarding: "about how much screen time a day?" Simple chips, their own
-/// estimate. When the iPhone's real number has loaded (the RiloReport
-/// extension draws it; Rilo itself can't read it), it shows under the
-/// question as a hint: "iphone says ~3h 40m a day".
+/// Onboarding: "about how much screen time a day?" Simple chips: they pick
+/// their own range. (No "iphone says" hint any more, and nothing loads.)
 struct EstimateView: View {
     @Environment(AppState.self) private var state
     @State private var picked: Double? = nil
@@ -28,11 +25,6 @@ struct EstimateView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if state.realScreenTime && RiloReportContext.installed {
-                    ScreenTimeReport(context: RiloReportContext.weekHint, filter: RiloReportContext.lastWeek,
-                                     loading: "checking what your iphone says…")
-                        .frame(height: 44)
-                }
                 ChipFlow(spacing: 8) {
                     ForEach(Self.CHIPS, id: \.label) { c in
                         let on = picked == c.hours

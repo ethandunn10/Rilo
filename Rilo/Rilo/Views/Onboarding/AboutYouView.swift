@@ -5,8 +5,9 @@ import SwiftUI
 ///   1. what would you rather be doing?   12 big tiles, pick 1–5
 ///   2. a quick follow-up per tile        1–2 taps each, moves on by itself
 ///      (sports → which, then "can you practice at home?")
-///   3. why do you want less screen time? pick one (or type your own)
-///   4. when do you scroll the most?      as before
+///   3. why do you want less screen time? up to 3 tiles (✏️ other → typed)
+/// (round 10: "when do you scroll the most?" isn't asked any more; the
+/// patterns come from real unlock times instead)
 struct AboutYouView: View {
     @Environment(AppState.self) private var state
     @State private var step: Int = {
@@ -21,7 +22,13 @@ struct AboutYouView: View {
     /// second question
     @State private var card = 0
     @State private var askHome = false
+    #if DEBUG
+    @State private var typingOther = DemoSeed.arg("-abouttype") == "other"
+    @State private var typingWhy = DemoSeed.arg("-abouttype") == "why"
+    #else
     @State private var typingOther = false
+    @State private var typingWhy = false
+    #endif
     @State private var typed = ""
     /// multi-pick follow-ups move on after a short pause with no new tap
     @State private var multiTick = 0
@@ -44,13 +51,12 @@ struct AboutYouView: View {
                     switch step {
                     case 0: tilesStep
                     case 1: followUpStep
-                    case 2: whyStep
-                    default: scrollStep
+                    default: whyStep
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
                 if step != 1 {
-                    PillButton(title: step == 3 ? "done" : "next", fill: RC.greenDeep, textColor: .white,
+                    PillButton(title: step == 2 ? "done" : "next", fill: RC.greenDeep, textColor: .white,
                                disabled: !ready, action: next)
                 }
             }
@@ -189,38 +195,22 @@ struct AboutYouView: View {
         }
     }
 
-    // MARK: 3. why
+    // MARK: 3. why (up to 3, tiles like the hobbies)
 
     private var whyStep: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             title("why do you want less screen time?")
-            sub("pick one")
-            ChipFlow(spacing: 8) {
-                ForEach(AboutModel.WHYS + (about.why.map { AboutModel.WHYS.contains($0) ? [] : [$0] } ?? []), id: \.self) { w in
-                    chip(w, on: about.why == w) { state.about.why = w }
+            sub("pick up to 3")
+            WhyTiles(columns: 3, onOther: { withAnimation(.easeOut(duration: 0.2)) { typingWhy.toggle() } })
+            if typingWhy {
+                textField("your own reason") { w in
+                    var a = state.about
+                    if a.whys.count < About.MAX_WHYS && !a.whys.contains(w) { a.whys.append(w) }
+                    state.about = a
+                    typingWhy = false
                 }
+                .id("why-field")
             }
-            .frame(maxWidth: .infinity)
-            textField("or your own reason") { state.about.why = $0.lowercased() }
-        }
-    }
-
-    // MARK: 4. when they scroll
-
-    private var scrollStep: some View {
-        let picked = about.scrollWhen ?? []
-        return VStack(spacing: 12) {
-            title("when do you scroll the most?")
-            sub("pick any that fit")
-            ChipFlow(spacing: 8) {
-                ForEach(Profile.SCROLL_TIMES, id: \.id) { w in
-                    let on = picked.contains(w.id)
-                    chip(w.label, on: on) {
-                        state.about.scrollWhen = on ? picked.filter { $0 != w.id } : picked + [w.id]
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
         }
     }
 
@@ -229,7 +219,7 @@ struct AboutYouView: View {
     private var ready: Bool {
         switch step {
         case 0: return !about.tiles.isEmpty
-        case 2: return about.why != nil
+        case 2: return !about.whys.isEmpty
         default: return true
         }
     }
@@ -240,7 +230,7 @@ struct AboutYouView: View {
             card = 0
             askHome = false
             withAnimation(.easeOut(duration: 0.2)) { step = followUps.isEmpty ? 2 : 1 }
-        case 3: state.aboutDone()
+        case 2: state.aboutDone()
         default: withAnimation(.easeOut(duration: 0.2)) { step += 1 }
         }
     }
@@ -248,7 +238,7 @@ struct AboutYouView: View {
     private func back() {
         withAnimation(.easeOut(duration: 0.2)) {
             switch step {
-            case 0: state.goTo(.goalpick, dir: .back)
+            case 0: state.goTo(.connect, dir: .back)
             case 1:
                 if askHome { askHome = false } else if card > 0 { card -= 1 } else { step = 0 }
             case 2:

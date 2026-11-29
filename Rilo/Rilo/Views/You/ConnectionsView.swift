@@ -18,7 +18,7 @@ struct ConnectionsView: View {
         ZStack {
             SkyView(hills: .low)
             VStack(spacing: 16) {
-                BackButton { state.goTo(onboarding ? .aboutyou : .you, dir: .back) }
+                BackButton { state.goTo(onboarding ? .goalpick : .you, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 RiloView(skin: onboarding ? AppState.OG_SKIN : state.chosenRilo, mood: "curious", size: 130, talks: true)
@@ -40,8 +40,8 @@ struct ConnectionsView: View {
                 }
                 Spacer(minLength: 0)
                 if onboarding {
-                    PillButton(title: "continue", fill: RC.greenDeep, textColor: .white) { state.go(.yourplan) }
-                    Button("skip for now") { state.go(.yourplan) }
+                    PillButton(title: "continue", fill: RC.greenDeep, textColor: .white) { state.go(.aboutyou) }
+                    Button("skip for now") { state.go(.aboutyou) }
                         .font(.fredoka(17, 600))
                         .foregroundStyle(RC.ink)
                         .frame(minHeight: 44)

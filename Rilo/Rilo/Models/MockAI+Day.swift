@@ -36,6 +36,8 @@ nonisolated struct CalendarEvent: Equatable, Sendable {
     var kind: String
     /// "HH:MM" it ends (real calendar events; nil for the demo week)
     var end: String? = nil
+    /// a repeating event in the calendar (weekly practice, church…)
+    var repeats: Bool = false
 }
 
 /// calendarPlan() output: what the calendar means for the week ahead

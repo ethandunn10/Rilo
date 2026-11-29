@@ -39,6 +39,17 @@ nonisolated enum AboutModel {
 
     static let WHYS = ["better grades", "get better at my thing", "sleep more", "more time with people",
                        "build something", "just feel better"]
+    /// the why tiles (same look as the hobby tiles)
+    static let WHY_EMOJI: [String: String] = [
+        "better grades": "📚", "get better at my thing": "🏆", "sleep more": "😴",
+        "more time with people": "👯", "build something": "🛠️", "just feel better": "🙂",
+    ]
+
+    /// tap a why tile: on / off, up to 3
+    static func toggleWhy(_ a: inout About, _ w: String) {
+        if a.whys.contains(w) { a.whys.removeAll { $0 == w } }
+        else if a.whys.count < About.MAX_WHYS { a.whys.append(w) }
+    }
 
     // MARK: reading them back (for the brain, memory, suggestions)
 
@@ -57,7 +68,7 @@ nonisolated enum AboutModel {
     }
 
     static func goals(_ a: About) -> [String] {
-        ([a.why].compactMap { $0 } + a.extra.goal).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        (a.whys + a.extra.goal).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }
 
     // MARK: words → tiles ("basketball" turns sports on)
@@ -112,8 +123,9 @@ nonisolated enum AboutModel {
     static func addGoal(_ a: inout About, _ raw: String) {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !t.isEmpty else { return }
-        if let w = WHYS.first(where: { $0 == t }) ?? OLD_GOALS[t] { a.why = w; return }
-        if a.why == nil { a.why = t } else if !a.extra.goal.contains(t) && a.why != t { a.extra.goal.append(t) }
+        let w = WHYS.first(where: { $0 == t }) ?? OLD_GOALS[t] ?? t
+        if a.whys.contains(w) { return }
+        if a.whys.count < About.MAX_WHYS { a.whys.append(w) } else if !a.extra.goal.contains(w) { a.extra.goal.append(w) }
     }
 
     /// Old saves: the old hobby chips + typed extras → tiles/details, old

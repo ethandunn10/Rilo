@@ -36,8 +36,8 @@ enum SelfCheck {
         iss("6 borrow due", L.opensTotalFor(setting: lim, app: "tiktok", day: DayState(date: ""),
                                             borrow: BorrowIOU(date: "2026-11-01", app: "tiktok"), dateKey: "2026-11-01"), 2.5)
         let out = DayState(date: "", opensUsed: ["tiktok": 3])
-        iss("6 borrow offered", L.canBorrow(setting: lim, app: "tiktok", day: out, borrow: BorrowIOU(), dateKey: "d", strictOn: false, passesLeft: 0), true)
-        iss("6 not with pass", L.canBorrow(setting: lim, app: "tiktok", day: out, borrow: BorrowIOU(), dateKey: "d", strictOn: false, passesLeft: 1), false)
+        iss("6 borrow offered in strict", L.canBorrow(setting: lim, app: "tiktok", day: out, borrow: BorrowIOU(), dateKey: "d", strictOn: true, passesLeft: 1), true)
+        iss("6 no borrow in normal (passes instead)", L.canBorrow(setting: lim, app: "tiktok", day: out, borrow: BorrowIOU(), dateKey: "d", strictOn: false, passesLeft: 999), false)
         iss("1 phone always", L.settingFor([:], "phone").mode, .always)
         let settings: [String: AppSetting] = [
             "tiktok": lim, "youtube": AppSetting(mode: .free, opens: 3, minutes: 15),

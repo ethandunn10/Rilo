@@ -23,7 +23,21 @@ nonisolated struct About: Codable, Equatable, Sendable {
     var scrollWhen: [String]? = nil
     var tiles: [String] = []
     var details: [String: [String]] = [:]
-    var why: String? = nil
+    /// their FIRST reason for less screen time (kept for older code and
+    /// saves; always `whys.first`)
+    var why: String? = nil {
+        didSet {
+            guard why != whys.first else { return }
+            if let w = why { whys = Array(([w] + whys.filter { $0 != w }).prefix(About.MAX_WHYS)) } else { whys = [] }
+        }
+    }
+    /// every reason they picked, up to 3 (onboarding + what rilo knows)
+    var whys: [String] = [] { didSet { if why != whys.first { why = whys.first } } }
+    static let MAX_WHYS = 3
+    /// calendar things they deleted from "what rilo knows" (never shown again)
+    var hiddenCal: [String] = []
+    /// facts they deleted (never re-learned or used again)
+    var forgotten: [String] = []
     /// the old picks were moved onto tiles
     var migrated = false
     /// short things Rilo learned in check-ins ("practice: tuesdays 6-8")
@@ -37,7 +51,8 @@ nonisolated struct About: Codable, Equatable, Sendable {
          tiles: [String] = [], details: [String: [String]] = [:], why: String? = nil, migrated: Bool = false,
          facts: [String] = [], answeredQs: [String] = [], lastQTopic: String? = nil) {
         self.on = on; self.extra = extra; self.creator = creator; self.scrollWhen = scrollWhen
-        self.tiles = tiles; self.details = details; self.why = why; self.migrated = migrated
+        self.tiles = tiles; self.details = details; self.why = why; self.whys = why.map { [$0] } ?? []
+        self.migrated = migrated
         self.facts = facts; self.answeredQs = answeredQs; self.lastQTopic = lastQTopic
     }
 
@@ -52,6 +67,9 @@ nonisolated struct About: Codable, Equatable, Sendable {
         tiles = (try? c.decodeIfPresent([String].self, forKey: .tiles)) ?? []
         details = (try? c.decodeIfPresent([String: [String]].self, forKey: .details)) ?? [:]
         why = try? c.decodeIfPresent(String.self, forKey: .why)
+        whys = (try? c.decodeIfPresent([String].self, forKey: .whys)) ?? (why.map { [$0] } ?? [])
+        hiddenCal = (try? c.decodeIfPresent([String].self, forKey: .hiddenCal)) ?? []
+        forgotten = (try? c.decodeIfPresent([String].self, forKey: .forgotten)) ?? []
         migrated = (try? c.decodeIfPresent(Bool.self, forKey: .migrated)) ?? false
         facts = (try? c.decodeIfPresent([String].self, forKey: .facts)) ?? []
         answeredQs = (try? c.decodeIfPresent([String].self, forKey: .answeredQs)) ?? []

@@ -137,6 +137,9 @@ final class AppState {
     /// be a different app (an Instagram open running while YouTube's shield
     /// is tapped), and Rilo rebuilds the session from iOS when it opens.
     var unlockApp: String = ""
+    /// Home's "you're all set for <app>" banner (the app couldn't be opened directly)
+    var openBanner: String? = nil
+    @ObservationIgnored var openBannerAt: Double = 0
     /// when the step last changed: taps in the first moment after are
     /// ignored, so one quick double tap can't run through two steps
     @ObservationIgnored var unlockStepAt: Double = 0
@@ -222,6 +225,15 @@ final class AppState {
         planItems = saved.planItems
         /* old hobby / goal chips → the round 8 tiles, once */
         if !about.migrated { about = AboutModel.migrate(about) }
+        /* round 10: one store for what rilo knows */
+        if !memory.isEmpty {
+            var a = about
+            for m in memory where !a.facts.contains(m.text) && !m.text.hasPrefix("into ") && !m.text.hasPrefix("goal: ") {
+                a.facts.append(m.text)
+            }
+            about = a
+            memory = []
+        }
         riloWhy = saved.riloWhy
         riloLead = saved.riloLead
         pendingSkin = saved.pendingSkin

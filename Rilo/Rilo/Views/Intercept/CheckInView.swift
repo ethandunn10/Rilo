@@ -36,8 +36,9 @@ struct CheckInView: View {
         CheckinReason(id: "bored", label: "bored", sub: ""),
         CheckinReason(id: "need", label: "need it", sub: ""),
         CheckinReason(id: "break", label: "a break", sub: ""),
-        CheckinReason(id: "5more", label: "5 more min", sub: ""),
     ]
+    /// an emergency pass without a reason (the reason box is optional)
+    static let NO_REASON = CheckinReason(id: "custom", label: "no reason given", sub: "")
 
     var body: some View {
         /* the app whose shield was tapped, never a running session's app */
@@ -55,11 +56,8 @@ struct CheckInView: View {
                 case .reason: page { reasonStep(app) }
                 case .breathe: breatheStep(app)
                 case .open:
-                    page { openStep(app) }
-                        /* the curved arrow up to iOS's "◀ <app>" back link */
-                        .overlay(alignment: .topLeading) {
-                            if state.unlockFromApp { BackLinkArrow().allowsHitTesting(false) }
-                        }
+                    /* gone in a blink: the app opens, or Home + its banner */
+                    page { RiloView(skin: state.chosenRilo, mood: "proud", size: 160, motion: .jump) }
                 }
             }
             .id(step)
@@ -91,23 +89,12 @@ struct CheckInView: View {
         let setting = state.settingOf(app)
         let stuck = lock.locked || setting.mode == .blocked
 
-        RiloView(skin: state.chosenRilo, mood: stuck ? "letdown" : "coach", size: 190, talks: true)
+        let mad = AppState.passMood(state.passesUsedToday)
+        RiloView(skin: state.chosenRilo, mood: stuck ? mad.mood : "coach", size: stuck ? 160 : 190, talks: true)
+            .modifier(Shake(on: stuck && mad.shake && !reduce))
         AppPill(app: app)
         if stuck {
-            if lock.passable && state.passesLeft > 0 {
-                /* always a way back in: the emergency pass, once a day */
-                title(Self.stuckTitle(lock))
-                line(Self.stuckLine(lock) + "\nyou have 1 emergency pass: \(Int(Limits.PASS_MINUTES)) min.")
-                Color.clear.frame(height: 6)
-                PillButton(title: "use my emergency pass", fill: RC.ink, textColor: .white,
-                           action: tap("emergency pass") { state.passTapped() })
-                textButton("alright, close it", action: tap("close it") { state.checkInNeverMind(app, win: false) })
-            } else {
-                title("you're done for today. see you tomorrow.")
-                line(Self.stuckLine(lock))
-                Color.clear.frame(height: 6)
-                PillButton(title: "ok", action: tap("ok") { state.checkInNeverMind(app, win: false) })
-            }
+            stuckPart(app, lock)
         } else {
             title("unlock it?")
             if setting.mode == .limited {
@@ -117,6 +104,52 @@ struct CheckInView: View {
             Color.clear.frame(height: 6)
             PillButton(title: "unlock", fill: RC.greenDeep, textColor: .white, action: tap("unlock") { state.unlockTapped() })
             textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
+        }
+    }
+
+    // MARK: out of opens / locked: the emergency pass
+
+    /// Normal mode: always a way past (unlimited passes, each costs xp, Rilo
+    /// madder each time). Strict: one pass (or borrow ½) a day, then locked.
+    @ViewBuilder
+    private func stuckPart(_ app: String, _ lock: LockInfo) -> some View {
+        let used = state.passesUsedToday
+        let mad = AppState.passMood(used)
+        let mins = Int(state.passMinutes(app).rounded(.down))
+        let half = state.passMinutes(app).truncatingRemainder(dividingBy: 1) >= 0.5 ? "½" : ""
+        if lock.passable && state.passesLeft > 0 {
+            Text(mad.line)
+                .font(.fredoka(mad.shake ? 30 : 26, 700))
+                .foregroundStyle(mad.shake ? Color(hex: "#B3261E") : RC.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            line(Self.stuckTitle(lock) + " " + Self.stuckLine(lock))
+            if let rather = Profile.quickInstead(state.about) {
+                Text("you said you'd rather: \(rather)")
+                    .font(.fredoka(17, 600))
+                    .foregroundStyle(RC.greenDeep)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if used > 0 {
+                Text("\(used) emergency pass\(used == 1 ? "" : "es") used today")
+                    .font(.fredoka(14, 600)).foregroundStyle(RC.ink2)
+            }
+            Color.clear.frame(height: 4)
+            PillButton(title: "emergency pass · \(mins)\(half) min", fill: RC.ink, textColor: .white,
+                       action: tap("emergency pass") { state.passTapped() })
+            Text(state.strict.on ? "your only one today. costs \(AppState.PASS_XP) xp." : "costs \(AppState.PASS_XP) xp.")
+                .font(.fredoka(13, 600)).foregroundStyle(RC.ink2)
+            if state.borrowableFor(app) {
+                textButton("or borrow ½ an open from tomorrow", action: tap("borrow") { state.borrowTapped() })
+            }
+            textButton("never mind (+xp)", action: tap("never mind") { state.checkInNeverMind(app) })
+        } else {
+            title("locked for the rest of the day.")
+            line(state.strict.on ? "strict mode: no more passes today. " + Self.stuckLine(lock) : Self.stuckLine(lock))
+            Color.clear.frame(height: 6)
+            PillButton(title: "ok", action: tap("ok") { state.checkInNeverMind(app, win: false) })
         }
     }
 
@@ -183,11 +216,13 @@ struct CheckInView: View {
     @ViewBuilder
     private func reasonStep(_ app: String) -> some View {
         let pass = state.unlockIsPass
-        RiloView(skin: state.chosenRilo, mood: pass ? "letdown" : "curious", size: 150, talks: true)
-        title(pass ? "ok. what's it for?" : "what's it for?")
+        RiloView(skin: state.chosenRilo, mood: pass ? AppState.passMood(max(0, state.passesUsedToday)).mood : "curious",
+                 size: pass ? 120 : 150, talks: true)
+        title(pass ? "fine. what's it for?" : "what's it for?")
+        if pass { line("optional. then 30 seconds of breathing.") }
         Color.clear.frame(height: 2)
         VStack(spacing: 10) {
-            ForEach(Self.REASONS.filter { !pass || $0.id != "5more" }) { r in
+            ForEach(Self.REASONS) { r in
                 PillButton(title: r.label, action: tap(r.label) { state.unlockReasonPicked(r) })
             }
             /* or say it in their own words */
@@ -213,6 +248,9 @@ struct CheckInView: View {
                     .accessibilityLabel("go")
                 }
             }
+        }
+        if state.unlockIsPass {
+            textButton("skip the reason", action: tap("skip reason") { state.unlockReasonPicked(Self.NO_REASON) })
         }
         textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
     }
@@ -265,37 +303,6 @@ struct CheckInView: View {
     }
 
     // MARK: open
-
-    /// "you're in." The app is already unlocked and its timer running
-    /// (state.checkInOpen ran when the breathing ended). Came from the app
-    /// (the shield opened Rilo): iOS shows "◀ Instagram" in the top-left
-    /// corner, so point at it. Came from Rilo's Home: go open it.
-    @ViewBuilder
-    private func openStep(_ app: String) -> some View {
-        let mins = state.unlockMinutes(app)
-        RiloView(skin: state.chosenRilo, mood: "proud", size: 190, motion: .jump, talks: true)
-        title("you're in.")
-        /* "go back to youtube." Rilo usually can't read the name (Apple
-           keeps it private), so iOS draws it: plain text, not a pill, so it
-           doesn't look like a button */
-        if let known = AppLaunch.name(for: app) {
-            line("go back to \(known).")
-        } else {
-            HStack(spacing: 6) {
-                Text("go back to")
-                AppName(app: app)
-                    .lineLimit(1)
-                    .frame(maxWidth: 200)
-                    .frame(height: 24)
-            }
-            .font(.fredoka(18, 600))
-            .foregroundStyle(RC.ink2)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        line("you've got \(mins) min.")
-        Color.clear.frame(height: 6)
-        textButton("back to home", action: tap("back to home") { state.go(.home, dir: .back) })
-    }
 
     private func pickTyped() {
         let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -432,5 +439,21 @@ private struct BackLinkArrow: View {
         .padding(.top, 6)
         .padding(.leading, 8)
         .accessibilityHidden(true)
+    }
+}
+
+/// Rilo shaking mad (3rd emergency pass and on)
+struct Shake: ViewModifier {
+    let on: Bool
+    @State private var phase = false
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(on ? (phase ? 4 : -4) : 0))
+            .offset(x: on ? (phase ? 5 : -5) : 0)
+            .onAppear {
+                guard on else { return }
+                withAnimation(.easeInOut(duration: 0.08).repeatForever(autoreverses: true)) { phase = true }
+            }
     }
 }

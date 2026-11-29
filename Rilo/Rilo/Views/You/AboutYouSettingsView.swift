@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// You ▸ what rilo knows about you: everything Rilo uses to suggest
-/// things, all editable, all on the phone. Hobbies and goals (tap to turn
-/// on/off, add your own, × to delete your own), when they scroll most, and
-/// how his suggestions went (👍 did it / 👎 skipped), each deletable.
+/// You ▸ what rilo knows about you: THE one page (and one store, `about`)
+/// with everything Rilo knows, all editable, all on the phone:
+///   - what you'd rather be doing (tiles + details)
+///   - why less screen time (up to 3)
+///   - things you've told rilo (chat + check-ins; ✏️ edit, ✕ delete)
+///   - from your calendar (things that repeat; ✕ hides them)
+///   - patterns (when and why you reach for your apps, from unlocks)
+/// plus where the plan comes from and how suggestions went.
 struct AboutYouSettingsView: View {
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
@@ -13,6 +17,7 @@ struct AboutYouSettingsView: View {
         let _ = state.followUpTick
         ZStack {
             SkyView(hills: .low).ignoresSafeArea()
+            ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -31,40 +36,55 @@ struct AboutYouSettingsView: View {
                     /* tiles + details + why, the onboarding's style */
                     AboutTilesEditor()
                     FactsEditor()
-
-                    scrollTimes
+                        .youCard(0.06, fill: Color.white.opacity(0.55))
+                        .id("facts")
+                    calendarSection
+                    patternsSection
                     sources
                     suggestions
                 }
                 .padding(20)
             }
+            #if DEBUG
+            /* -knowsscroll: open scrolled to "things you've told rilo" (screenshots) */
+            .onAppear {
+                if DemoSeed.flag("-knowsscroll") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { proxy.scrollTo("facts", anchor: .top) }
+                }
+            }
+            #endif
+            }
         }
     }
 
-    private var scrollTimes: some View {
-        let picked = state.about.scrollWhen ?? []
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("when you scroll the most").font(.fredoka(17, 600))
-            ChipFlow(spacing: 7) {
-                ForEach(Profile.SCROLL_TIMES, id: \.id) { w in
-                    let on = picked.contains(w.id)
-                    Button {
-                        state.about.scrollWhen = on ? picked.filter { $0 != w.id } : picked + [w.id]
-                    } label: {
-                        Text(w.label)
-                            .font(.fredoka(15, 600))
-                            .foregroundStyle(on ? .white : RC.ink)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 40)
-                            .background(Capsule().fill(on ? RC.greenDeep : .white))
-                            .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
-                    }
-                    .buttonStyle(.tap)
-                    .accessibilityAddTraits(on ? .isSelected : [])
+    /// recurring things from the calendar (if it's connected)
+    @ViewBuilder
+    private var calendarSection: some View {
+        if state.calendar.on {
+            let regulars = state.calendarRegulars
+            VStack(alignment: .leading, spacing: 8) {
+                Text("from your calendar").font(.fredoka(17, 600))
+                if regulars.isEmpty {
+                    Text("nothing that repeats yet.").font(.fredoka(14, 500)).foregroundStyle(RC.ink2)
+                }
+                ForEach(regulars, id: \.title) { r in
+                    KnowsRow(text: r.line) { state.hideCalendarRegular(r.title) }
                 }
             }
+            .youCard(0.07, fill: Color.white.opacity(0.55))
         }
-        .youCard(0.05, fill: Color.white.opacity(0.55))
+    }
+
+    private var patternsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("patterns").font(.fredoka(17, 600))
+            Text(state.patternLine ?? "not enough yet. after a few unlocks, rilo shows when you usually reach for your apps and why.")
+                .font(.fredoka(state.patternLine == nil ? 14 : 16, state.patternLine == nil ? 500 : 600))
+                .foregroundStyle(state.patternLine == nil ? RC.ink2 : RC.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .youCard(0.075, fill: Color.white.opacity(0.55))
     }
 
     /// where the Plan tab's items come from, each one switchable
@@ -160,7 +180,7 @@ struct AboutYouSettingsRow: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("what rilo knows about you").font(.fredoka(17, 600)).foregroundStyle(RC.ink)
-                    Text("hobbies, goals, things you told me")
+                    Text("hobbies, whys, things you told rilo, patterns")
                         .font(.fredoka(13, 500))
                         .foregroundStyle(RC.ink2)
                 }
@@ -171,6 +191,6 @@ struct AboutYouSettingsRow: View {
         }
         .buttonStyle(.tap)
         .youCard(0.05)
-        .sheet(isPresented: $open) { AboutYouSettingsView() }
+        .sheet(isPresented: $open) { AboutYouSettingsView().keyboardSafe() }
     }
 }

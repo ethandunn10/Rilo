@@ -15,7 +15,9 @@ struct PlanView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var editing = false
-    @State private var editingItem: PlanItem? = nil
+    /* DEBUG -newplanitem: the "what is it?" editor already open */
+    @State private var editingItem: PlanItem? = DemoSeed.flag("-newplanitem")
+        ? PlanItem(title: "", start: TodayItem.hhmm(Date().addingTimeInterval(3600))) : nil
     @State private var tell = ""
     @State private var thinking = false
     @State private var reply: String? = nil
@@ -39,7 +41,7 @@ struct PlanView: View {
                     } else {
                         list(items)
                     }
-                    if state.brain.usesModel { tellBox }
+                    if state.brain.usesModel || DemoSeed.flag("-showtell") { tellBox }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, WebLayout.top(52))
@@ -52,6 +54,7 @@ struct PlanView: View {
         }
         .sheet(item: $editingItem) { item in
             PlanItemEditor(item: item, isNew: !state.planItems.contains { $0.id == item.id })
+                .keyboardSafe()
                 .presentationDetents([.medium, .large])
         }
         .onAppear { state.reloadCalendar(); state.reloadReminders() }

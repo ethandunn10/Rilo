@@ -438,7 +438,7 @@ nonisolated enum IdeaBank {
 
     /// is this idea one of theirs? (a tile + its details, or their why)
     static func isTheirs(_ i: Idea, _ a: About) -> Bool {
-        if i.tile == "why" { return i.detail == a.why }
+        if i.tile == "why" { return i.detail.map { a.whys.contains($0) } ?? false }
         guard a.tiles.contains(i.tile) else { return false }
         let d = a.details[i.tile] ?? []
         if let detail = i.detail {

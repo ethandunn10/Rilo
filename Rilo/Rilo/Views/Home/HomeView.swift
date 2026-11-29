@@ -61,6 +61,7 @@ struct HomeView: View {
                 .rise(0, distance: 14, duration: 0.5)
 
             hero
+            PassesToday()
             scoreCard
             nextCard
             appsList
