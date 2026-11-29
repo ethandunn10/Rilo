@@ -48,6 +48,13 @@
             "ScreenTimeReal/Shared/AppGroup.swift",
             "ScreenTimeReal/Shared/RiloShared.swift",
           ],
+        }, {
+          "target": "RiloReport",
+          "inclusions": [
+            "Fonts/Fredoka-Bold.ttf",
+            "Fonts/Fredoka-Medium.ttf",
+            "Fonts/Fredoka-SemiBold.ttf",
+          ],
         },
       ],
     }, {
@@ -107,6 +114,20 @@
         },
       ],
     }, {
+      "kind": "folder",
+      "path": "RiloReport",
+      "target-membership": [
+        "RiloReport",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "RiloReport",
+          "exclusions": [
+            "Info.plist",
+          ],
+        },
+      ],
+    }, {
       "kind": "group",
       "name": "Frameworks",
       "children": [
@@ -131,6 +152,7 @@
         { "path": "<PRODUCTS>/RiloShieldAction.appex", "id": "CC6B404B30A133130072519C", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Rilo/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/RiloActivityMonitor.appex", "id": "CC6B405B30A133340072519C", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Rilo/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/RiloWidgetExtension.appex", "id": "CC6B406C30A1335B0072519C", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Rilo/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
+        { "path": "<PRODUCTS>/RiloReport.appex", "id": "CCA8E0A130BB8EB90074778C", "type": "wrapper.extensionkit-extension", "index": false, "target-membership": [ { "build-phase": "Rilo/copy/Embed ExtensionKit Extensions", "header-preservation": "remove-on-copy" } ] },
       ],
     },
   ],
@@ -145,6 +167,7 @@
         "RiloShieldAction",
         "RiloActivityMonitor",
         "RiloWidgetExtension",
+        "RiloReport",
       ],
       "build-phases": [
         "compile-sources",
@@ -154,6 +177,11 @@
           "kind": "copy",
           "name": "Embed Foundation Extensions",
           "bundle-base-path": "plugins-directory",
+        }, {
+          "kind": "copy",
+          "name": "Embed ExtensionKit Extensions",
+          "bundle-base-path": "build-products-directory",
+          "relative-path": "$(EXTENSIONS_FOLDER_PATH)",
         },
       ],
       "build-settings": {
@@ -340,6 +368,46 @@
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1",
+      },
+    }, {
+      "name": "RiloReport",
+      "id": "CCA8E0A030BB8EB90074778C",
+      "product": "Products/RiloReport.appex",
+      "product-type": "extensionkit-extension",
+      "last-swift-migration": "27.2",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "CLANG_ENABLE_MODULES": "YES",
+        "CODE_SIGN_ENTITLEMENTS": "RiloReport/RiloReport.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "DEVELOPMENT_TEAM": "4L96YD4258",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "RiloReport/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "RiloReport",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+        "IPHONEOS_DEPLOYMENT_TARGET": "27.2",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks",
+        ],
+        "MARKETING_VERSION": "1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.ethandunn.Rilo.RiloReport",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "REGISTER_APP_GROUPS": "YES",
+        "SKIP_INSTALL": "YES",
+        "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
+        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1,2",
       },
     },
   ],
