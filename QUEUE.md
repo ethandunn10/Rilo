@@ -83,8 +83,10 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   checked: 0, 1 and 30 days of history (new flag -historydays N), top and bottom (screenshots/queue/progress-*.png). Week bars scale to the tallest day, the "x of 7 under" count and the streak / days-under numbers follow the data. Nothing broken found.
   note: "where your time goes" (4 apps at the same 1h 15m) is the demo-only estimate; it only shows with demo screen time, never in a real build.
 
-- [ ] Bug hunt: your rilo (skins)
+- [x] Bug hunt: your rilo (skins)
   done when: level locks show correctly, wearing a skin works and sticks after restart, no "pro" anywhere.
+  checked: grid top + bottom, locked skins show "lv N" locks, wearing is covered by FlowCheck (level up → wear) and the save/reload check. Shots: screenshots/queue/skins*.png. All the paid-plan "pro" text only shows when payments are on (they're off in v1).
+  fixed: the level 2 skin was called "pro band" (it showed as "next: pro band at level 2" on progress) → renamed to "sweatband". Only the name; the art and its id are the same. Easy to change back in Models/Levels.swift if you liked it.
 
 - [ ] Bug hunt: You tab + settings
   done when: every row opens something real, every toggle saves after restart, limits/plan editing works (stricter is instant, looser follows strict mode rules), calendar/reminders connect + "stop using" work, no debug/demo rows in Release builds.

@@ -46,7 +46,7 @@ nonisolated enum Levels {
     /// one skin per level, in level order
     static let SKIN_LADDER: [SkinInfo] = [
         SkinInfo(level: 1, skin: "original", name: "original"),
-        SkinInfo(level: 2, skin: "proband", name: "pro band"),
+        SkinInfo(level: 2, skin: "proband", name: "sweatband"),
         SkinInfo(level: 3, skin: "bamboo", name: "bamboo"),
         SkinInfo(level: 4, skin: "shades", name: "shades"),
         SkinInfo(level: 5, skin: "beanie", name: "beanie"),
