@@ -195,7 +195,7 @@ enum DemoSeed {
         if arguments.contains("-suggestions8") {
             SuggestFeedback.clearAll()
             for (i, t) in ["go for a walk", "read 10 pages", "text a friend", "stretch for 5 min",
-                           "draw something", "shoot some hoops", "make a snack", "tidy your desk"].enumerated() {
+                           "draw something", "shoot some hoops", "make a snack", "film a trick shot"].enumerated() {
                 SuggestFeedback.record(t, done: i % 3 != 0)
                 Thread.sleep(forTimeInterval: 0.002)
             }

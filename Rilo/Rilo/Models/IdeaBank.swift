@@ -48,7 +48,7 @@ nonisolated enum IdeaBank {
             ("10 minutes of footwork drills in your room?", 15, .home, .day),
             ("jump rope or jumping jacks for 5 minutes?", 5, .either, .day),
             ("stretch your legs for 10 minutes so practice feels easier?", 15, .home, .any),
-            ("write down one thing you want to get better at this week?", 5, .home, .any),
+            ("try a trick shot and film it?", 15, .either, .day),
             ("plank for as long as you can, then try to beat it?", 5, .home, .any),
             ("text a teammate to go practice together?", 5, .either, .day),
             ("go for a 15 minute jog to build your wind?", 15, .out, .day),
@@ -131,10 +131,9 @@ nonisolated enum IdeaBank {
         ]),
         t("workout", "gym", [
             ("go get a quick session in?", 30, .out, .day),
-            ("plan tomorrow's lift in your notes?", 5, .home, .any),
+            ("try one exercise you've never done, 3 sets?", 15, .either, .day),
             ("bodyweight version of your leg day, at home?", 15, .home, .day),
             ("mobility work for your hips, 10 min?", 15, .home, .any),
-            ("pack your gym bag for tomorrow?", 5, .home, .any),
             ("50 push-ups in as few sets as you can?", 15, .home, .day),
             ("foam roll or stretch the muscles you hit today?", 15, .home, .night),
             ("core circuit: 3 rounds, no rest between moves?", 15, .home, .day),
@@ -144,10 +143,9 @@ nonisolated enum IdeaBank {
             ("strides: 6 short fast runs with walks between?", 15, .out, .day),
             ("run a route you've never done?", 30, .out, .day),
             ("calf raises, 3 sets of 20?", 5, .home, .any),
-            ("plan this week's runs in your notes?", 5, .home, .any),
+            ("time a 1 mile loop, then try to beat it next time?", 15, .out, .day),
             ("hip and hamstring stretches, 10 min?", 15, .home, .night),
             ("single-leg balance, 1 min each side?", 5, .home, .any),
-            ("lay out your running clothes for tomorrow?", 5, .home, .night),
         ]),
         t("workout", "home workouts", [
             ("a 10 minute bodyweight circuit in your room?", 15, .home, .day),
@@ -165,7 +163,7 @@ nonisolated enum IdeaBank {
             ("play or sing along to one full song?", 5, .home, .day),
             ("listen to a new album start to finish, phone down?", 30, .home, .any),
             ("practice the part you always mess up, 10 times slow?", 15, .home, .day),
-            ("write down 3 songs you want to learn?", 5, .home, .any),
+            ("learn the intro to the song you've had on repeat?", 15, .home, .day),
             ("hum a melody and record it as a voice memo?", 5, .home, .any),
             ("practice for 15 min with a metronome?", 15, .home, .day),
             ("listen to one song and pick out every instrument?", 5, .home, .night),
@@ -207,7 +205,7 @@ nonisolated enum IdeaBank {
             ("make a drum pattern with only 3 sounds?", 15, .home, .any),
             ("record a sound around your house and use it?", 15, .home, .day),
             ("practice finger drumming on a table for 5 min?", 5, .home, .day),
-            ("sort and name your sample folder?", 15, .home, .any),
+            ("flip a sample from an old song into something new?", 30, .home, .any),
             ("make something slow and quiet with headphones?", 15, .home, .night),
         ]),
         // MARK: art
@@ -259,7 +257,7 @@ nonisolated enum IdeaBank {
             ("go read outside for a bit?", 30, .out, .day),
             ("pick your next book and read the first page?", 5, .home, .any),
             ("read something your friend recommended?", 15, .home, .any),
-            ("write down one line you liked from your book?", 5, .home, .any),
+            ("read the first chapter of something totally new?", 15, .home, .any),
             ("reread your favorite chapter?", 15, .home, .night),
         ]),
         // MARK: gaming
@@ -271,7 +269,7 @@ nonisolated enum IdeaBank {
             ("play a co-op game with a friend?", 30, .home, .day),
             ("solve a puzzle or crossword?", 15, .home, .night),
             ("make a game idea in your notes: name, goal, rules?", 15, .home, .any),
-            ("play solitaire with real cards?", 15, .home, .night),
+            ("try to beat your best time on a level you love?", 15, .home, .day),
         ]),
         // MARK: making videos
         t("videos", [
@@ -301,7 +299,7 @@ nonisolated enum IdeaBank {
             ("learn one new edit trick and use it?", 30, .home, .any),
             ("finish the edit you left halfway?", 30, .home, .any),
             ("add captions to your last video?", 15, .home, .any),
-            ("clean up your project folders?", 15, .home, .night),
+            ("recut a movie trailer to your own music?", 30, .home, .any),
             ("make a 10-second intro?", 15, .home, .any),
         ]),
         // MARK: cooking
@@ -312,7 +310,7 @@ nonisolated enum IdeaBank {
             ("learn to make one sauce?", 15, .home, .day),
             ("bake something easy?", 30, .home, .day),
             ("make a smoothie with whatever fruit you've got?", 5, .home, .day),
-            ("write down a recipe you want to try?", 5, .home, .any),
+            ("make your favorite takeout at home?", 30, .home, .day),
             ("make a cup of tea and sit with it?", 5, .home, .night),
         ]),
         // MARK: outside
@@ -341,9 +339,8 @@ nonisolated enum IdeaBank {
         t("building", [
             ("sketch an idea for something you'd build?", 15, .home, .any),
             ("work on your project for 15 min?", 15, .home, .any),
-            ("fix something small that's broken?", 15, .home, .day),
+            ("build a chain reaction out of stuff in your room?", 30, .home, .day),
             ("take something old apart and see how it works?", 30, .home, .day),
-            ("write a to-do list for your project?", 5, .home, .any),
             ("build something out of cardboard?", 30, .home, .day),
             ("learn how one thing you use works?", 15, .home, .any),
             ("plan the next step of your project before bed?", 5, .home, .night),
@@ -353,16 +350,15 @@ nonisolated enum IdeaBank {
             ("fix one bug?", 15, .home, .any),
             ("build a tiny app or page from scratch?", 30, .home, .any),
             ("do one coding challenge?", 15, .home, .any),
-            ("read one page of docs for a tool you use?", 15, .home, .any),
-            ("clean up some old code?", 15, .home, .night),
+            ("automate one annoying thing with a script?", 30, .home, .any),
+            ("make a tiny game someone can beat in 1 minute?", 30, .home, .any),
             ("write down the next feature you want?", 5, .home, .any),
-            ("learn one new keyboard shortcut and use it?", 5, .home, .any),
         ]),
         t("building", "lego/models", [
             ("build for 15 minutes?", 15, .home, .any),
             ("finish a set you started?", 30, .home, .any),
             ("build something with no instructions?", 30, .home, .any),
-            ("sort your pieces by color?", 15, .home, .night),
+            ("build a car that actually rolls?", 15, .home, .any),
             ("build a tiny version of your room?", 30, .home, .any),
             ("redesign something you already built?", 30, .home, .any),
             ("build something in exactly 5 minutes?", 5, .home, .any),
@@ -374,7 +370,7 @@ nonisolated enum IdeaBank {
             ("review today's notes for 10 min?", 15, .home, .any),
             ("make 10 flash cards for your next test?", 15, .home, .any),
             ("start the assignment that's due soonest?", 30, .home, .any),
-            ("pack your bag for tomorrow?", 5, .home, .night),
+            ("quiz yourself on tomorrow's topic, 10 questions?", 15, .home, .any),
             ("explain today's lesson out loud to yourself?", 5, .home, .any),
             ("write down everything that's due this week?", 5, .home, .any),
             ("do 5 practice problems?", 15, .home, .any),
@@ -406,7 +402,7 @@ nonisolated enum IdeaBank {
             ("eat dinner without your phone?", 30, .home, .day),
             ("play a game with someone at home?", 30, .home, .any),
             ("make plans for this weekend?", 5, .either, .any),
-            ("help someone at home with something?", 15, .home, .day),
+            ("teach someone at home a game or a trick you know?", 15, .home, .any),
             ("write someone a note?", 15, .home, .night),
         ]),
         why("build something", [
@@ -415,16 +411,16 @@ nonisolated enum IdeaBank {
             ("sketch what you want to make?", 15, .home, .any),
             ("finish one small piece of it?", 30, .home, .any),
             ("look up how someone else built something like it?", 15, .home, .any),
-            ("tidy your workspace so it's ready?", 15, .home, .night),
+            ("make a rough tiny version of it today?", 30, .home, .any),
             ("show what you made to someone?", 5, .either, .day),
             ("plan the next step before bed?", 5, .home, .night),
         ]),
         why("just feel better", [
             ("go for a 10 minute walk?", 15, .out, .day),
-            ("drink a glass of water and stretch?", 5, .home, .any),
+            ("stretch slowly to a song you love?", 5, .home, .any),
             ("open the window for some fresh air?", 5, .home, .any),
             ("put on a song you love and do nothing else?", 5, .home, .any),
-            ("tidy one small spot?", 5, .home, .any),
+            ("dance to one song like nobody's watching?", 5, .home, .day),
             ("slow breathing for 5 minutes?", 5, .home, .night),
             ("write down 3 good things from today?", 5, .home, .night),
             ("go sit outside in the sun?", 15, .out, .day),
@@ -467,6 +463,13 @@ nonisolated enum IdeaBank {
     static func ranked(_ a: About, now: Date = Date(), busy: Bool? = nil) -> [Idea] {
         let night = isNight(now)
         var pool = ALL.filter { isTheirs($0, a) && fits($0, night: night) }
+        /* they told Rilo their thing (basketball, guitar, coding): the
+           ideas made for it, not the general ones for the tile */
+        let specific = pool.filter { $0.detail != nil && $0.tile != "why" }
+        if specific.count >= 3 {
+            let told = Set(specific.map(\.tile))
+            pool.removeAll { $0.detail == nil && told.contains($0.tile) }
+        }
         if busy ?? busyNow {
             let quick = pool.filter { $0.minutes <= 5 }
             if !quick.isEmpty { pool = quick }

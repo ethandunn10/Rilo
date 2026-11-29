@@ -958,6 +958,13 @@ enum FlowCheck {
         ok("👍 done ones lead", Profile.quickInstead(state.about) == liked)
         SuggestFeedback.lastShown = liked
         ok("never the same idea twice in a row", Profile.quickInstead(state.about) != liked)
+        ok("no chore ideas anywhere (tidy, pack, sort, clean up, to-do lists)",
+           !IdeaBank.ALL.contains { JS.test("tidy|pack your|sort your|clean up|to-do|fix something|lay out", $0.text) })
+        var hooper = About(on: [:]); hooper.tiles = ["sports"]; hooper.details = ["sports": ["basketball"]]
+        let onePm = Calendar.current.date(bySettingHour: 13, minute: 0, second: 0, of: Date()) ?? Date()
+        let hoops = IdeaBank.ranked(hooper, now: onePm, busy: false)
+        ok("they said basketball: only basketball ideas, no general sports ones",
+           !hoops.isEmpty && hoops.allSatisfy { $0.detail == "basketball" }, "\(hoops.map(\.text).prefix(3))")
         SuggestFeedback.lastShown = nil
         /* "how rilo's suggestions went" keeps the 5 newest; an older 👎
            leaves the list (and storage) but still stays away its week */
