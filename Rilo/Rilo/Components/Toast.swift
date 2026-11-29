@@ -36,6 +36,7 @@ struct RiloToast<Content: View>: View {
             .task(id: key) {
                 gone = false
                 drag = 0
+                if Toast.stays { return }
                 try? await Task.sleep(for: .seconds(Toast.SECONDS))
                 if !Task.isCancelled { dismiss() }
             }
@@ -52,4 +53,12 @@ struct RiloToast<Content: View>: View {
 enum Toast {
     /// every toast/banner goes by itself after this long
     static let SECONDS: Double = 3
+    /// DEBUG -toaststay: toasts stay up (screenshots only)
+    static var stays: Bool {
+        #if DEBUG
+        return DemoSeed.flag("-toaststay")
+        #else
+        return false
+        #endif
+    }
 }

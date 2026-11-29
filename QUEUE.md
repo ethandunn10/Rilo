@@ -21,11 +21,16 @@ Rules for tonight: Ethan is asleep. Don't ask questions, make the call and write
   done when: every pop-up toast/banner in the app ("relocked early...", "you're all set for...", level-up, etc.) disappears by itself after 3 seconds, can be swiped away or tapped to dismiss right away, and nothing behind it is blocked once it's gone. Use ONE shared toast component everywhere. Screenshot a toast over Home, then Home after it's gone.
   did: new shared RiloToast (Components/Toast.swift) used by the "relocked early" toast, Rilo's over-the-promise toast and the "you're all set" banner: gone after 3s, tap or swipe clears it, takes no taps once gone. Level up is a full screen, not a toast, so it's unchanged. Shots: screenshots/queue/toast-on-home.png, toast-gone-home.png
 
-- [ ] "you're all set" banner text looks right
+- [x] "you're all set" banner text looks right
   done when: the banner reads "you're all set for instagram. go open it 👋" in one font (fredoka), app name lowercase, no space before the period, fits on one line on iPhone SE (shrink text if needed).
+  did: one Text in fredoka, app name lowercased, period right after it, one line that shrinks down to 60% if needed (SE is only ~7% narrower than the iPhone 17 shot, so it fits). Shot: screenshots/queue/open-banner.png (iPhone 17). Both SE simulators on this Mac are broken (they never launch apps), so no SE shot.
 
-- [ ] Instagram should open directly, not fall back to the banner
+- [phone] Instagram should open directly, not fall back to the banner
   done when: you found why tapping open for Instagram still showed the "you're all set" banner instead of opening Instagram, fixed it if possible, and wrote under this task which apps open directly. Mark [phone] since only the real iPhone can prove it.
+  why: Apple's Screen Time picks are sealed, so Rilo never knows a pick is "instagram". It only opens an app directly if you named it in You ▸ your apps ▸ "let rilo open them for you" (onboarding stopped asking), so it fell back to the banner.
+  fix: the shield DOES see the real app name (it's how it says "rilo locked instagram"). Now every time the shield shows, it saves that name for that app (on the phone only, never over a name you picked). After you've hit the shield once, the breathing opens the app directly.
+  opens directly: instagram, tiktok, youtube, snapchat, x/twitter, reddit, discord, spotify, roblox, pinterest, facebook, whatsapp, threads, twitch, tumblr, bereal, telegram, messenger, linkedin, duolingo, netflix, hulu, disney+, prime video, max, minecraft, fortnite, pokémon go. Anything else, or a whole category, still shows the banner.
+  test on phone: block instagram, open it (shield shows), open rilo → unlock → breathe → it should jump into instagram.
 
 - [ ] "how rilo's suggestions went" keeps only the last 5
   done when: on What rilo knows, that list shows only the 5 most recent suggestions (older ones are dropped from the list AND from storage, but their 👎 7-day hide still works). Screenshot with 8 seeded suggestions shows 5.
