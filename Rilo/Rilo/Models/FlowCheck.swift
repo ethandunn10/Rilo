@@ -653,17 +653,17 @@ enum FlowCheck {
         state.passTapped()
         ok("pass → what for", state.unlockStep == .reason && state.unlockIsPass)
         state.unlockReasonPicked(CheckinReason(id: "custom", label: "need directions", sub: ""))
-        ok("pass → 30s breathing", state.unlockStep == .breathe && state.breatheWait == 30)
-        state.breatheFinished(now: state.breatheStartedAt + 29_000)
+        ok("pass → 15s breathing", state.unlockStep == .breathe && state.breatheWait == 15)
+        state.breatheFinished(now: state.breatheStartedAt + 14_000)
         ok("pass breathing can't end early", state.unlockStep == .breathe)
         let opens0 = state.opensTakenToday(ruleApp)
-        state.breatheFinished(now: state.breatheStartedAt + 30_000)
+        state.breatheFinished(now: state.breatheStartedAt + 15_000)
         await settle()
         ok("pass → half an open, no open spent", state.session.kind == "pass"
            && state.session.cap == state.passMinutes(ruleApp) && state.opensTakenToday(ruleApp) == opens0)
         state.finishSession(ruleApp, minutesUsed: 1); await settle()
 
-        /* NORMAL mode: a pass every time, each one half an open, 30s of
+        /* NORMAL mode: a pass every time, each one half an open, 15s of
            breathing, less xp each time, Rilo madder each time */
         lines.append("— emergency passes (normal mode)")
         state.strict.on = false
@@ -687,7 +687,7 @@ enum FlowCheck {
         }
         ok("normal: 4 passes in a row all work", caps.count == 4 && caps.allSatisfy { $0 > 0 }, "\(caps)")
         ok("normal: each pass = half the per-open time", caps.allSatisfy { $0 == Limits.passMinutes(state.settingOf(ruleApp).minutes) }, "\(caps)")
-        ok("normal: 30s breathing every pass", passWaits == [30, 30, 30, 30], "\(passWaits)")
+        ok("normal: 15s breathing every pass", passWaits == [15, 15, 15, 15], "\(passWaits)")
         ok("normal: xp goes down each time", zip(xps, xps.dropFirst()).allSatisfy { $1 < $0 }, "\(xps)")
         ok("normal: rilo gets madder (bro → again?? → GO OUTSIDE!!!)",
            moods.count == 4 && moods[0].hasPrefix("bro") && moods[1].hasPrefix("again??") && moods[2] == "GO OUTSIDE!!!"
@@ -706,7 +706,7 @@ enum FlowCheck {
         state.day.borrowed = nil
         state.checkIn(ruleApp, via: "flowcheck"); await settle()
         state.passTapped(); state.unlockReasonPicked(CheckInView.NO_REASON)
-        ok("strict pass: 30s breathing too", state.breatheWait == 30)
+        ok("strict pass: 15s breathing too", state.breatheWait == 15)
         state.breatheFinished(now: state.breatheStartedAt + 30_000); await settle()
         ok("strict: the one pass works (half an open)", state.session.kind == "pass" && state.session.cap == state.passMinutes(ruleApp))
         state.finishSession(ruleApp, minutesUsed: 1); await settle()

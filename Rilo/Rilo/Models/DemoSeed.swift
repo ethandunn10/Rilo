@@ -201,7 +201,7 @@ enum DemoSeed {
                 state.savedNote = SavedNote(app: "tiktok", mins: 6, cost: 0.5)
             }
         }
-        /* -unlockto breathe|open: walk the unlock flow to that step for the
+        /* -unlockto breathe|open|passbreathe: walk the unlock flow to that step for the
            first picked app (-unlockapp key to choose; screenshots) */
         if let to = arg("-unlockto") {
             Task { @MainActor in
@@ -210,6 +210,11 @@ enum DemoSeed {
                 state.checkIn(app, via: "screenshot")
                 if to == "unlock" { return }
                 if to == "pass" { state.passTapped(); return }
+                if to == "passbreathe" {
+                    state.passTapped()
+                    state.unlockReasonPicked(CheckInView.REASONS[0])
+                    return
+                }
                 state.unlockTapped()
                 if to == "instead" { return }
                 state.insteadStillNeed()

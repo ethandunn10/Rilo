@@ -129,7 +129,7 @@ extension AppState {
     }
 
     /// the breathing before any emergency pass (both modes)
-    static let PASS_BREATHE = 30
+    static let PASS_BREATHE = 15
 
     /// Rilo gets madder with each pass today (0 = the first one)
     static func passMood(_ usedToday: Int) -> (mood: String, line: String, shake: Bool) {

@@ -36,8 +36,9 @@ Rules for tonight: Ethan is asleep. Don't ask questions, make the call and write
   done when: on What rilo knows, that list shows only the 5 most recent suggestions (older ones are dropped from the list AND from storage, but their 👎 7-day hide still works). Screenshot with 8 seeded suggestions shows 5.
   did: each answer now has a time; saving keeps only the 5 newest (older ones deleted from storage). The 👎 7-day hide is kept in its own list, so it still works. FlowCheck: 2 new checks pass. Shot: screenshots/queue/suggestions-last5.png (flags: -screen you -suggestions8 -openknows -knowsbottom)
 
-- [ ] Breathing times
+- [x] Breathing times
   done when: normal unlock = 5s, strict mode unlock = 15s, any emergency pass (normal or strict) = 15s (was 30). FlowCheck tests updated and passing. Screenshot of the emergency pass breathing showing 15.
+  did: normal 5s and strict 15s were already right; emergency pass 30s → 15s (both modes), and the pass sheet now says "then 15 seconds of breathing." FlowCheck pass checks updated to 15s, all FlowCheck passes. Shot: screenshots/queue/pass-breathing-15.png (caught at 12, a few seconds into the 15s countdown; flags -outofopens2 -unlockto passbreathe).
 
 ### Full-app bug hunt (go screen by screen, fix what's broken or ugly)
 For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), click through EVERYTHING on it, screenshot on iPhone SE AND iPhone 15 Pro sizes into screenshots/queue/, look at them, fix anything cut off, overlapping, hidden behind the keyboard/tab bar/toast, unreadable, broken, a dead button, fake/demo data, or saying "pro"/paywall. Write a one-line list of what you fixed under each task.

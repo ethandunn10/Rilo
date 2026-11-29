@@ -219,7 +219,7 @@ struct CheckInView: View {
         RiloView(skin: state.chosenRilo, mood: pass ? AppState.passMood(max(0, state.passesUsedToday)).mood : "curious",
                  size: pass ? 120 : 150, talks: true)
         title(pass ? "fine. what's it for?" : "what's it for?")
-        if pass { line("optional. then 30 seconds of breathing.") }
+        if pass { line("optional. then 15 seconds of breathing.") }
         Color.clear.frame(height: 2)
         VStack(spacing: 10) {
             ForEach(Self.REASONS) { r in
