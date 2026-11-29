@@ -111,6 +111,7 @@ extension AppState {
         showRunningShieldSession()
         /* reminders too */
         reloadReminders()
+        updateBusy()
         /* the calendar may have changed while away */
         reloadCalendar()
     }

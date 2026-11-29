@@ -75,7 +75,11 @@ final class EventKitCalendarService: CalendarService {
         return store.events(matching: pred)
             .filter { !$0.isAllDay && $0.startDate >= start }
             .sorted { $0.startDate < $1.startDate }
-            .map { CalendarMapping.event(title: $0.title ?? "", start: $0.startDate, calendar: cal) }
+            .map { e in
+                var ev = CalendarMapping.event(title: e.title ?? "", start: e.startDate, calendar: cal)
+                if let end = e.endDate { ev.end = TodayItem.hhmm(end) }
+                return ev
+            }
     }
 
     var hasRemindersAccess: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }

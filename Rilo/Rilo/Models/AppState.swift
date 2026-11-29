@@ -215,6 +215,8 @@ final class AppState {
         numberBeat = saved.numberBeat
         planRule = saved.planRule
         planItems = saved.planItems
+        /* old hobby / goal chips → the round 8 tiles, once */
+        if !about.migrated { about = AboutModel.migrate(about) }
         riloWhy = saved.riloWhy
         riloLead = saved.riloLead
         pendingSkin = saved.pendingSkin

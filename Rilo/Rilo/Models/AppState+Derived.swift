@@ -88,6 +88,11 @@ extension AppState {
 
     /// what Rilo knows about them: 'hobby' or 'goal'
     func profileList(_ kind: String) -> [String] {
+        /* round 8: tiles + details + why */
+        return kind == "hobby" ? AboutModel.hobbies(about) : AboutModel.goals(about)
+    }
+
+    private func oldProfileList(_ kind: String) -> [String] {
         let list = kind == "hobby" ? Profile.HOBBIES : Profile.GOALS
         let on = list.filter { about.on[$0] == true }
         return on + (kind == "hobby" ? about.extra.hobby : about.extra.goal)

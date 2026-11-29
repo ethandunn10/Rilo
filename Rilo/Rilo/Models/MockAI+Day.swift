@@ -34,6 +34,8 @@ nonisolated struct CalendarEvent: Equatable, Sendable {
     var at: String
     var title: String
     var kind: String
+    /// "HH:MM" it ends (real calendar events; nil for the demo week)
+    var end: String? = nil
 }
 
 /// calendarPlan() output: what the calendar means for the week ahead

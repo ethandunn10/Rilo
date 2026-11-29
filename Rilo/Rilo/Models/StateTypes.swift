@@ -8,7 +8,12 @@ nonisolated struct AboutExtra: Codable, Equatable, Sendable {
     var goal: [String] = []
 }
 
-/// what Rilo knows about them: picked hobbies/goals, typed extras, do they post
+/// what Rilo knows about them. Since round 8 the source of truth is
+/// `tiles` (what they'd rather be doing: "sports", "music"…), `details`
+/// (per tile: "basketball", "practice at home", "guitar"…; tile "other"
+/// holds what they typed) and `why` (their one reason for less screen
+/// time). `on` / `extra` are the old chip picks, kept so old saves decode,
+/// and moved onto tiles once (AboutModel.migrate).
 nonisolated struct About: Codable, Equatable, Sendable {
     var on: [String: Bool]
     var extra = AboutExtra()
@@ -16,6 +21,31 @@ nonisolated struct About: Codable, Equatable, Sendable {
     var creator = ""
     /// set by the first-week "when do you scroll the most?" question
     var scrollWhen: [String]? = nil
+    var tiles: [String] = []
+    var details: [String: [String]] = [:]
+    var why: String? = nil
+    /// the old picks were moved onto tiles
+    var migrated = false
+
+    init(on: [String: Bool], extra: AboutExtra = AboutExtra(), creator: String = "", scrollWhen: [String]? = nil,
+         tiles: [String] = [], details: [String: [String]] = [:], why: String? = nil, migrated: Bool = false) {
+        self.on = on; self.extra = extra; self.creator = creator; self.scrollWhen = scrollWhen
+        self.tiles = tiles; self.details = details; self.why = why; self.migrated = migrated
+    }
+
+    /* every field optional on the way in, so saves from before any of
+       them existed still load */
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        on = (try? c.decodeIfPresent([String: Bool].self, forKey: .on)) ?? [:]
+        extra = (try? c.decodeIfPresent(AboutExtra.self, forKey: .extra)) ?? AboutExtra()
+        creator = (try? c.decodeIfPresent(String.self, forKey: .creator)) ?? ""
+        scrollWhen = try? c.decodeIfPresent([String].self, forKey: .scrollWhen)
+        tiles = (try? c.decodeIfPresent([String].self, forKey: .tiles)) ?? []
+        details = (try? c.decodeIfPresent([String: [String]].self, forKey: .details)) ?? [:]
+        why = try? c.decodeIfPresent(String.self, forKey: .why)
+        migrated = (try? c.decodeIfPresent(Bool.self, forKey: .migrated)) ?? false
+    }
 }
 
 /// which apps they picked: the starting five toggled + any they added

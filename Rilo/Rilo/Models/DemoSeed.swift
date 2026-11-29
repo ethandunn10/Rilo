@@ -141,6 +141,14 @@ enum DemoSeed {
     private static let blank: [Screen] = [.welcome, .name, .pickapps]
 
     @MainActor
+    /// the screenshots' "about you": sports (basketball, hoop at home),
+    /// music (guitar), reading; why: better grades
+    static var sampleAbout: About {
+        About(on: [:], tiles: ["sports", "music", "reading"],
+              details: ["sports": ["basketball", AboutModel.HOME_PRACTICE], "music": ["guitar"]],
+              why: "better grades", migrated: true)
+    }
+
     static func seed(_ state: AppState, for screen: Screen) {
         Track.muted = true
         defer { Track.muted = false }
@@ -158,6 +166,15 @@ enum DemoSeed {
             state.rather = ["gym", "studying"]
             state.about = Rather.applyRather(state.about, state.rather, [])
             state.buildPlanFor(state.rather)
+            /* round 8: what they picked, as tiles */
+            state.about = sampleAbout
+        }
+        /* About you: empty on step 1, sample picks for the later steps
+           (-aboutstep N opens on that step) */
+        if screen == .aboutyou {
+            let step = arg("-aboutstep").flatMap(Int.init) ?? 0
+            state.about = step > 0 ? sampleAbout : About(on: [:], migrated: true)
+            if step == 2 { state.about.why = nil }
         }
 
         let tabs = Screen.tourScreens + [.limits, .creator, .daysummary, .shield, .appopen, .intercept,

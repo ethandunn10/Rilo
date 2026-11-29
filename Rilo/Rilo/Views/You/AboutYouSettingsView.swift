@@ -28,8 +28,8 @@ struct AboutYouSettingsView: View {
                         .font(.fredoka(14, 500))
                         .foregroundStyle(RC.ink2)
 
-                    /* hobbies + goals: on/off, add your own, × your own */
-                    ChipPicker(about: $s.about)
+                    /* tiles + details + why, the onboarding's style */
+                    AboutTilesEditor()
 
                     scrollTimes
                     sources

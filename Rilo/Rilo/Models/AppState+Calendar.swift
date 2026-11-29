@@ -25,6 +25,7 @@ extension AppState {
               calendarService.hasAccess else { return }
         let next = calendarService.loadWeek()
         if next != calendarEvents { calendarEvents = next }
+        updateBusy()
     }
 
     /// the connect button: the real iOS prompt. false = they said no.

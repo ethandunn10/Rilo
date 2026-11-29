@@ -86,18 +86,39 @@ enum FlowCheck {
         state.estimatePicked(7); await settle()
         state.goalPicked(3); await settle()
         ok("goal → about you, THEIR goal (3h of 7h)", state.screen == .aboutyou && state.time.goal == 3 && state.time.now == 7)
-        ok("nothing picked for them yet", Profile.pickedHobbies(state.about).isEmpty && Profile.pickedGoals(state.about).isEmpty)
+        ok("nothing picked for them yet", state.about.tiles.isEmpty && state.about.why == nil)
         ok("no suggestion without their picks", Profile.quickInstead(state.about) == nil)
-        for h in ["basketball", "drawing"] { state.about.on[h] = true }
-        state.addAbout("Fishing", goal: false)
-        state.addAbout("make varsity", goal: true)
-        state.about.scrollWhen = ["afterschool"]
-        ok("about you: 3 hobbies (one their own), 1 goal, scroll times",
-           Profile.pickedHobbies(state.about).count == 3 && state.about.extra.hobby.contains("fishing")
-           && Profile.pickedGoals(state.about) == ["make varsity"] && state.about.scrollWhen == ["afterschool"])
-        let ideas = (Profile.pickedHobbies(state.about) + Profile.pickedGoals(state.about)).map(Profile.instead(for:))
-        ok("suggestions only from their picks", (0..<4).allSatisfy { ideas.contains(Profile.quickInstead(state.about, nth: $0) ?? "") })
-        ok("their own hobby gets a suggestion", ideas.contains("go do some fishing for 10 min?"))
+        SuggestFeedback.clearAll()
+        var picks = state.about
+        AboutModel.add(&picks, tile: "sports", detail: "basketball")
+        AboutModel.add(&picks, tile: "art", detail: "drawing")
+        AboutModel.add(&picks, tile: "other", detail: "fishing")
+        picks.why = "better grades"
+        picks.scrollWhen = ["afterschool"]
+        state.about = picks
+        ok("about you: tiles, details, why, scroll times",
+           Set(Profile.pickedHobbies(state.about)) == ["basketball", "drawing", "fishing"]
+           && Profile.pickedGoals(state.about) == ["better grades"] && state.about.scrollWhen == ["afterschool"])
+        let cal8 = Calendar.current
+        let noon8 = cal8.date(bySettingHour: 12, minute: 0, second: 0, of: Date()) ?? Date()
+        let late8 = cal8.date(bySettingHour: 22, minute: 30, second: 0, of: Date()) ?? Date()
+        let dayIdeas = IdeaBank.ranked(state.about, now: noon8, busy: false)
+        ok("suggestions only from their picks (sports/basketball, art/drawing, better grades)",
+           !dayIdeas.isEmpty && dayIdeas.allSatisfy { i in
+               (i.tile == "sports" && (i.detail == nil || i.detail == "basketball"))
+               || (i.tile == "art" && (i.detail == nil || i.detail == "drawing"))
+               || (i.tile == "why" && i.detail == "better grades") })
+        ok("no hoop at home → no driveway ideas", !dayIdeas.contains { $0.needsHome })
+        var hoop = state.about
+        AboutModel.add(&hoop, tile: "sports", detail: AboutModel.HOME_PRACTICE)
+        ok("hoop at home → driveway ideas can show", IdeaBank.ranked(hoop, now: noon8, busy: false).contains { $0.needsHome })
+        let nightIdeas = IdeaBank.ranked(state.about, now: late8, busy: false)
+        ok("night (after 9pm) = only quiet at-home ideas", !nightIdeas.isEmpty
+           && nightIdeas.allSatisfy { $0.place == .home && $0.when != .day })
+        ok("in a calendar event → 5-min ideas", IdeaBank.ranked(state.about, now: noon8, busy: true).allSatisfy { $0.minutes <= 5 })
+        ok("every bank idea is short, lowercase, no money/car/adult words",
+           IdeaBank.ALL.allSatisfy { i in i.text == i.text.lowercased() && i.text.count <= 70
+               && !["$", "buy ", "drive ", "uber", "ask your parent", "pay "].contains { i.text.contains($0) } })
         state.aboutDone(); await settle()
         at("about you → connect your calendar", .connect)
         state.go(.yourplan); await settle()
@@ -477,7 +498,7 @@ enum FlowCheck {
         at("a shield over 10 min ago → stays home", .home)
         /* the instead */
         ok("rilo's suggestion comes from their own picks", Profile.quickInstead(state.about).map { idea in
-            (Profile.pickedHobbies(state.about) + Profile.pickedGoals(state.about)).map(Profile.instead(for:)).contains(idea) } ?? true)
+            IdeaBank.ALL.contains { $0.text == idea && IdeaBank.isTheirs($0, state.about) } } ?? true)
         state.checkIn(shieldApp, via: "flowcheck"); await settle()
         let xpI = state.xp
         state.checkInDidInstead(shieldApp, task: "test"); await settle()
@@ -673,7 +694,16 @@ enum FlowCheck {
         /* round 6: learning about them, all on the phone */
         lines.append("— learning")
         SuggestFeedback.clearAll()
-        state.about = About(on: ["basketball": true, "drawing": true, "reading": true])
+        /* an old save: old chips → tiles once */
+        var old = About(on: ["basketball": true, "guitar": true, "gym": true, "reading": true, "better grades": true])
+        old.extra.hobby = ["fishing"]
+        let moved = AboutModel.migrate(old)
+        ok("old save migrates: basketball → sports, guitar → music, gym → workout, typed → other, goal → why",
+           moved.migrated && moved.tiles.contains("sports") && moved.details["sports"] == ["basketball"]
+           && moved.details["music"] == ["guitar"] && moved.details["workout"] == ["gym"] && moved.tiles.contains("reading")
+           && moved.details["other"] == ["fishing"] && moved.why == "better grades")
+        ok("migrating twice changes nothing", AboutModel.migrate(moved) == moved)
+        state.about = moved
         let first = Profile.quickInstead(state.about) ?? ""
         state.suggestionAccepted(first)
         ok("'did you do it?' waits a while", state.followUpDue() == nil
@@ -681,15 +711,28 @@ enum FlowCheck {
         SuggestFeedback.pending = SuggestFeedback.Pending(text: first, at: 0)
         state.answerFollowUp(did: false)
         ok("👎 drops it, another one leads", Profile.quickInstead(state.about) != first && SuggestFeedback.pending == nil)
-        let liked = Profile.instead(for: "reading")
+        SuggestFeedback.lastShown = nil
+        ok("👎 stays away for 7 days", !IdeaBank.ranked(state.about).contains { $0.text == first }
+           && SuggestFeedback.hiddenUntilLater(first, now: JS.nowMs + 6 * 86_400_000)
+           && !SuggestFeedback.hiddenUntilLater(first, now: JS.nowMs + 8 * 86_400_000))
+        let pool = IdeaBank.ranked(state.about)
+        let liked = pool.last?.text ?? ""
         SuggestFeedback.record(liked, done: true)
         ok("👍 done ones lead", Profile.quickInstead(state.about) == liked)
+        SuggestFeedback.lastShown = liked
+        ok("never the same idea twice in a row", Profile.quickInstead(state.about) != liked)
+        SuggestFeedback.lastShown = nil
         UserDefaults.standard.removeObject(forKey: "rilo.dailyQ")
         let q = state.dailyQuestion
-        state.answerDailyQuestion("pottery and Climbing")
-        let added = q.goal ? Profile.pickedGoals(state.about) : Profile.pickedHobbies(state.about)
-        ok("daily question: answers become \(q.goal ? "goals" : "hobbies"), once a day",
-           added.contains("pottery") && added.contains("climbing") && state.dailyQuestionDone)
+        if q.goal {
+            state.answerDailyQuestion("sleep more")
+            ok("daily question: a goal answer becomes their why", state.about.why == "sleep more" && state.dailyQuestionDone)
+        } else {
+            state.answerDailyQuestion("piano and Pottery")
+            ok("daily question: 'piano' turns music on, 'pottery' lands in other, once a day",
+               state.about.tiles.contains("music") && (state.about.details["music"] ?? []).contains("piano")
+               && (state.about.details["other"] ?? []).contains("pottery") && state.dailyQuestionDone)
+        }
         /* patterns: 3 "bored" unlocks after school → a pattern from 2pm */
         let saved = state.checkins
         let cal = Calendar.current

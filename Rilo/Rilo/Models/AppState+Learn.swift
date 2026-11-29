@@ -22,6 +22,27 @@ nonisolated enum SuggestFeedback {
 
     private static let SCORES = "rilo.suggestScores"
     private static let PENDING = "rilo.suggestPending"
+    private static let SKIPPED_AT = "rilo.suggestSkippedAt"
+    private static let LAST = "rilo.suggestLast"
+    /// a 👎 idea stays away this long
+    static let HIDE_MS: Double = 7 * 86_400_000
+
+    /// when each idea was last 👎'd (ms)
+    static var skippedAt: [String: Double] {
+        get { (UserDefaults.standard.dictionary(forKey: SKIPPED_AT) as? [String: Double]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: SKIPPED_AT) }
+    }
+
+    /// the last idea they acted on (never suggested twice in a row)
+    static var lastShown: String? {
+        get { UserDefaults.standard.string(forKey: LAST) }
+        set { UserDefaults.standard.set(newValue, forKey: LAST) }
+    }
+
+    static func hiddenUntilLater(_ text: String, now: Double) -> Bool {
+        guard let at = skippedAt[text] else { return false }
+        return now - at < HIDE_MS
+    }
     /// ask "did you do it?" only once it's had time to happen
     static let ASK_AFTER_MS: Double = 15 * 60 * 1000
 
@@ -57,6 +78,11 @@ nonisolated enum SuggestFeedback {
         if done { s.done += 1 } else { s.skipped += 1 }
         all[text] = s
         scores = all
+        if !done {
+            var at = skippedAt
+            at[text] = Date().timeIntervalSince1970 * 1000
+            skippedAt = at
+        }
     }
 
     static func forget(_ text: String) {
@@ -68,6 +94,8 @@ nonisolated enum SuggestFeedback {
     static func clearAll() {
         UserDefaults.standard.removeObject(forKey: SCORES)
         UserDefaults.standard.removeObject(forKey: PENDING)
+        UserDefaults.standard.removeObject(forKey: SKIPPED_AT)
+        UserDefaults.standard.removeObject(forKey: LAST)
     }
 }
 
@@ -77,11 +105,13 @@ extension AppState {
     /// "ok, i'll do that": ask how it went next time
     func suggestionAccepted(_ text: String) {
         SuggestFeedback.pending = SuggestFeedback.Pending(text: text, at: JS.nowMs)
+        SuggestFeedback.lastShown = text
     }
 
     /// "i still need it" passed on it: a little lower next time
     func suggestionPassed(_ text: String) {
         SuggestFeedback.record(text, done: false)
+        SuggestFeedback.lastShown = text
     }
 
     /// the "did you do it?" waiting on Home, once it's had time
@@ -105,16 +135,11 @@ extension AppState {
         addAbout(text, goal: false)
     }
 
+    /// something they said / typed: a hobby turns its tile on ("basketball"
+    /// → sports, basketball) or lands in "other"; a goal becomes their why
     func addAbout(_ raw: String, goal: Bool) {
-        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !t.isEmpty else { return }
         var a = about
-        let known = goal ? Profile.GOALS : Profile.HOBBIES
-        if !known.contains(t) {
-            if goal { if !a.extra.goal.contains(t) { a.extra.goal.append(t) } }
-            else if !a.extra.hobby.contains(t) { a.extra.hobby.append(t) }
-        }
-        a.on[t] = true
+        if goal { AboutModel.addGoal(&a, raw) } else { AboutModel.addWords(&a, raw) }
         about = a
         track("about", "added \(goal ? "goal" : "hobby")")
     }

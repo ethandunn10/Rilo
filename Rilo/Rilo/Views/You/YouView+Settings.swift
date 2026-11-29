@@ -6,11 +6,9 @@ extension YouView {
     @ViewBuilder var settingsPart: some View {
         @Bindable var s = state
         YouSection(title: "what rilo knows about you")
-        /* hobbies + goals, same chips as onboarding */
-        ChipPicker(about: $s.about, card: { content, delay in
-            AnyView(content.youCard(delay, fill: Color.white.opacity(0.55)))
-        })
-        .id("about")
+        /* what they'd rather be doing + details + why: the onboarding's tiles */
+        AboutTilesEditor()
+            .id("about")
         scrollWhenCard.id("scroll")
         memoryCard.id("memory")
 

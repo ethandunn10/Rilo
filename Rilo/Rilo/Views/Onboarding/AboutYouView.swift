@@ -1,156 +1,320 @@
 import SwiftUI
 
-/// Onboarding: three quick things, chips plus "add your own". Rilo's
-/// suggestions only ever come from these (and what they add later).
-///   1. what do you like doing?        hobbies, at least 3
-///   2. what are you working toward?   goals, 1 or 2
-///   3. when do you scroll the most?   morning / after school / bedtime / late night
+/// Onboarding ▸ about you. Rilo's suggestions only ever come from these
+/// (IdeaBank), and from what they add later.
+///   1. what would you rather be doing?   12 big tiles, pick 1–5
+///   2. a quick follow-up per tile        1–2 taps each, moves on by itself
+///      (sports → which, then "can you practice at home?")
+///   3. why do you want less screen time? pick one (or type your own)
+///   4. when do you scroll the most?      as before
 struct AboutYouView: View {
     @Environment(AppState.self) private var state
-    @State private var step = 0
+    @State private var step: Int = {
+        #if DEBUG
+        /* DEBUG -aboutstep N: open on that step (screenshots) */
+        return DemoSeed.arg("-aboutstep").flatMap(Int.init) ?? 0
+        #else
+        return 0
+        #endif
+    }()
+    /// which follow-up card (index into `followUps`) and, for sports, its
+    /// second question
+    @State private var card = 0
+    @State private var askHome = false
+    @State private var typingOther = false
     @State private var typed = ""
+    /// multi-pick follow-ups move on after a short pause with no new tap
+    @State private var multiTick = 0
+
+    static let MAX_TILES = 5
+
+    private var about: About { state.about }
+    private var followUps: [AboutModel.Tile] {
+        about.tiles.compactMap(AboutModel.tile).filter { !$0.options.isEmpty }
+    }
 
     var body: some View {
         ZStack {
             SkyView(hills: .low)
-            VStack(spacing: 14) {
-                BackButton {
-                    if step > 0 { step -= 1 } else { state.goTo(.goalpick, dir: .back) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 14) {
-                        RiloView(skin: AppState.OG_SKIN, mood: "curious", size: 110, talks: true)
-                        Text(title)
-                            .font(.fredoka(28, 700))
-                            .foregroundStyle(RC.ink)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(sub)
-                            .font(.fredoka(16, 600))
-                            .foregroundStyle(RC.ink2)
-                        chips
-                        if step < 2 { addOwn }
+            VStack(spacing: 12) {
+                BackButton(action: back)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                RiloView(skin: AppState.OG_SKIN, mood: "curious", size: step == 0 ? 80 : 110, talks: true)
+                Group {
+                    switch step {
+                    case 0: tilesStep
+                    case 1: followUpStep
+                    case 2: whyStep
+                    default: scrollStep
                     }
-                    .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, -4)
-                PillButton(title: step == 2 ? "done" : "next", fill: RC.greenDeep, textColor: .white,
-                           disabled: !ready) { next() }
+                .frame(maxHeight: .infinity, alignment: .top)
+                if step != 1 {
+                    PillButton(title: step == 3 ? "done" : "next", fill: RC.greenDeep, textColor: .white,
+                               disabled: !ready, action: next)
+                }
             }
-            .padding(.top, WebLayout.top(56))
-            .padding(.horizontal, 24)
+            .padding(.top, WebLayout.top(52))
+            .padding(.horizontal, 20)
             .padding(.bottom, WebLayout.bottom(34))
         }
-        .id(step)
     }
 
-    // MARK: per step
+    // MARK: 1. tiles
 
-    private var title: String {
-        ["what do you like doing?", "what are you working toward?", "when do you scroll the most?"][step]
-    }
-
-    private var sub: String {
-        switch step {
-        case 0: return hobbies.count >= 3 ? "nice. add more if you want." : "pick at least 3 (\(hobbies.count) so far)"
-        case 1: return goals.isEmpty ? "pick 1 or 2" : "\(goals.count) of 2"
-        default: return "pick any that fit"
+    private var tilesStep: some View {
+        VStack(spacing: 10) {
+            title("what would you rather be doing?")
+            sub("pick up to \(Self.MAX_TILES)")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                ForEach(AboutModel.TILES, id: \.id) { t in
+                    let on = about.tiles.contains(t.id)
+                    Button { toggleTile(t.id) } label: {
+                        VStack(spacing: 4) {
+                            Text(t.emoji).font(.system(size: 30))
+                            Text(t.label)
+                                .font(.fredoka(15, 600))
+                                .foregroundStyle(on ? .white : RC.ink)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 82)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? RC.greenDeep : .white))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(RC.line, lineWidth: 2))
+                    }
+                    .buttonStyle(.tap)
+                    .accessibilityLabel(t.label)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            if typingOther || about.tiles.contains("other") {
+                textField("what else? e.g. fishing") {
+                    var a = state.about
+                    a.details["other"] = [$0]
+                    AboutModel.add(&a, tile: "other", detail: nil)
+                    state.about = a
+                }
+            }
         }
     }
 
-    private var hobbies: [String] { Profile.pickedHobbies(state.about) }
-    private var goals: [String] { Profile.pickedGoals(state.about) }
+    private func toggleTile(_ id: String) {
+        var a = state.about
+        if a.tiles.contains(id) {
+            a.tiles.removeAll { $0 == id }
+            a.details[id] = nil
+            if id == "other" { typingOther = false; typed = "" }
+        } else {
+            if id == "other" && typingOther { typingOther = false; typed = ""; return }
+            guard a.tiles.count < Self.MAX_TILES else { return }
+            if id == "other" { typingOther = true; return }
+            a.tiles.append(id)
+        }
+        state.about = a
+    }
 
-    private var options: [String] {
-        switch step {
-        case 0: return Profile.HOBBIES + state.about.extra.hobby
-        case 1: return Profile.GOALS + state.about.extra.goal
-        default: return Profile.SCROLL_TIMES.map(\.label)
+    // MARK: 2. follow-ups (no confirm buttons: they move on by themselves)
+
+    @ViewBuilder
+    private var followUpStep: some View {
+        if card < followUps.count {
+            let t = followUps[card]
+            VStack(spacing: 14) {
+                Text("\(t.emoji) \(t.label)")
+                    .font(.fredoka(17, 600))
+                    .foregroundStyle(RC.ink2)
+                if askHome {
+                    title("can you practice at home?")
+                    HStack(spacing: 10) {
+                        chip("yes", on: false) { setHome(true) }
+                        chip("no", on: false) { setHome(false) }
+                    }
+                } else {
+                    title(t.ask)
+                    if t.multi { sub("pick any") }
+                    ChipFlow(spacing: 8) {
+                        ForEach(t.options, id: \.self) { o in
+                            chip(o, on: (about.details[t.id] ?? []).contains(o)) { pick(o, in: t) }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                Text("\(card + 1) of \(followUps.count)")
+                    .font(.fredoka(14, 600))
+                    .foregroundStyle(RC.ink2)
+            }
+            .id("\(t.id)-\(askHome)")
+            .transition(.opacity)
+            .task(id: multiTick) {
+                guard t.multi, multiTick > 0 else { return }
+                try? await Task.sleep(for: .seconds(1.3))
+                if !Task.isCancelled { advance() }
+            }
         }
     }
+
+    private func pick(_ option: String, in t: AboutModel.Tile) {
+        var a = state.about
+        var d = a.details[t.id] ?? []
+        if t.multi {
+            if d.contains(option) { d.removeAll { $0 == option } } else { d.append(option) }
+            a.details[t.id] = d
+            state.about = a
+            multiTick += 1
+            return
+        }
+        /* one answer per tile (sports keeps its "practice at home") */
+        d.removeAll { t.options.contains($0) }
+        d.append(option)
+        a.details[t.id] = d
+        state.about = a
+        if t.id == "sports" { withAnimation(.easeOut(duration: 0.2)) { askHome = true } } else { advance() }
+    }
+
+    private func setHome(_ yes: Bool) {
+        var a = state.about
+        var d = a.details["sports"] ?? []
+        d.removeAll { $0 == AboutModel.HOME_PRACTICE }
+        if yes { d.append(AboutModel.HOME_PRACTICE) }
+        a.details["sports"] = d
+        state.about = a
+        advance()
+    }
+
+    private func advance() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            askHome = false
+            multiTick = 0
+            if card + 1 < followUps.count { card += 1 } else { card = 0; step = 2 }
+        }
+    }
+
+    // MARK: 3. why
+
+    private var whyStep: some View {
+        VStack(spacing: 12) {
+            title("why do you want less screen time?")
+            sub("pick one")
+            ChipFlow(spacing: 8) {
+                ForEach(AboutModel.WHYS + (about.why.map { AboutModel.WHYS.contains($0) ? [] : [$0] } ?? []), id: \.self) { w in
+                    chip(w, on: about.why == w) { state.about.why = w }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            textField("or your own reason") { state.about.why = $0.lowercased() }
+        }
+    }
+
+    // MARK: 4. when they scroll
+
+    private var scrollStep: some View {
+        let picked = about.scrollWhen ?? []
+        return VStack(spacing: 12) {
+            title("when do you scroll the most?")
+            sub("pick any that fit")
+            ChipFlow(spacing: 8) {
+                ForEach(Profile.SCROLL_TIMES, id: \.id) { w in
+                    let on = picked.contains(w.id)
+                    chip(w.label, on: on) {
+                        state.about.scrollWhen = on ? picked.filter { $0 != w.id } : picked + [w.id]
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: moving
 
     private var ready: Bool {
         switch step {
-        case 0: return hobbies.count >= 3
-        case 1: return (1...2).contains(goals.count)
+        case 0: return !about.tiles.isEmpty
+        case 2: return about.why != nil
         default: return true
         }
     }
 
-    private func isOn(_ label: String) -> Bool {
-        if step == 2 {
-            let id = Profile.SCROLL_TIMES.first { $0.label == label }?.id ?? label
-            return (state.about.scrollWhen ?? []).contains(id)
+    private func next() {
+        switch step {
+        case 0:
+            card = 0
+            askHome = false
+            withAnimation(.easeOut(duration: 0.2)) { step = followUps.isEmpty ? 2 : 1 }
+        case 3: state.aboutDone()
+        default: withAnimation(.easeOut(duration: 0.2)) { step += 1 }
         }
-        return state.about.on[label] == true
     }
 
-    private func toggle(_ label: String) {
-        if step == 2 {
-            let id = Profile.SCROLL_TIMES.first { $0.label == label }?.id ?? label
-            var w = state.about.scrollWhen ?? []
-            if w.contains(id) { w.removeAll { $0 == id } } else { w.append(id) }
-            state.about.scrollWhen = w
-            return
-        }
-        /* goals: at most 2 */
-        if step == 1 && !isOn(label) && goals.count >= 2 { return }
-        state.about.on[label] = !isOn(label)
-    }
-
-    private var chips: some View {
-        ChipFlow(spacing: 8) {
-            ForEach(options, id: \.self) { o in
-                let on = isOn(o)
-                Button { toggle(o) } label: {
-                    Text(o)
-                        .font(.fredoka(17, 600))
-                        .foregroundStyle(on ? .white : RC.ink)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .background(Capsule().fill(on ? RC.greenDeep : .white))
-                        .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
-                }
-                .buttonStyle(.tap)
-                .accessibilityAddTraits(on ? .isSelected : [])
+    private func back() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            switch step {
+            case 0: state.goTo(.goalpick, dir: .back)
+            case 1:
+                if askHome { askHome = false } else if card > 0 { card -= 1 } else { step = 0 }
+            case 2:
+                if followUps.isEmpty { step = 0 } else { card = followUps.count - 1; step = 1 }
+            default: step -= 1
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
-    private var addOwn: some View {
+    // MARK: pieces
+
+    private func title(_ s: String) -> some View {
+        Text(s)
+            .font(.fredoka(26, 700))
+            .foregroundStyle(RC.ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func sub(_ s: String) -> some View {
+        Text(s).font(.fredoka(16, 600)).foregroundStyle(RC.ink2)
+    }
+
+    private func chip(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.fredoka(18, 600))
+                .foregroundStyle(on ? .white : RC.ink)
+                .padding(.horizontal, 18)
+                .frame(minHeight: 48)
+                .background(Capsule().fill(on ? RC.greenDeep : .white))
+                .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
+        }
+        .buttonStyle(.tap)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func textField(_ placeholder: String, save: @escaping (String) -> Void) -> some View {
         HStack(spacing: 8) {
-            TextField(step == 0 ? "add your own, e.g. fishing" : "add your own, e.g. make varsity", text: $typed)
+            TextField(placeholder, text: $typed)
                 .font(.fredoka(17, 600))
                 .submitLabel(.done)
-                .onSubmit(addTyped)
+                .onSubmit { commit(save) }
                 .padding(.horizontal, 16)
                 .frame(height: 48)
                 .background(Capsule().fill(Color.white))
                 .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
             if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
-                Button(action: addTyped) {
-                    Image(systemName: "plus")
+                Button { commit(save) } label: {
+                    Image(systemName: "checkmark")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 48, height: 48)
                         .background(Circle().fill(RC.greenDeep))
                 }
                 .buttonStyle(.tap)
-                .accessibilityLabel("add")
+                .accessibilityLabel("save")
             }
         }
     }
 
-    private func addTyped() {
-        if step == 1 && goals.count >= 2 { typed = ""; return }
-        state.addAbout(typed, goal: step == 1)
+    private func commit(_ save: (String) -> Void) {
+        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !t.isEmpty else { return }
+        save(t)
         typed = ""
-    }
-
-    private func next() {
-        if step < 2 { step += 1 } else { state.aboutDone() }
     }
 }

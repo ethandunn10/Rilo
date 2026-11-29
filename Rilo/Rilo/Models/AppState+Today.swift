@@ -36,7 +36,7 @@ extension AppState {
             .map { TodayItem(id: $0.id, title: $0.title, start: $0.start, end: $0.end, source: .mine) }
         let events = calendarWeek.filter { $0.day == weekdayKey }
             .enumerated()
-            .map { i, e in TodayItem(id: "cal-\(i)-\(e.at)", title: e.title, start: e.at, end: nil, source: .calendar) }
+            .map { i, e in TodayItem(id: "cal-\(i)-\(e.at)", title: e.title, start: e.at, end: e.end, source: .calendar) }
         let all = mine + events + (remindersOn ? remindersToday : [])
         return all.sorted { ($0.start ?? "99") < ($1.start ?? "99") }
     }
@@ -49,6 +49,17 @@ extension AppState {
             guard let s = item.start else { return false }
             let m = Addons.toMins(s)
             return m > n && m - n <= withinMins
+        }
+    }
+
+    /// in something on their plan right now (has a start and an end around
+    /// now): Rilo's suggestions stick to 5-minute ideas (IdeaBank.busyNow)
+    func updateBusy(now: Date = Date()) {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let n = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        IdeaBank.busyNow = todayItems.contains { i in
+            guard let s = i.start, let e = i.end else { return false }
+            return Addons.toMins(s) <= n && n < Addons.toMins(e)
         }
     }
 
