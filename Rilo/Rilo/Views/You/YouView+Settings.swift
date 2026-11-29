@@ -72,8 +72,7 @@ extension YouView {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("creator mode").font(.fredoka(19, 600))
                         .accessibilityAddTraits(.isHeader)
-                    Text("Turn it on to add a Home button for focused Instagram posting or research." +
-                         "")
+                    Text("posting isn't scrolling. turn it on for a home button that times posting or research on its own.")
                         .font(.inter(12, 600))
                         .webLineHeight(12, 1.35)
                         .foregroundStyle(RC.ink3)

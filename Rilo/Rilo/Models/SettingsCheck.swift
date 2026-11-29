@@ -73,29 +73,37 @@ enum SettingsCheck {
         state.strictOffNow()
         ok("strict off now", !state.strict.on)
 
-        // upgrade from settings → back
-        state.go(.upgrade); await settle()
-        ok("upgrade opens", state.screen == .upgrade && state.cameFrom == .you)
-        state.paywallBack(); await settle()
-        ok("back returns to you", state.screen == .you)
+        /* the paywall only exists when payments are on (v1: off) */
+        if FeatureFlags.PAYMENTS {
+            // upgrade from settings → back
+            state.go(.upgrade); await settle()
+            ok("upgrade opens", state.screen == .upgrade && state.cameFrom == .you)
+            state.paywallBack(); await settle()
+            ok("back returns to you", state.screen == .you)
 
-        // upgrade → free → back to you as free
-        state.go(.upgrade); await settle()
-        state.plan = "free"
-        state.paywallDone("continue with free"); await settle()
-        ok("free → you, not pro", state.screen == .you && !state.isPro && state.planChoice == "free")
+            // upgrade → free → back to you as free
+            state.go(.upgrade); await settle()
+            state.plan = "free"
+            state.paywallDone("continue with free"); await settle()
+            ok("free → you, not pro", state.screen == .you && !state.isPro && state.planChoice == "free")
 
-        // locked theme as a free user → paywall
-        state.lockedTheme("sakura"); await settle()
-        ok("locked theme → upgrade", state.screen == .upgrade && state.cameFrom == .you)
+            // locked theme as a free user → paywall
+            state.lockedTheme("sakura"); await settle()
+            ok("locked theme → upgrade", state.screen == .upgrade && state.cameFrom == .you)
 
-        // the trial through the purchase service
-        state.plan = "year"
-        let r = await Purchases.shared.startTrial(plan: state.plan)
-        if r == .success { state.paywallDone("start free trial") }
-        await settle()
-        ok("trial → you, pro", state.screen == .you && state.isPro && state.planChoice == "trial")
-        ok("no hand-off from upgrade", !state.handoff)
+            // the trial through the purchase service
+            state.plan = "year"
+            let r = await Purchases.shared.startTrial(plan: state.plan)
+            if r == .success { state.paywallDone("start free trial") }
+            await settle()
+            ok("trial → you, pro", state.screen == .you && state.isPro && state.planChoice == "trial")
+            ok("no hand-off from upgrade", !state.handoff)
+        } else {
+            state.go(.upgrade); await settle()
+            ok("payments off: the paywall never opens", state.screen == .you)
+            state.lockedTheme("sakura"); await settle()
+            ok("payments off: themes never send you to a paywall", state.screen == .you)
+        }
 
         // replay tour
         state.replayIntroTour(); await settle()

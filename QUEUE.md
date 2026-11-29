@@ -88,8 +88,11 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   checked: grid top + bottom, locked skins show "lv N" locks, wearing is covered by FlowCheck (level up → wear) and the save/reload check. Shots: screenshots/queue/skins*.png. All the paid-plan "pro" text only shows when payments are on (they're off in v1).
   fixed: the level 2 skin was called "pro band" (it showed as "next: pro band at level 2" on progress) → renamed to "sweatband". Only the name; the art and its id are the same. Easy to change back in Models/Levels.swift if you liked it.
 
-- [ ] Bug hunt: You tab + settings
+- [x] Bug hunt: You tab + settings
   done when: every row opens something real, every toggle saves after restart, limits/plan editing works (stricter is instant, looser follows strict mode rules), calendar/reminders connect + "stop using" work, no debug/demo rows in Release builds.
+  checked: every section (screenshots/queue/you-*.png). SettingsCheck clicks through the rows, toggles, limits, strict on/off, goal, start over: all pass. The "demo: +500 xp" etc. rows are inside DEBUG-only code, so they can't be in TestFlight/App Store.
+  fixed: SettingsCheck had 5 failures, all testing the paywall, which is switched off in v1 (the test was wrong, not the app). Those checks now only run when payments are on, plus 2 new checks that the paywall never opens. Creator mode's line was capitalized and dry → "posting isn't scrolling. turn it on for a home button that times posting or research on its own."
+  phone: real calendar/reminders permission prompts.
 
 - [ ] Bug hunt: What rilo knows
   done when: one page only; tiles, why, things you told rilo, calendar, patterns and last-5 suggestions all show; edit/delete works and survives restart; empty states read well.
