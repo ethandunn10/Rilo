@@ -970,6 +970,45 @@ enum FlowCheck {
         ok("a model edit that names nothing real changes nothing",
            PlanTell.check(PlanEdit(reply: "done!", move: [PlanEdit.Move(title: "soccer", start: "10:00")]), items: state.todayItems)
            == .say(PlanTell.DIDNT_GET))
+        /* calendar events and reminders really move too (or Rilo says why not) */
+        if let demo = state.calendarService as? DemoCalendarService {
+            let cal0 = state.calendar, week0 = demo.week
+            let remOn0 = UserDefaults.standard.bool(forKey: AppState.REMINDERS_ON)
+            state.calendar.on = true
+            state.planItems = [PlanItem(title: "basketball", start: "13:30", end: "15:00", date: d)]
+            demo.week = [CalendarEvent(day: state.weekdayKey, at: "21:30", title: "study group", kind: "study",
+                                       end: "22:30", id: "ev1")]
+            demo.remindersAccess = true
+            demo.reminders = [TodayItem(id: "rem-r1", title: "change aligners", start: "21:30", end: nil, source: .reminder)]
+            UserDefaults.standard.set(true, forKey: AppState.REMINDERS_ON)
+            state.remindersToday = demo.reminders
+            r = await tell("move study group to 10")
+            ok("calendar event: moved IN the calendar, keeps its hour, reply says so",
+               demo.week[0].at == "22:00" && demo.week[0].end == "23:00"
+               && state.todayItems.contains { $0.title == "study group" && $0.start == "22:00" }
+               && r.1 == "moved study group to 10:00pm, in rilo and in your calendar.", r.1)
+            r = await tell("move my aligners to 10")
+            ok("reminder: 'move my aligners to 10' → moved in reminders too",
+               demo.reminders[0].start == "22:00" && state.todayItems.contains { $0.title == "change aligners" && $0.start == "22:00" }
+               && r.1 == "moved change aligners to 10:00pm, in rilo and in your reminders.", r.1)
+            demo.writable = false
+            r = await tell("move study group to 9")
+            ok("calendar said no → moved in rilo only, and he says the calendar didn't change",
+               demo.week[0].at == "22:00"
+               && state.todayItems.filter { $0.title == "study group" }.map(\.start) == ["21:00"]
+               && r.1 == "moved it in rilo. your calendar still says 10:00pm.", r.1)
+            ok("never 'rilo only reads it, change it yourself'", !r.1.contains("only reads"))
+            demo.writable = true
+            r = await tell("delete aligners")
+            ok("delete a reminder → off rilo's plan today, never deleted from reminders",
+               !state.todayItems.contains { $0.title == "change aligners" } && demo.reminders.count == 1
+               && r.1.contains("still in your reminders"), r.1)
+            UserDefaults.standard.removeObject(forKey: AppState.HIDDEN_TODAY)
+            UserDefaults.standard.set(remOn0, forKey: AppState.REMINDERS_ON)
+            demo.week = week0; demo.reminders = []; demo.remindersAccess = false
+            state.remindersToday = []
+            state.calendar = cal0
+        }
         state.planItems = items0
 
         /* round 6: learning about them, all on the phone */

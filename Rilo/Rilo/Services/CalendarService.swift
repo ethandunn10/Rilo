@@ -6,8 +6,10 @@ import Foundation
 /// - `EventKitCalendarService` (the default): Apple's EventKit. One "allow"
 ///   reads every calendar on the phone, so Google, Outlook, Yahoo, iCloud...
 ///   all come along whenever that account is added in iPhone Settings ▸
-///   Calendar ▸ Accounts. Read only: Rilo never writes an event. Free, no
-///   account, no API key, nothing leaves the phone.
+///   Calendar ▸ Accounts. Rilo reads it, and changes an event or reminder
+///   ONLY when they tell him to ("move my aligners to 10"): the time,
+///   nothing else, never a delete. Free, no account, no API key, nothing
+///   leaves the phone.
 /// - `DemoCalendarService`: the fixed week in MockAI.DEMO_CALENDAR, with the
 ///   pretend system sheet (CalendarSystemSheet). Used by the DEBUG
 ///   screenshot seeds and the self/flow checks.
@@ -29,6 +31,11 @@ protocol CalendarService: AnyObject {
     func requestRemindersAccess() async -> Bool
     /// the not-done reminders due today
     func loadRemindersToday() async -> [TodayItem]
+    /// move one event (its EventKit id) to start at `start`, keeping its
+    /// length. false = couldn't (no access, gone, iOS said no).
+    func moveEvent(_ id: String, to start: Date) -> Bool
+    /// move one reminder's due time (its calendarItemIdentifier)
+    func moveReminder(_ id: String, to start: Date) -> Bool
 }
 
 /// what an "allow" found
@@ -42,11 +49,33 @@ nonisolated struct CalendarGrant: Equatable, Sendable {
 final class DemoCalendarService: CalendarService {
     let isDemo = true
     var hasAccess: Bool { true }
+    /// the demo week (checks add today's events and turn writing off)
+    var week = MockAI.DEMO_CALENDAR
+    var reminders: [TodayItem] = []
+    var remindersAccess = false
+    /// false = acts like iOS said no to a change
+    var writable = true
     func requestAccess() async -> CalendarGrant? { CalendarGrant(sources: []) }
-    func loadWeek() -> [CalendarEvent] { MockAI.DEMO_CALENDAR }
-    var hasRemindersAccess: Bool { false }
-    func requestRemindersAccess() async -> Bool { false }
-    func loadRemindersToday() async -> [TodayItem] { [] }
+    func loadWeek() -> [CalendarEvent] { week }
+    var hasRemindersAccess: Bool { remindersAccess }
+    func requestRemindersAccess() async -> Bool { remindersAccess }
+    func loadRemindersToday() async -> [TodayItem] { reminders }
+    func moveEvent(_ id: String, to start: Date) -> Bool {
+        guard writable, let i = week.firstIndex(where: { $0.id == id }) else { return false }
+        let old = week[i]
+        let at = TodayItem.hhmm(start)
+        if let end = old.end {
+            let len = Addons.toMins(end) - Addons.toMins(old.at)
+            week[i].end = PlanTell.hhmm(Addons.toMins(at) + max(0, len))
+        }
+        week[i].at = at
+        return true
+    }
+    func moveReminder(_ id: String, to start: Date) -> Bool {
+        guard writable, remindersAccess, let i = reminders.firstIndex(where: { $0.id == "rem-" + id }) else { return false }
+        reminders[i].start = TodayItem.hhmm(start)
+        return true
+    }
 }
 
 // MARK: - real (EventKit)
@@ -79,6 +108,7 @@ final class EventKitCalendarService: CalendarService {
                 var ev = CalendarMapping.event(title: e.title ?? "", start: e.startDate, calendar: cal)
                 if let end = e.endDate { ev.end = TodayItem.hhmm(end) }
                 ev.repeats = e.hasRecurrenceRules
+                ev.id = e.eventIdentifier
                 return ev
             }
     }
@@ -106,6 +136,24 @@ final class EventKitCalendarService: CalendarService {
             return TodayItem(id: "rem-" + r.calendarItemIdentifier, title: title.lowercased(),
                              start: hasTime ? due.map(TodayItem.hhmm) : nil, end: nil, source: .reminder)
         }
+    }
+
+    func moveEvent(_ id: String, to start: Date) -> Bool {
+        guard hasAccess, let e = store.event(withIdentifier: id), e.calendar.allowsContentModifications else { return false }
+        let len = e.endDate.timeIntervalSince(e.startDate)
+        e.startDate = start
+        e.endDate = start.addingTimeInterval(max(0, len))
+        /* a repeating event: only today's one moves */
+        do { try store.save(e, span: .thisEvent, commit: true) } catch { return false }
+        return true
+    }
+
+    func moveReminder(_ id: String, to start: Date) -> Bool {
+        guard hasRemindersAccess, let r = store.calendarItem(withIdentifier: id) as? EKReminder,
+              r.calendar.allowsContentModifications else { return false }
+        r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: start)
+        do { try store.save(r, commit: true) } catch { return false }
+        return true
     }
 
     /// the accounts behind the calendars, e.g. ["Gmail", "iCloud"]

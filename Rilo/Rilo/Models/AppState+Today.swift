@@ -36,9 +36,63 @@ extension AppState {
             .map { TodayItem(id: $0.id, title: $0.title, start: $0.start, end: $0.end, source: .mine) }
         let events = calendarWeek.filter { $0.day == weekdayKey }
             .enumerated()
-            .map { i, e in TodayItem(id: "cal-\(i)-\(e.at)", title: e.title, start: e.at, end: e.end, source: .calendar) }
-        let all = mine + events + (remindersOn ? remindersToday : [])
+            .map { i, e in TodayItem(id: e.id.map { "cal-" + $0 } ?? "cal-\(i)-\(e.at)", title: e.title,
+                                     start: e.at, end: e.end, source: .calendar) }
+        let hidden = hiddenToday
+        let all = mine + (events + (remindersOn ? remindersToday : [])).filter { !hidden.contains($0.id) }
         return all.sorted { ($0.start ?? "99") < ($1.start ?? "99") }
+    }
+
+    static let HIDDEN_TODAY = "rilo.hiddenToday"
+
+    /// calendar / reminder items taken off (or moved in) Rilo's plan for
+    /// today only, when the calendar itself couldn't be changed
+    var hiddenToday: [String] {
+        let all = UserDefaults.standard.stringArray(forKey: Self.HIDDEN_TODAY) ?? []
+        return all.filter { $0.hasPrefix(dateKey + "|") }.map { String($0.dropFirst(dateKey.count + 1)) }
+    }
+
+    func hideToday(_ id: String) {
+        let keep = (UserDefaults.standard.stringArray(forKey: Self.HIDDEN_TODAY) ?? []).filter { $0.hasPrefix(dateKey + "|") }
+        UserDefaults.standard.set(keep + [dateKey + "|" + id], forKey: Self.HIDDEN_TODAY)
+        followUpTick += 1
+    }
+
+    /// today at "HH:MM"
+    func todayAt(_ hhmm: String) -> Date {
+        let m = Addons.toMins(hhmm)
+        return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+    }
+
+    /// Move a calendar event or reminder: in the calendar / Reminders
+    /// itself when iOS lets Rilo, otherwise in Rilo's own plan for today
+    /// (a copy at the new time) and he says the calendar didn't change.
+    /// The reply always says what really happened.
+    func moveOutside(_ item: TodayItem, to start: String) -> String {
+        let cal = item.source == .calendar
+        let raw = String(item.id.dropFirst(4))
+        let moved = cal ? calendarService.moveEvent(raw, to: todayAt(start))
+                        : calendarService.moveReminder(raw, to: todayAt(start))
+        let at = Addons.fmtClock(start)
+        if moved {
+            if cal { reloadCalendar() } else {
+                if let i = remindersToday.firstIndex(where: { $0.id == item.id }) { remindersToday[i].start = start }
+                reloadReminders()
+            }
+            track("plan", "moved in \(cal ? "calendar" : "reminders")")
+            return "moved \(item.title) to \(at), in rilo and in your \(cal ? "calendar" : "reminders")"
+        }
+        /* couldn't write: Rilo's own plan moves, theirs doesn't */
+        var end: String? = nil
+        if let s = item.start, let e = item.end {
+            let len = Addons.toMins(e) - Addons.toMins(s)
+            if len > 0 { end = PlanTell.hhmm(min(Addons.toMins(start) + len, 23 * 60 + 59)) }
+        }
+        hideToday(item.id)
+        addPlanItem(PlanItem(title: item.title, start: start, end: end, date: dateKey))
+        track("plan", "moved in rilo only (\(cal ? "calendar" : "reminders") said no)")
+        let was = item.start.map { Addons.fmtClock($0) } ?? "no time"
+        return "moved it in rilo. your \(cal ? "calendar still says" : "reminders still say") \(was)"
     }
 
     /// the next real thing today that starts within `withinMins` (Home's
@@ -134,6 +188,13 @@ extension AppState {
             } else { missed = true }
         }
         for id in edit.removeIds {
+            /* a calendar event / reminder: off Rilo's plan for today; Rilo
+               never deletes anything in their calendar */
+            if let ext = todayItems.first(where: { $0.id == id && $0.source != .mine }) {
+                hideToday(id)
+                said.append("took \(ext.title) off rilo's plan for today. it's still in your \(ext.source == .calendar ? "calendar" : "reminders")")
+                continue
+            }
             let title = planItems.first { $0.id == id }?.title
             planItems.removeAll { $0.id == id }
             if let title, !planItems.contains(where: { $0.id == id }) { said.append("deleted \(title)") } else { missed = true }
@@ -146,6 +207,10 @@ extension AppState {
             }
         }
         for m in edit.move {
+            if let id = m.id, let ext = todayItems.first(where: { $0.id == id && $0.source != .mine }) {
+                said.append(moveOutside(ext, to: m.start))
+                continue
+            }
             let idx = m.id.flatMap { id in planItems.firstIndex { $0.id == id } }
                 ?? planItems.firstIndex { $0.title.lowercased().contains(m.title.lowercased()) || m.title.lowercased().contains($0.title.lowercased()) }
             guard let i = idx else { missed = true; continue }

@@ -66,7 +66,6 @@ nonisolated enum PlanTell {
             let names = found.prefix(2).map { "\($0.title) at \(Addons.fmtClock($0.start))" }
             return .say("which one? \(names.joined(separator: " or ")).")
         case .one(let item):
-            if let no = readOnly(item) { return .say(no) }
             let ref = item.start.map(Addons.toMins)
             guard let r = resolve(when, near: ref, nowMins: nil) else { return .say(DIDNT_GET) }
             let start = hhmm(r.mins)
@@ -110,18 +109,7 @@ nonisolated enum PlanTell {
             let names = found.prefix(2).map { "\($0.title) at \(Addons.fmtClock($0.start))" }
             return .say("which one? \(names.joined(separator: " or ")).")
         case .one(let item):
-            if let no = readOnly(item) { return .say(no) }
             return .edit(PlanEdit(reply: "", remove: [item.title], removeIds: [item.id]))
-        }
-    }
-
-    /// calendar events and reminders are read only: Rilo never writes to
-    /// them (CalendarService), so he says where to change it instead
-    static func readOnly(_ item: TodayItem) -> String? {
-        switch item.source {
-        case .mine: return nil
-        case .calendar: return "\(item.title) is from your calendar, and rilo only reads it. change it in the calendar app and it'll update here."
-        case .reminder: return "\(item.title) is from reminders, and rilo only reads it. change it in the reminders app and it'll update here."
         }
     }
 
@@ -240,12 +228,10 @@ nonisolated enum PlanTell {
         var out = PlanEdit(reply: "", add: edit.add, hobbies: edit.hobbies, goals: edit.goals)
         for r in edit.remove {
             guard case .one(let item) = match(r, in: items) else { continue }
-            if let no = readOnly(item) { return .say(no) }
             out.remove.append(item.title); out.removeIds.append(item.id)
         }
         for m in edit.move {
             guard case .one(let item) = match(m.title, in: items) else { continue }
-            if let no = readOnly(item) { return .say(no) }
             out.move.append(PlanEdit.Move(title: item.title, start: m.start, id: item.id))
         }
         if out.add.isEmpty && out.remove.isEmpty && out.move.isEmpty && out.hobbies.isEmpty && out.goals.isEmpty {

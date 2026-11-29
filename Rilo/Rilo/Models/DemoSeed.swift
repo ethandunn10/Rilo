@@ -226,6 +226,11 @@ enum DemoSeed {
                 PlanItem(title: "practice", start: "17:00", end: "18:30", date: state.dateKey),
                 PlanItem(title: "reminder: change aligners", start: "21:00", date: state.dateKey),
             ]
+            /* and a calendar event today (with -calendaron), so tell-rilo can move it */
+            if let demo = state.calendarService as? DemoCalendarService {
+                demo.week.append(CalendarEvent(day: state.weekdayKey, at: "19:30", title: "study group", kind: "study",
+                                               end: "20:30", id: "ev-planday"))
+            }
         }
         /* -usedmins N: today's screen time in the locked apps (over the goal) */
         if let m = arg("-usedmins").flatMap(Double.init) {

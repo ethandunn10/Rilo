@@ -38,6 +38,9 @@ nonisolated struct CalendarEvent: Equatable, Sendable {
     var end: String? = nil
     /// a repeating event in the calendar (weekly practice, church…)
     var repeats: Bool = false
+    /// the calendar's own id for it (EventKit), so Rilo can move it when
+    /// they ask him to
+    var id: String? = nil
 }
 
 /// calendarPlan() output: what the calendar means for the week ahead
