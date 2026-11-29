@@ -18,7 +18,12 @@ struct ConnectionsView: View {
         ZStack {
             SkyView(hills: .low)
             VStack(spacing: 16) {
-                BackButton { state.goTo(onboarding ? .goalpick : .you, dir: .back) }
+                BackButton {
+                    /* opened from the plan's empty card → back to the plan */
+                    let back: Screen = onboarding ? .goalpick : (state.cameFrom == .plan ? .plan : .you)
+                    if state.cameFrom == .plan { state.cameFrom = nil }
+                    state.goTo(back, dir: .back)
+                }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 RiloView(skin: onboarding ? AppState.OG_SKIN : state.chosenRilo, mood: "curious", size: 130, talks: true)

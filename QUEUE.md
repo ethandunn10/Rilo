@@ -72,8 +72,11 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   fixed: yesterday's "relocked early" / "you said 10 min" toast could still show on the new day → cleared at midnight. Yesterday's open counts are now cleared at midnight too (before, they were only ignored).
   no screenshot: logic only, nothing on screen changed.
 
-- [ ] Bug hunt: Plan tab
+- [x] Bug hunt: Plan tab
   done when: it only shows the user's real schedule, the edit button works, "tell rilo what to change" works and its field is above the keyboard, empty state looks good, no made-up items.
+  checked: plan only lists your own items + your real calendar/reminders (no demo items); edit, add, change and delete are covered by FlowCheck and pass. Shots: screenshots/queue/plan*.png.
+  fixed: the empty state said "connect your calendar or tell rilo what's going on" with no way to do either (and "tell rilo" only exists on phones with Apple's on-device AI) → now "+ add something" and "connect calendar" buttons, and back from the calendar screen returns to plan.
+  note: "tell rilo what to change" only shows on phones with Apple Intelligence, so the simulator can't show it; it sits in the scrolling page, so the keyboard pushes it up. Check on your iPhone.
 
 - [ ] Bug hunt: Progress tab
   done when: charts/bars scale right with 0 days, 1 day and 30 days of data; days-back bar scales with the number; nothing fake.

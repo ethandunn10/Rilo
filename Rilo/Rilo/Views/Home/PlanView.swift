@@ -31,13 +31,7 @@ struct PlanView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     header
                     if items.isEmpty && !editing {
-                        Text("nothing planned yet. connect your calendar or tell rilo what's going on.")
-                            .font(.fredoka(17, 600))
-                            .foregroundStyle(RC.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(18)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .sticker(fill: RC.card, radius: 22, drop: 3)
+                        emptyCard
                     } else {
                         list(items)
                     }
@@ -156,6 +150,45 @@ struct PlanView: View {
         case .calendar: return "from your calendar"
         case .reminder: return "from reminders"
         }
+    }
+
+    /// nothing today: say so, with the two real ways to fill it
+    private var emptyCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(state.calendar.on ? "nothing planned today. add something and rilo plans around it."
+                 : "nothing planned yet. add something, or connect your calendar and rilo plans around it.")
+                .font(.fredoka(17, 600))
+                .foregroundStyle(RC.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button {
+                    editingItem = PlanItem(title: "", start: TodayItem.hhmm(Date().addingTimeInterval(3600)))
+                } label: { emptyButton("+ add something", filled: true) }
+                .buttonStyle(.tap)
+                if !state.calendar.on {
+                    Button {
+                        state.cameFrom = .plan
+                        state.go(.calendar)
+                    } label: { emptyButton("connect calendar", filled: false) }
+                    .buttonStyle(.tap)
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sticker(fill: RC.card, radius: 22, drop: 3)
+    }
+
+    private func emptyButton(_ title: String, filled: Bool) -> some View {
+        Text(title)
+            .font(.fredoka(15, 700))
+            .foregroundStyle(filled ? .white : RC.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .background(Capsule().fill(filled ? RC.greenDeep : .white))
+            .overlay(Capsule().strokeBorder(RC.line, lineWidth: 1.5))
     }
 
     // MARK: tell rilo what to change (on-device model only)
