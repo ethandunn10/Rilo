@@ -1155,6 +1155,32 @@ enum FlowCheck {
         r = await tell("move homework to 8")
         ok("two items match equally → he asks which one",
            { if case .say(let s) = r.0 { return s.hasPrefix("which one?") } ; return false }())
+        /* "tell rilo" does exactly what they say: the title AND the time */
+        state.planItems = [PlanItem(title: "change aligners", start: "12:30", date: d),
+                           PlanItem(title: "change aligners", start: "21:30", date: d),
+                           PlanItem(title: "homework", start: "19:00", date: d)]
+        r = await tell("remove change aligners at 9:30pm")
+        ok("'remove change aligners at 9:30pm' removes THAT one, no 'which one?'",
+           r.0 != .say("") && state.planItems.filter { $0.title == "change aligners" }.map(\.start) == ["12:30"]
+           && r.1 == "deleted change aligners.", r.1)
+        state.planItems.append(PlanItem(title: "change aligners", start: "21:30", date: d))
+        r = await tell("remove change aligners")
+        ok("no time and two match → 'which one?', nothing removed",
+           { if case .say(let s) = r.0 { return s.hasPrefix("which one?") } ; return false }()
+           && state.planItems.filter { $0.title == "change aligners" }.count == 2)
+        r = await tell("move change aligners at 9:30pm to 10")
+        ok("'move change aligners at 9:30pm to 10' → that one at 10:00pm, edited in place (no copy)",
+           state.planItems.filter { $0.title == "change aligners" }.map(\.start).sorted() == ["12:30", "22:00"]
+           && state.todayItems.filter { $0.title == "change aligners" }.count == 2, r.1)
+        r = await tell("delete the 12:30 aligners")
+        ok("'delete the 12:30 aligners' → that one", state.planItems.filter { $0.title == "change aligners" }.map(\.start) == ["22:00"], r.1)
+        r = await tell("remove homework at 8pm")
+        ok("a time that matches nothing → 'couldn't find', nothing removed",
+           { if case .say(let s) = r.0 { return s.contains("couldn't find") } ; return false }() && item("homework") != nil)
+        state.planItems = [PlanItem(title: "change aligners", start: "21:30", date: d),
+                           PlanItem(title: "Change aligners", start: "21:30", date: d)]
+        ok("the same item twice (a leftover copy) shows ONCE",
+           state.todayItems.filter { $0.title.lowercased() == "change aligners" }.count == 1)
         ok("times always read 10:00pm, never 22:00", Addons.fmtClock("22:00") == "10:00pm" && Addons.fmtClock("13:30") == "1:30pm")
         ok("a model edit that names nothing real changes nothing",
            PlanTell.check(PlanEdit(reply: "done!", move: [PlanEdit.Move(title: "soccer", start: "10:00")]), items: state.todayItems)
@@ -1196,10 +1222,22 @@ enum FlowCheck {
                && r.1 == "moved it in rilo. your calendar still says 10:00pm.", r.1)
             ok("never 'rilo only reads it, change it yourself'", !r.1.contains("only reads"))
             demo.writable = true
+            /* delete: in Rilo AND in Calendar/Reminders, with a one-time yes */
+            UserDefaults.standard.removeObject(forKey: AppState.DELETE_OUTSIDE_OK)
             r = await tell("delete aligners")
-            ok("delete a reminder → off rilo's plan today, never deleted from reminders",
-               !state.todayItems.contains { $0.title == "change aligners" } && demo.reminders.count == 1
-               && r.1.contains("still in your reminders"), r.1)
+            var askedEdit: PlanEdit? = nil
+            if case .ask(let q, let e) = r.0 { askedEdit = q == "change aligners is in your reminders. delete it there too?" ? e : nil }
+            ok("delete a reminder, the first time → rilo asks 'delete it there too?', nothing changes yet",
+               askedEdit != nil && demo.reminders.count == 1, "\(r.0)")
+            let delSaid = askedEdit.map { state.applyPlanEdit($0) } ?? ""
+            ok("…yes → deleted in rilo AND in reminders",
+               demo.reminders.isEmpty && !state.todayItems.contains { $0.title.contains("aligners") }
+               && delSaid == "deleted change aligners, in rilo and in your reminders.", delSaid)
+            demo.week.append(CalendarEvent(day: state.weekdayKey, at: "20:00", title: "piano", kind: "other", end: "21:00", id: "ev2"))
+            r = await tell("remove piano at 8pm")
+            ok("after that one yes: 'remove piano at 8pm' deletes it from the calendar, no asking again",
+               !demo.week.contains { $0.title == "piano" } && r.1 == "deleted piano, in rilo and in your calendar.", r.1)
+            UserDefaults.standard.removeObject(forKey: AppState.DELETE_OUTSIDE_OK)
             UserDefaults.standard.removeObject(forKey: AppState.HIDDEN_TODAY)
             UserDefaults.standard.set(remOn0, forKey: AppState.REMINDERS_ON)
             demo.week = week0; demo.reminders = []; demo.remindersAccess = false

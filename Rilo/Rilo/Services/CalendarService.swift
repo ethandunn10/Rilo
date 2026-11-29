@@ -36,6 +36,10 @@ protocol CalendarService: AnyObject {
     func moveEvent(_ id: String, to start: Date) -> Bool
     /// move one reminder's due time (its calendarItemIdentifier)
     func moveReminder(_ id: String, to start: Date) -> Bool
+    /// delete today's occurrence of an event / a reminder (false = iOS
+    /// said no, or it's read-only)
+    func deleteEvent(_ id: String) -> Bool
+    func deleteReminder(_ id: String) -> Bool
 }
 
 /// what an "allow" found
@@ -74,6 +78,16 @@ final class DemoCalendarService: CalendarService {
     func moveReminder(_ id: String, to start: Date) -> Bool {
         guard writable, remindersAccess, let i = reminders.firstIndex(where: { $0.id == "rem-" + id }) else { return false }
         reminders[i].start = TodayItem.hhmm(start)
+        return true
+    }
+    func deleteEvent(_ id: String) -> Bool {
+        guard writable, let i = week.firstIndex(where: { $0.id == id }) else { return false }
+        week.remove(at: i)
+        return true
+    }
+    func deleteReminder(_ id: String) -> Bool {
+        guard writable, remindersAccess, let i = reminders.firstIndex(where: { $0.id == "rem-" + id }) else { return false }
+        reminders.remove(at: i)
         return true
     }
 }
@@ -167,6 +181,25 @@ final class EventKitCalendarService: CalendarService {
             for a in alarms { if let d = a.absoluteDate { a.absoluteDate = d.addingTimeInterval(shift) } }
         }
         do { try store.save(r, commit: true) } catch { return false }
+        return true
+    }
+
+    func deleteEvent(_ id: String) -> Bool {
+        /* TODAY's occurrence only (a repeating event keeps the others) */
+        let cal = Calendar.current
+        let day0 = cal.startOfDay(for: Date())
+        guard hasAccess, let day1 = cal.date(byAdding: .day, value: 1, to: day0) else { return false }
+        let today = store.events(matching: store.predicateForEvents(withStart: day0, end: day1, calendars: nil))
+            .first { $0.eventIdentifier == id }
+        guard let e = today, e.calendar.allowsContentModifications else { return false }
+        do { try store.remove(e, span: .thisEvent, commit: true) } catch { return false }
+        return true
+    }
+
+    func deleteReminder(_ id: String) -> Bool {
+        guard hasRemindersAccess, let r = store.calendarItem(withIdentifier: id) as? EKReminder,
+              r.calendar.allowsContentModifications else { return false }
+        do { try store.remove(r, commit: true) } catch { return false }
         return true
     }
 

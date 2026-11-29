@@ -59,7 +59,7 @@ nonisolated enum PlanTell {
     }
 
     private static func move(_ what: String, _ when: String, items: [TodayItem]) -> Outcome {
-        switch match(what, in: items) {
+        switch pick(what, in: items) {
         case .none:
             return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
@@ -103,7 +103,7 @@ nonisolated enum PlanTell {
     }
 
     private static func remove(_ what: String, items: [TodayItem]) -> Outcome {
-        switch match(what, in: items) {
+        switch pick(what, in: items) {
         case .none: return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
             let names = found.prefix(2).map { "\($0.title) at \(Addons.fmtClock($0.start))" }
@@ -146,6 +146,39 @@ nonisolated enum PlanTell {
             prev = cur
         }
         return prev[b.count]
+    }
+
+    /// The item they mean, by its title AND any time they gave ("change
+    /// aligners at 9:30pm", "the 9:30 aligners"). With a time, only items
+    /// at that time count, so Rilo asks "which one?" only when two items
+    /// still match after that.
+    static func pick(_ what: String, in items: [TodayItem]) -> Match {
+        let (words, at) = splitTime(what)
+        guard let at else { return match(words, in: items) }
+        let atTime = items.filter { i in i.start.map { at.contains(Addons.toMins($0)) } ?? false }
+        return match(words, in: atTime)
+    }
+
+    /// "change aligners at 9:30pm" → ("change aligners", [21:30]);
+    /// "9:30 aligners" → ("aligners", [9:30am, 9:30pm]). No time → nil.
+    static func splitTime(_ what: String) -> (String, [Int]?) {
+        let time = #"(noon|midnight|\d{1,2}(?::\d{2})?\s*(?:am|pm|a|p)?)"#
+        var words: String? = nil, when: String? = nil
+        if let m = JS.match(#"^(.+?)\s+(?:at|@|from)\s+"# + time + "$", what) { words = m[1]; when = m[2] }
+        else if let m = JS.match(#"^(?:the\s+)?"# + time + #"\s+(.+)$"#, what), let t = m[1], t.contains(":") || t.hasSuffix("m") {
+            words = m[2]; when = t
+        }
+        guard let words, let when else { return (what, nil) }
+        let t = when.trimmingCharacters(in: .whitespaces)
+        if t == "noon" { return (words, [720]) }
+        if t == "midnight" { return (words, [0]) }
+        guard let m = JS.match(#"^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$"#, t), let h = m[1].flatMap(Int.init), h <= 23 else {
+            return (what, nil)
+        }
+        let mins = m[2].flatMap(Int.init) ?? 0
+        if let ap = m[3] { return (words, [(h % 12 + (ap.hasPrefix("p") ? 12 : 0)) * 60 + mins]) }
+        if h == 0 || h >= 12 { return (words, [h * 60 + mins]) }
+        return (words, [h * 60 + mins, (h + 12) * 60 + mins])
     }
 
     /// by its words, never "the first" or "the nearest" item
@@ -227,11 +260,11 @@ nonisolated enum PlanTell {
     static func check(_ edit: PlanEdit, items: [TodayItem]) -> Outcome {
         var out = PlanEdit(reply: "", add: edit.add, hobbies: edit.hobbies, goals: edit.goals)
         for r in edit.remove {
-            guard case .one(let item) = match(r, in: items) else { continue }
+            guard case .one(let item) = pick(r, in: items) else { continue }
             out.remove.append(item.title); out.removeIds.append(item.id)
         }
         for m in edit.move {
-            guard case .one(let item) = match(m.title, in: items) else { continue }
+            guard case .one(let item) = pick(m.title, in: items) else { continue }
             out.move.append(PlanEdit.Move(title: item.title, start: m.start, id: item.id))
         }
         if out.add.isEmpty && out.remove.isEmpty && out.move.isEmpty && out.hobbies.isEmpty && out.goals.isEmpty {

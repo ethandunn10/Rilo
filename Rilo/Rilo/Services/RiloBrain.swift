@@ -40,6 +40,9 @@ nonisolated struct PlanEdit: Equatable, Sendable {
     var move: [Move] = []
     var hobbies: [String] = []
     var goals: [String] = []
+    /// removing a calendar event / reminder deletes it THERE too (they
+    /// said yes once, AppState.DELETE_OUTSIDE_OK)
+    var deleteOutside = false
 
     nonisolated struct Move: Equatable, Sendable {
         var title: String

@@ -44,7 +44,11 @@ extension AppState {
            (the calendar's one, it's the real one) */
         let outsideNames = Set(outside.map { Self.sameName($0.title) })
         let ownOnly = mine.filter { !outsideNames.contains(Self.sameName($0.title)) }
-        return (ownOnly + outside).sorted { ($0.start ?? "99") < ($1.start ?? "99") }
+        /* and anything twice at the same time (two calendars with the same
+           event, a leftover copy from the old move bug) shows once */
+        var seen: Set<String> = []
+        let once = (outside + ownOnly).filter { seen.insert(Self.sameName($0.title) + "|" + ($0.start ?? "")).inserted }
+        return once.sorted { ($0.start ?? "99") < ($1.start ?? "99") }
     }
 
     static let HIDDEN_TODAY = "rilo.hiddenToday"
@@ -173,12 +177,28 @@ extension AppState {
             return (c.hour ?? 0) * 60 + (c.minute ?? 0)
         }()
         let items = todayItems
-        if let out = PlanTell.understand(text, items: items, nowMins: now) { return out }
+        if let out = PlanTell.understand(text, items: items, nowMins: now) { return confirmOutsideDelete(out) }
         guard let edit = await brain.planEdit(text, today: items, context: brainContext) else {
             return .say(PlanTell.DIDNT_GET)
         }
         if edit.reply == RiloSafety.REPLY { return .say(edit.reply) }
-        return PlanTell.check(edit, items: items)
+        return confirmOutsideDelete(PlanTell.check(edit, items: items))
+    }
+
+    /// they said yes once to "delete it there too?"
+    static let DELETE_OUTSIDE_OK = "rilo.deleteOutsideOK"
+
+    /// Removing a calendar event / reminder deletes it there too. The
+    /// first time, Rilo asks ("…delete it there too?"); after that yes, he
+    /// just does it.
+    func confirmOutsideDelete(_ out: PlanTell.Outcome) -> PlanTell.Outcome {
+        guard case .edit(var edit) = out else { return out }
+        let ext = edit.removeIds.compactMap { id in todayItems.first { $0.id == id && $0.source != .mine } }
+        guard let first = ext.first else { return out }
+        edit.deleteOutside = true
+        if UserDefaults.standard.bool(forKey: Self.DELETE_OUTSIDE_OK) { return .edit(edit) }
+        let whereIs = first.source == .calendar ? "your calendar" : "your reminders"
+        return .ask("\(first.title) is in \(whereIs). delete it there too?", edit)
     }
 
     /// Apply a checked edit. Only their own items change; calendar events
@@ -202,8 +222,25 @@ extension AppState {
             /* a calendar event / reminder: off Rilo's plan for today; Rilo
                never deletes anything in their calendar */
             if let ext = todayItems.first(where: { $0.id == id && $0.source != .mine }) {
+                let cal = ext.source == .calendar
+                let raw = String(id.dropFirst(4))
+                if edit.deleteOutside {
+                    UserDefaults.standard.set(true, forKey: Self.DELETE_OUTSIDE_OK)
+                    if cal ? calendarService.deleteEvent(raw) : calendarService.deleteReminder(raw) {
+                        if cal { reloadCalendar() } else {
+                            remindersToday.removeAll { $0.id == id }
+                            reloadReminders()
+                        }
+                        /* any copy of it in Rilo goes too */
+                        planItems.removeAll { $0.isOn(dateKey: dateKey, weekday: weekdayKey) && Self.sameName($0.title) == Self.sameName(ext.title) }
+                        track("plan", "deleted in \(cal ? "calendar" : "reminders")")
+                        said.append("deleted \(ext.title), in rilo and in your \(cal ? "calendar" : "reminders")")
+                        continue
+                    }
+                }
                 hideToday(id)
-                said.append("took \(ext.title) off rilo's plan for today. it's still in your \(ext.source == .calendar ? "calendar" : "reminders")")
+                said.append("took \(ext.title) off rilo's plan for today. it's still in your \(cal ? "calendar" : "reminders")"
+                            + (edit.deleteOutside ? " (it wouldn't let me delete it)" : ""))
                 continue
             }
             let title = planItems.first { $0.id == id }?.title
