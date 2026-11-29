@@ -157,6 +157,20 @@ enum FlowCheck {
         }
         ok("no tour during the hand-off", !state.showTour)
         ok("onboarded (reminders can start)", state.onboarded)
+        /* EVERY plan blocks first: right after onboarding, and after
+           switching plans (You ▸ your plan), every picked app is shielded,
+           in the rules AND in what the Screen Time service was handed */
+        let kind0 = state.planRule.kind
+        let handed = { state.screenTimeService as? DemoScreenTimeService }
+        for k in [kind0] + AppState.PLAN_KINDS.filter({ $0 != kind0 }) + [kind0] {
+            state.applyPlanRule(k); await settle()
+            let picked = state.tracked.filter { state.settingOf($0).mode != .always }
+            ok("\(k): after \(k == kind0 ? "onboarding" : "switching"), all \(picked.count) picked apps shielded",
+               !picked.isEmpty && picked.allSatisfy { a in
+                   state.screenTimeRules.apps[a]?.shielded == true
+                   && (handed().map { $0.rules.apps[a]?.shielded == true } ?? true)
+               })
+        }
 
         // MARK: the tour
         lines.append("— tour")

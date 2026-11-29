@@ -155,7 +155,7 @@ extension AppState {
         case "daily":
             return "\(Plan.fmtMins(Double(dailyLimitLeft))) left today · all your apps together"
         case "blocktime":
-            if let next = nextBlockStart { return "free till \(Addons.fmtClock(next))" }
+            if let next = nextBlockStart { return "\(StartPlan.SESSION_MINS) min an unlock · locks at \(Addons.fmtClock(next))" }
             return "\(StartPlan.SESSION_MINS) min an unlock right now"
         default:
             if setting.mode != .limited { return "free right now" }

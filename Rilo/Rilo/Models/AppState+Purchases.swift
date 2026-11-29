@@ -17,6 +17,8 @@ extension AppState {
         planChoice = "free"
         handoff = true
         go(.home)
+        /* the plan's shields go up now, every picked app */
+        syncScreenTime(force: true)
     }
 
     /// StoreKit says whether there's an active Rilo Pro subscription (on
