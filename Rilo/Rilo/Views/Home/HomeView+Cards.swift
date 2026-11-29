@@ -81,7 +81,7 @@ extension HomeView {
     var appsList: some View {
         VStack(alignment: .leading, spacing: 10) {
             if watchedApps.isEmpty {
-                Text("set some limits on the you tab to see them here")
+                Text("pick your apps on the you tab and they show up here.")
                     .font(.inter(13, 600))
                     .foregroundStyle(Color(hex: "#52715A"))
             }

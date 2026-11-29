@@ -49,8 +49,11 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   fixed: about you's "other" / typed-why field sat under a fixed 12-tile grid, so on a small phone the keyboard would cover it. The step now scrolls and jumps to the field when you start typing.
   not checked: iPhone SE size. Both SE simulators on this Mac are broken (apps never launch), so SE wasn't checked for ANY task tonight. iPhone 17 only.
 
-- [ ] Bug hunt: Home
+- [phone] Bug hunt: Home
   done when: all cards look right with 0, 1 and 4+ apps; screen time card loading/no-data/over-goal states look right; do-this-instead card works; session bar + relock work; check in and chat buttons open the right screens.
+  checked: 0 / 1 / 6 apps, over the goal, session bar (screenshots/queue/home-*.png, new flags -apps N, -usedmins N); FlowCheck covers relock, check in, chat, do-this-instead, all pass.
+  fixed: Rilo's bubble said "he's not thrilled" / "he's chilling" / "rilo's asleep" about himself → "i'm …". Session bar had a gap before "· 8:37 left" (name was in a fixed-width box) → name sits right next to it. 0 apps line → "pick your apps on the you tab and they show up here."
+  phone: the real screen time card (loading / no data) is drawn by Apple's report extension, which doesn't run in the simulator.
 
 - [ ] Bug hunt: unlock flow
   done when: (demo) shield → open rilo → suggestion → reason → breathing → open works for an app with opens left, with half an open left, with none left (normal mode emergency pass with mad Rilo 1st/2nd/3rd), and in strict mode (1 pass then locked for the day). Right app name everywhere. Mark [phone] for the parts only the real shield can prove.

@@ -16,12 +16,22 @@ struct SessionBar: View {
                         HStack(spacing: 8) {
                             AppLogo(label: app, size: 28, radius: 8)
                                 .frame(width: 28, height: 28)
-                            AppName(app: app)
-                                .font(.fredoka(16, 600))
-                                .foregroundStyle(RC.ink)
-                                .lineLimit(1)
-                                .frame(maxWidth: 130, alignment: .leading)
-                                .frame(height: 22)
+                            /* a name Rilo knows sits right before the "·";
+                               only a sealed Screen Time pick needs iOS's
+                               own label in a fixed box */
+                            if let n = AppLaunch.name(for: app) {
+                                Text(n)
+                                    .font(.fredoka(16, 600))
+                                    .foregroundStyle(RC.ink)
+                                    .lineLimit(1)
+                            } else {
+                                AppName(app: app)
+                                    .font(.fredoka(16, 600))
+                                    .foregroundStyle(RC.ink)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: 130, alignment: .leading)
+                                    .frame(height: 22)
+                            }
                             Text("· \(RealSessionView.clock(left)) left")
                                 .font(.fredoka(16, 700))
                                 .monospacedDigit()

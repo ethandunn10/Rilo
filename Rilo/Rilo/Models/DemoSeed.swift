@@ -60,6 +60,7 @@ import Foundation
 ///                    save; results in Documents/flowcheck.txt
 ///   -openbanner [-unlockapp k] / -savednote   Home's "you're all set" banner
 ///                    / "relocked early" toast (both go by themselves in 3s)
+///   -apps N / -usedmins N   Home with N watched apps / that much used today
 ///   -toaststay       toasts/banners stay up (no 3s) for screenshots
 ///   -suggestions8    8 answered suggestions (what rilo knows shows 5);
 ///                    with -screen you -openknows -knowsbottom
@@ -193,6 +194,15 @@ enum DemoSeed {
                 SuggestFeedback.record(t, done: i % 3 != 0)
                 Thread.sleep(forTimeInterval: 0.002)
             }
+        }
+        /* -apps N: Home with N watched apps (0, 1, or 4+ adds more) */
+        if let n = arg("-apps").flatMap(Int.init) {
+            let all = ["tiktok", "instagram", "youtube", "snapchat", "x", "reddit"]
+            state.apps = PickedApps(on: Dictionary(uniqueKeysWithValues: all.prefix(max(0, n)).map { ($0, true) }), extra: n > 5 ? ["reddit"] : [])
+        }
+        /* -usedmins N: today's screen time in the locked apps (over the goal) */
+        if let m = arg("-usedmins").flatMap(Double.init) {
+            state.day.used = ["tiktok": m * 0.6, "instagram": m * 0.4]
         }
         /* -savednote: Home's "relocked early. that cost half an open." toast */
         if arguments.contains("-savednote") {
