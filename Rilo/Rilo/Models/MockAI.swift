@@ -182,7 +182,7 @@ nonisolated enum MockAI {
         while check().over && guardN < 80 {
             guardN += 1
             let worst = Limits.stableSorted(limitedOrder) {
-                settings[$0]!.opens * Double(settings[$0]!.minutes) > settings[$1]!.opens * Double(settings[$1]!.minutes)
+                (settings[$0]?.opens ?? 0) * Double(settings[$0]?.minutes ?? 0) > (settings[$1]?.opens ?? 0) * Double(settings[$1]?.minutes ?? 0)
             }.first
 
             guard let worst else {

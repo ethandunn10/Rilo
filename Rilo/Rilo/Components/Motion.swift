@@ -48,7 +48,7 @@ nonisolated enum Motion {
                 return a.1 + (b.1 - a.1) * ease(f)
             }
         }
-        return stops.last!.1
+        return stops.last?.1 ?? first.1
     }
 
     /// `alternate` direction: 0→1→0 across two periods

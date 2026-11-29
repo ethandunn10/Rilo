@@ -110,8 +110,10 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   checked: largest normal text size (the app caps there) on home, plan, progress, you, welcome, pick apps, your plan, out-of-opens and strict screens (screenshots/queue/bigtext-*.png). Nothing cut off or overlapping; long lines wrap, lists scroll. No changes needed.
   not checked: iPhone SE (simulator broken, see onboarding). The SE is 27 points narrower than the iPhone 17; worth a quick look on a real small phone.
 
-- [ ] Bug hunt: crash-proofing
+- [x] Bug hunt: crash-proofing
   done when: you searched the app for force unwraps (!), unsafe array indexes and fatalError on user data paths, made them safe, and the app still builds. List what you changed.
+  checked: searched the app and all extensions (not the debug-only test files) for !, try!, as!, fatalError and [0]/[1] indexes. No fatalError or try! anywhere. Loading the save uses a safe decode (a broken save falls back to a fresh start, no crash). Almost every ! is already behind a nil check.
+  changed (just in case, none could crash today): Rilo's random line picker no longer assumes the list isn't empty (RiloLines), the animation keyframes helper no longer force-unwraps its last stop (Motion), and the plan builder's sort no longer force-unwraps app settings (MockAI). Build passes, FlowCheck passes.
 
 - [ ] Bug hunt: restart test
   done when: set up a full day (picks, sessions, a pass, check-in answers, skin), kill and relaunch the app in the simulator, and everything is still there and correct.

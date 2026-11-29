@@ -27,7 +27,8 @@ enum RiloLines {
 
     /// A different line each time, as far as that's possible.
     static func next(after lastIndex: Int = -1) -> (index: Int, line: RiloLine) {
-        if all.count < 2 { return (0, all[0]) }
+        guard let only = all.first else { return (0, RiloLine(say: "hi.")) }
+        if all.count < 2 { return (0, only) }
         var i = lastIndex
         while i == lastIndex { i = Int.random(in: 0..<all.count) }
         return (i, all[i])
