@@ -500,8 +500,11 @@ Whatever plan the user picks in onboarding is the plan that actually runs. Switc
   done when: the big Home card (e.g. "4h 34m of 4h today") has a small label "total screen time" so it's clear it's the whole phone's screen time vs the goal, not the locked apps' pool. Fits on iPhone SE.
   DONE: the real card (iOS draws "4h 34m of 4h today", only with real Screen Time) now has a small "TOTAL SCREEN TIME" label on top, in the same style as "DO THIS INSTEAD". VoiceOver says "total screen time, ..." (and no longer "of 0m" with no goal). When that card can't show (simulator, or the report not installed), Rilo's own card shows instead; it only counts the locked apps, so it's labeled "YOUR LOCKED APPS" to stay honest. A one-line label is small, so it fits on an SE. Needs the phone to see the real card.
 
-- [ ] Live Activity looks like Rilo and says the right thing
+- [phone] Live Activity looks like Rilo and says the right thing
   done when: the lock screen Live Activity is no longer a yellow box saying "your app" with the panda half off the left edge and no timer. It must: use Rilo's cream background (set activityBackgroundTint explicitly + match in the view, never system yellow), dark green fredoka text, the panda fully inside the card on the left with padding, the REAL app name (e.g. "instagram", never "your app"; if the name can't be known, "your locked apps"), and the right countdown for the plan: total screen time -> pool left ("2h 41m left today"), opens -> this open's time left + opens left, block time -> session time left. Countdown uses the same end date as the app (Text(timerInterval:)), no "..." truncation. Dynamic Island compact/minimal/expanded match. Also check what shows inside the "Allow Live Activities?" preview (it renders the activity itself), it must look right there too. Mark [phone].
+  WHY IT BROKE: the countdown was glued to " left" with .fixedSize(). iOS gives a countdown a LOT of room, so the row got wider than the card: the panda got pushed off the left edge and the timer off the right. The "your app" came from the fallback when Rilo doesn't know the app's name (Apple never tells Rilo it; only a name you typed for that app).
+  FIXED: the card is Rilo's cream, set both as the Live Activity tint AND as the view's own background (so the "Allow Live Activities?" preview and the lock screen can't show system yellow). Panda 54pt fully inside on the left with padding. Dark green Fredoka text (loaded from the app's own fonts; rounded system font if iOS can't load it). Title = the real app name, or "your locked apps" (never "your app"). The countdown gets its own line (no "..."), drawn by iOS to the same end time as the app. The line under it depends on the plan: total screen time "left today · all your apps together"; opens: circles + "left on this open"; block time "left, then it locks again". Dynamic Island compact/expanded/minimal use the same pieces.
+  NOT SEEN: the simulator here runs without a screen, so its screenshots don't draw Live Activities or the Dynamic Island. Debug flags to look on a phone/simulator: -liveactivity [-lakind daily|free] [-laname none].
 
 - [x] Final check + report
   RESULT: build passes (the CLAUDE.md command), FlowCheck 369 passed, 0 failed. Report below.
@@ -526,6 +529,8 @@ Branch: queue/1129-1637 (on top of queue/1129-1313). Nothing pushed. Build passe
 3. **Block time:** fully locked at bedtime (10pm-7am) and school hours (pass only). Any other time, every unlock is 15 min, as many as you want.
 
 **Needs your iPhone [phone]**
+- The new Live Activity look (cream card, panda inside, real name, countdown per plan). The simulator here can't draw it.
+- The "TOTAL SCREEN TIME" label on Home's real card (iOS only draws that card on a phone).
 - Picking each plan and seeing the real shield behave (tasks 1-3).
 - The Live Activity counting down the pool.
 - Deleting an event/reminder in the real Calendar and Reminders apps.

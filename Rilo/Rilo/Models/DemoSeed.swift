@@ -153,7 +153,11 @@ enum DemoSeed {
             rules.apps["youtube"] = SharedApp(mode: "limited", shielded: true, opensLeft: 2.5, minutesPerOpen: 15,
                                               lockKind: nil, opensPerDay: 3)
             RiloShared.rules = rules
-            let s = SharedSession(app: "youtube", kind: "open", minutes: 15, startedAt: RiloShared.nowMs - 260_000)
+            /* -lakind daily|free: the pool / block time look; -laname none: no name known */
+            let kind = arg("-lakind") ?? "open"
+            let key = arg("-laname") == "none" ? "app-123456789" : "youtube"
+            if kind != "open" { rules.apps["youtube"]?.mode = "free"; RiloShared.rules = rules }
+            let s = SharedSession(app: key, kind: kind, minutes: kind == "daily" ? 161 : 15, startedAt: RiloShared.nowMs - 260_000)
             let why = RiloLiveActivity.start(s, from: "debug")
             FileHandle.standardError.write(Data("[liveactivity] \(why ?? "started")\n".utf8))
         }

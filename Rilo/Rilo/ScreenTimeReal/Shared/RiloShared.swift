@@ -478,7 +478,7 @@ nonisolated struct RiloSessionAttributes: ActivityAttributes {
     /// left of TODAY ("1:32:00 left today"), not one open
     var dailyPool: Bool? = nil
 
-    var label: String { name ?? "your app" }
+    var label: String { name ?? "your locked apps" }
 }
 
 nonisolated enum RiloLiveActivity {

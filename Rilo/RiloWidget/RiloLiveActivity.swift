@@ -1,9 +1,10 @@
 import ActivityKit
+import CoreText
 import SwiftUI
 import WidgetKit
 
 /// The open's timer on the Lock Screen and in the Dynamic Island:
-/// Rilo, the app's name, "8:54 left". Started by the shield or by Rilo
+/// Rilo, the app's name, the countdown, and what it counts down. Started by the shield or by Rilo
 /// (RiloShared.swift, RiloLiveActivity). Tapping it opens Rilo, which lands
 /// on the relock screen ("done? relock it") while the open is running.
 /// The countdown is drawn by iOS (Text(timerInterval:)), so it ticks with
@@ -21,41 +22,48 @@ struct RiloSessionLiveActivity: Widget {
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RiloSessionAttributes.self) { context in
-            /* Lock Screen / banner: Rilo's cream card, ONE solid background
-               (it used to stack a gradient over the system tint), dark green
-               text either way the phone is set */
-            HStack(spacing: 14) {
-                rilo(context, size: 60)
-                VStack(alignment: .leading, spacing: 3) {
-                    /* the name on its own line, the countdown under it: a
-                       "1:29:42" never gets cut to "1:29..." */
-                    Text(context.attributes.dailyPool == true ? "all your apps" : context.attributes.label)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+            /* Lock Screen / banner (and the "Allow Live Activities?"
+               preview, which draws this same view): Rilo's cream card set
+               BOTH ways (the tint and the view's own background), so it's
+               never the system's yellow; the panda fully inside on the
+               left; the countdown on its own line. The countdown used to
+               be .fixedSize() next to " left": a timer Text asks for a LOT
+               of width, so the row got wider than the card, the panda was
+               pushed off the left edge and the timer off the right. */
+            HStack(alignment: .center, spacing: 12) {
+                rilo(context, size: 54)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title(context))
+                        .font(Self.fredoka(17))
                         .foregroundStyle(Self.ink)
                         .lineLimit(1)
-                    countdown(context, size: 24, color: Self.greenDeep)
-                    circles(context, color: Self.ink, size: 11)
-                    Text(note(context))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Self.ink2)
-                        .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                    countdown(context, size: 30, color: Self.greenDeep)
+                    HStack(spacing: 8) {
+                        circles(context, color: Self.ink, size: 10)
+                        Text(note(context))
+                            .font(Self.fredoka(13, semibold: true))
+                            .foregroundStyle(Self.ink2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 14)
             .padding(.horizontal, 16)
+            .background(Self.cream)
             .activityBackgroundTint(Self.cream)
             .activitySystemActionForegroundColor(Self.ink)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    rilo(context, size: 52).padding(.leading, 4)
+                    rilo(context, size: 50).padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(context.attributes.dailyPool == true ? "all your apps" : context.attributes.label)
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        Text(title(context))
+                            .font(Self.fredoka(15))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         countdown(context, size: 26, color: Self.green)
@@ -63,27 +71,56 @@ struct RiloSessionLiveActivity: Widget {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
+                    HStack(spacing: 8) {
                         circles(context, color: .white, size: 10)
-                        Spacer()
                         Text(note(context))
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .font(Self.fredoka(12, semibold: true))
                             .foregroundStyle(.white.opacity(0.8))
                             .lineLimit(1)
+                        Spacer(minLength: 0)
                     }
                 }
             } compactLeading: {
-                rilo(context, size: 24)
+                rilo(context, size: 22)
             } compactTrailing: {
                 timer(context)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(Self.fredoka(14))
                     .foregroundStyle(Self.green)
-                    .minimumScaleFactor(0.7)
-                    .frame(minWidth: 40, maxWidth: 66)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 58)
             } minimal: {
-                rilo(context, size: 22)
+                rilo(context, size: 20)
             }
         }
+    }
+
+    // MARK: Rilo's look
+
+    /// Fredoka, from the app's own bundle (the extension sits inside it:
+    /// Rilo.app/PlugIns/RiloWidgetExtension.appex), registered once.
+    /// If it can't be found, the rounded system font.
+    private static let fontsReady: Bool = {
+        let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        var any = false
+        for face in ["Fredoka-Bold", "Fredoka-SemiBold"] {
+            let url = app.appendingPathComponent(face + ".ttf")
+            if UIFont(name: face, size: 12) != nil { any = true; continue }
+            if FileManager.default.fileExists(atPath: url.path),
+               CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) { any = true }
+        }
+        return any
+    }()
+
+    static func fredoka(_ size: CGFloat, semibold: Bool = false) -> Font {
+        let face = semibold ? "Fredoka-SemiBold" : "Fredoka-Bold"
+        if fontsReady, UIFont(name: face, size: size) != nil { return .custom(face, size: size) }
+        return .system(size: size, weight: semibold ? .semibold : .bold, design: .rounded)
+    }
+
+    /// the app's real name; never "your app"
+    private func title(_ context: ActivityViewContext<RiloSessionAttributes>) -> String {
+        context.attributes.name.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+            ?? "your locked apps"
     }
 
     /// opens left today as circles: full, half, empty (limited apps only)
@@ -102,8 +139,8 @@ struct RiloSessionLiveActivity: Widget {
                     }
                     .frame(width: size, height: size)
                 }
-                Text("\(Self.opens(left)) left")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                Text("\(Self.opens(left)) opens")
+                    .font(Self.fredoka(12, semibold: true))
                     .foregroundStyle(color.opacity(0.8))
             }
             .accessibilityElement(children: .ignore)
@@ -130,33 +167,30 @@ struct RiloSessionLiveActivity: Widget {
 
     private func note(_ context: ActivityViewContext<RiloSessionAttributes>) -> String {
         if over(context) { return "rilo locked it again." }
-        return context.attributes.dailyPool == true ? "all your apps together. relock in rilo." : "open rilo to relock it when you're done."
+        if context.attributes.dailyPool == true { return "left today · all your apps together" }
+        if context.attributes.opensPerDay != nil { return "left on this open" }
+        return "left, then it locks again"
     }
 
     private func over(_ context: ActivityViewContext<RiloSessionAttributes>) -> Bool {
         context.isStale || context.state.endsAt <= Date()
     }
 
-    /// "8:54 left" (or "time's up")
+    /// the countdown alone on its line ("2:41:00"), or "time's up". Drawn
+    /// by iOS to the SAME end date as the app's session bar
     private func countdown(_ context: ActivityViewContext<RiloSessionAttributes>, size: CGFloat,
                            color: Color) -> some View {
         Group {
             if over(context) {
                 Text("time's up")
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    /* a timer Text takes all the width it can: keep " left"
-                       right after the numbers */
-                    timer(context).fixedSize()
-                    Text(context.attributes.dailyPool == true ? " left today" : " left")
-                        .font(.system(size: size * 0.62, weight: .semibold, design: .rounded))
-                }
+                timer(context)
             }
         }
-        .font(.system(size: size, weight: .bold, design: .rounded))
+        .font(Self.fredoka(size))
         .foregroundStyle(color)
         .lineLimit(1)
-        .minimumScaleFactor(0.6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func timer(_ context: ActivityViewContext<RiloSessionAttributes>) -> some View {
