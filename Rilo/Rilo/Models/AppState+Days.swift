@@ -110,6 +110,10 @@ extension AppState {
     /// every shield goes back up.
     func startFreshDay() {
         day = Storage.freshDay(dateKey)
+        /* yesterday's toasts don't follow them into today */
+        savedNote = nil
+        overNote = ""
+        if opens.date != dateKey { opens = OpenCounts(date: dateKey) }
         collectBorrow()
         screenTimeService.dayRolledOver(to: dateKey)
     }

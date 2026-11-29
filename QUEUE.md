@@ -66,8 +66,11 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   done when: FlowCheck covers and passes: early relock = 0.5, late relock = 1, reopen = fresh session, 3 quick reopens = 1.5, only 0.5 left = half session, emergency pass = half session, and Home circles + Live Activity text agree.
   checked: FlowCheck already had early relock ½, late relock 1, reopen = fresh 15 min, 3 quick reopens = 1½, only ½ left = 7.5 min, pass = half session; all pass. Added: Home's circles = the Live Activity's circles (both read the same opens-left number Rilo hands Screen Time); passes. Both say "2½ … left" the same way. No app bugs found.
 
-- [ ] Bug hunt: new day reset
+- [x] Bug hunt: new day reset
   done when: when the date changes (simulate it), opens, emergency passes, borrowed opens, today's screen time and the daily check-in question all reset correctly and nothing from yesterday leaks into today. FlowCheck test added.
+  checked: new FlowCheck test fills a whole "yesterday" (opens used, 2 passes, a borrow, 95 min used, open count, check-in done, toasts) then changes the date: all reset, check-in question comes back. 4 new checks pass.
+  fixed: yesterday's "relocked early" / "you said 10 min" toast could still show on the new day → cleared at midnight. Yesterday's open counts are now cleared at midnight too (before, they were only ignored).
+  no screenshot: logic only, nothing on screen changed.
 
 - [ ] Bug hunt: Plan tab
   done when: it only shows the user's real schedule, the edit button works, "tell rilo what to change" works and its field is above the keyboard, empty state looks good, no made-up items.

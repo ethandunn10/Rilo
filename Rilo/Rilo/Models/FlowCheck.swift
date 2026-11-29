@@ -497,6 +497,30 @@ enum FlowCheck {
         await settle(); await settle()
         ok("summary tapped mid-slide still lands home", state.screen == .home && state.dayResult == nil, "on \(state.screen)")
 
+        /* everything from yesterday, then the date changes: nothing leaks */
+        let yday = "2000-01-02"
+        let anApp = state.tracked.first ?? "tiktok"
+        state.day = DayState(date: yday, used: [anApp: 95], opensUsed: [anApp: 2.5], passes: 2,
+                             borrowed: BorrowedToday(app: anApp),
+                             lastSession: LastSession(app: anApp, endedAt: JS.nowMs - 60_000, mins: 10, charged: 1))
+        state.opens = OpenCounts(date: yday, counts: [anApp: 4])
+        UserDefaults.standard.set(yday, forKey: "rilo.dailyQ")
+        state.savedNote = SavedNote(app: anApp, mins: 5, cost: 0.5)
+        state.overNote = "you said 10 min."
+        if state.screen == .levelup { state.levelUpLater(); await settle() }
+        state.pendingSkin = nil
+        state.go(.home, dir: .back); await settle()
+        state.rollOverIfNeeded(); await settle()
+        ok("new day: opens, passes, borrowed, screen time all reset",
+           state.day.date == state.dateKey && state.day.opensUsed.isEmpty && state.passesUsedToday == 0
+           && state.day.borrowed == nil && state.day.used.isEmpty && state.usedTotalToday == 0
+           && state.day.lastSession == nil && state.opensUsedFor(anApp) == 0)
+        ok("new day: yesterday's open count doesn't count today", state.opensTakenToday(anApp) == 0)
+        ok("new day: the daily check-in question is back", state.dailyQuestionOpen)
+        ok("new day: yesterday's toasts are gone", state.savedNote == nil && state.overNote.isEmpty)
+        state.daySummaryDone(); await settle()
+        if state.screen == .levelup { state.levelUpLater(); await settle() }
+
         // MARK: saving + relaunch
         lines.append("— saving")
         state.saveNow()
