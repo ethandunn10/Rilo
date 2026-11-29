@@ -196,7 +196,82 @@ enum FocusField {
             let sorted = fields.sorted { $0.1 < $1.1 }.map(\.0)
             FileHandle.standardError.write(Data("[focusfield] \(sorted.count) fields, focusing #\(n)\n".utf8))
             if sorted.indices.contains(n) { sorted[n].becomeFirstResponder() }
+            /* -tapoutafter S: S seconds later, the same thing a tap outside does */
+            if let s = DemoSeed.arg("-tapoutafter").flatMap(Double.init) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + s) {
+                    windows.forEach { w in
+                        if w.gestureRecognizers?.contains(where: { $0.name == "rilo.tapOutside" }) == true { w.endEditing(true) }
+                    }
+                    FileHandle.standardError.write(Data("[focusfield] tapped outside\n".utf8))
+                }
+            }
         }
     }
 }
 #endif
+
+/// THE "the keyboard can always go away" rule, app-wide: while the keyboard
+/// is up, a tap anywhere that isn't a text field closes it (the tap still
+/// reaches the button under it), and dragging any scroll view down closes it
+/// too (`.scrollDismissesKeyboard(.interactively)` at the root). Installed
+/// once from RiloApp.
+@MainActor
+enum KeyboardDismiss {
+    private static var installed = false
+    private static let delegate = TapOutsideDelegate()
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillShowNotification,
+                                               object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { attach() }
+        }
+    }
+
+    /// the app's windows (never the keyboard's own) get one tap catcher each
+    private static func attach() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        for w in windows where !(w.gestureRecognizers ?? []).contains(where: { $0.name == "rilo.tapOutside" }) {
+            let tap = UITapGestureRecognizer(target: delegate, action: #selector(TapOutsideDelegate.tapped(_:)))
+            tap.name = "rilo.tapOutside"
+            tap.cancelsTouchesInView = false
+            tap.delegate = delegate
+            w.addGestureRecognizer(tap)
+        }
+    }
+
+    /// close the keyboard (send, done, tapping away)
+    static func close() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
+private final class TapOutsideDelegate: NSObject, UIGestureRecognizerDelegate {
+    @objc func tapped(_ g: UITapGestureRecognizer) { g.view?.endEditing(true) }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        /* taps in a field (moving the cursor, picking a word) keep it open */
+        var v = touch.view
+        while let cur = v {
+            if cur is UITextField || cur is UITextView { return false }
+            v = cur.superview
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
+extension View {
+    /// a multi-line field (axis: .vertical) puts a new line on return instead
+    /// of submitting, so the keyboard never closes. This makes return send.
+    func returnSends(_ text: Binding<String>, _ send: @escaping () -> Void) -> some View {
+        onChange(of: text.wrappedValue) { _, v in
+            guard v.contains("\n") else { return }
+            text.wrappedValue = v.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+            send()
+        }
+    }
+}

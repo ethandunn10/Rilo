@@ -21,6 +21,7 @@ struct PlanView: View {
     @State private var tell = ""
     @State private var thinking = false
     @State private var reply: String? = nil
+    @FocusState private var tellFocused: Bool
 
     var body: some View {
         let _ = state.followUpTick
@@ -41,6 +42,7 @@ struct PlanView: View {
                 .padding(.top, WebLayout.top(52))
                 .padding(.bottom, WebLayout.bottom(140))
             }
+            .scrollDismissesKeyboard(.interactively)
             .foregroundStyle(RC.ink)
             TabBar(active: "plan", skin: state.chosenRilo) { name in
                 if let s = Screen(rawValue: name) { state.go(s) }
@@ -208,7 +210,9 @@ struct PlanView: View {
                     .font(.fredoka(17, 600))
                     .lineLimit(1...3)
                     .submitLabel(.send)
+                    .focused($tellFocused)
                     .onSubmit(send)
+                    .returnSends($tell, send)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white))
@@ -234,6 +238,9 @@ struct PlanView: View {
 
     private func send() {
         let text = tell.trimmingCharacters(in: .whitespacesAndNewlines)
+        /* the keyboard goes either way, so the tab bar is back */
+        tellFocused = false
+        KeyboardDismiss.close()
         guard !text.isEmpty, !thinking else { return }
         thinking = true
         reply = nil

@@ -146,6 +146,7 @@ struct CheckInChatView: View {
                 .focused($typing)
                 .submitLabel(.send)
                 .onSubmit { answer(text) }
+                .returnSends($text) { answer(text) }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white))
