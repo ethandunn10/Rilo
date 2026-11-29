@@ -33,7 +33,7 @@ extension AppState {
         tracked.filter { settingOf($0).mode != .always && settingOf($0).mode != .blocked }
     }
 
-    /// the daily limit: the picked apps' pool (goal minus 1h, min 30m)
+    /// the daily limit: the picked apps' pool (their number, min 30m)
     var suggestedDailyMins: Int { startPlan.dailyMins }
 
     /// the open limit per app: pool / 15 / apps, 15 min each

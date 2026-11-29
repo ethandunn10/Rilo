@@ -12,8 +12,8 @@ extension AppState {
     var startMins: Int { Plan.hoursToMins(time.now != 0 ? time.now : 5) }
     /// the goal is one number they set: TOTAL screen time
     var goalMins: Int { Plan.hoursToMins(time.goal) }
-    /// what the PICKED apps get of it (THE PLAN RULES: goal minus 1h, at
-    /// least 30m; on the daily limit, the pool they set). Everything that
+    /// what the PICKED apps get of it (THE 3 PLANS: their number itself,
+    /// at least 30m; on the daily limit, the pool they set). Everything that
     /// measures the picked apps (Rilo's mood, the day's score, XP, the
     /// week bars) compares against THIS, never the whole goal.
     var appsGoalMins: Int {

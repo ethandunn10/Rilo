@@ -105,7 +105,7 @@ struct ProgressWeekCard: View {
             .frame(height: 120, alignment: .bottom)
             .tourTarget("progress-week")
 
-            Text("\(color.name) bars came in under \(Plan.fmtMins(Double(state.appsGoalMins))) on your apps (your \(Plan.fmtMins(Double(state.goalMins))) goal minus texts, school and music)")
+            Text("\(color.name) bars came in under \(Plan.fmtMins(Double(state.appsGoalMins))) on your apps (your daily number)")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink3)
                 .fixedSize(horizontal: false, vertical: true)

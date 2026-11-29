@@ -499,8 +499,9 @@ nonisolated enum RiloLiveActivity {
         let rule = RiloShared.rules.apps[session.app]
         let attrs = RiloSessionAttributes(app: session.app, name: RiloShared.userName(session.app),
                                           skin: RiloShared.widget?.skin ?? "original",
-                                          opensLeft: rule?.mode == "limited" ? rule?.opensLeft : nil,
-                                          opensPerDay: rule?.mode == "limited" ? rule?.opensPerDay : nil,
+                                          /* circles only on an open (never the daily pool) */
+                                          opensLeft: rule?.mode == "limited" && session.kind == "open" ? rule?.opensLeft : nil,
+                                          opensPerDay: rule?.mode == "limited" && session.kind == "open" ? rule?.opensPerDay : nil,
                                           dailyPool: session.kind == "daily" ? true : nil)
         let state = RiloSessionAttributes.ContentState(endsAt: session.endsAt)
         do {

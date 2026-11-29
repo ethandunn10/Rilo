@@ -137,7 +137,7 @@ extension YouView {
     private var goalCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             GoalStepper(time: state.time, setTime: { state.setGoal($0) }, floor: Plan.GOAL_FLOOR_HOURS)
-            Text("your total screen time. your apps get \(Plan.fmtMins(Double(state.appsGoalMins))) of it (the rest is for texts, school and music), and your plan follows it.")
+            Text("your total screen time on your locked apps, all together. your plan follows it.")
                 .font(.inter(12.5, 600))
                 .foregroundStyle(RC.ink2)
                 .fixedSize(horizontal: false, vertical: true)

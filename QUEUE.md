@@ -427,8 +427,11 @@ Whatever plan the user picks in onboarding is the plan that actually runs. Switc
   FIX: in onboarding the card on screen IS the plan (swiping picks it). Rilo re-building his opens (going back in onboarding, the goal stepper) no longer turns a daily/block time plan back into opens. Switching plans fully switches: a running session from the old plan ends right away, no carry-on. Opens are always 15 min each (Rilo's plan used to make some 10 min).
   TESTS: FlowCheck "the picked plan is the plan that runs": each of the 3 plans picked -> saved -> Home line -> unlock session -> nothing from the other plans, plus switching opens<->daily<->block time. 343 passed, 0 failed.
 
-- [ ] Total screen time plan works exactly like THE 3 PLANS #1
+- [phone] Total screen time plan works exactly like THE 3 PLANS #1
   done when: no opens/circles/15-min timer anywhere with this plan (Home, session bar, unlock screens, Live Activity, shield text, monitor). Session bar, Home and Live Activity all count down the same pool end date. Pool at 0 locks everything. FlowCheck tests.
+  FIXED: the pool is now the user's own number (3h = 3h a day for all locked apps together). The old "goal minus 1h for texts, school and music" is gone everywhere (plan card, You tab, Progress). The Live Activity never shows opens circles on a pool session. Checked: Home, unlock screen, timer note, shield text ("open rilo", no opens) and the monitor have no opens or 15-min timer on this plan. Session bar, Home and Live Activity all count to the same end time.
+  DECIDED: optional per-app caps were NOT added (they're optional and off by default; adding them is a new feature). Written down for later.
+  TESTS: FlowCheck "plan rules" + new checks (one end date, no opens/15 min anywhere, pool at 0 locks every app). 344 passed. Needs the phone: the shield staying up and the Live Activity countdown.
 
 - [ ] Opens plan and block time plan each work on their own
   done when: opens plan = opens + circles + 15 min sessions + half-open rules; block time = fully locked inside windows (emergency pass only), 15 min sessions outside. FlowCheck tests for each.

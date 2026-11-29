@@ -110,11 +110,9 @@ nonisolated enum Plan {
     }
 }
 
-/// THE PLAN RULES (Ethan, Nov 29): no gradual step-down, the plan is the
-/// goal from day 1. The goal is TOTAL screen time, but Rilo only locks the
-/// picked apps, and texts, school and music still count. So the picked
-/// apps SHARE the goal minus 1h (never under 30m): a 3h goal gives the
-/// locked apps 2h together.
+/// THE 3 PLANS (Ethan, Nov 29 evening; replaces "goal minus 1h"): the
+/// user's number IS the pool. A 3h number gives the locked apps 3h a day
+/// together (never under 30m).
 ///   daily limit  that pool, shared by every picked app
 ///   open limit   15 min an open; opens per app = pool / 15 / apps (min 1)
 ///   block time   locked at bedtime and school; 15 min an unlock otherwise
@@ -136,21 +134,15 @@ nonisolated struct StartPlan: Equatable, Sendable {
 
     static func make(goalHours: Double, apps: Int) -> StartPlan {
         let goal = max(15, Int((goalHours * 60).rounded()))
-        let pool = max(MIN_POOL, goal - OTHER_MINS)
+        let pool = max(MIN_POOL, goal)
         let n = max(1, apps)
         let opens = min(Limits.MAX_OPENS, max(1, (Double(pool) / Double(SESSION_MINS) / Double(n)).rounded()))
         return StartPlan(goalMins: goal, dailyMins: pool, opens: opens, minutesEach: SESSION_MINS, apps: n)
     }
 
-    /// "your goal is 3h. about 1h goes to texts, school and music, so your
-    /// locked apps get 2h together."
+    /// "one pool for all your apps. used up = locked till tomorrow."
     var why: String {
-        let g = Plan.fmtMins(Double(goalMins)), p = Plan.fmtMins(Double(dailyMins))
-        let rest = goalMins - dailyMins
-        if rest == StartPlan.OTHER_MINS {
-            return "your goal is \(g). about 1h goes to texts, school and music, so your locked apps get \(p) together."
-        }
-        return "your goal is \(g). texts, school and music count too, so your locked apps get \(p) together."
+        "one pool for all your apps. when it's used up, they lock till tomorrow."
     }
 
     /// "2h together is 8 opens of 15 min, so 4 each for your 2 apps."

@@ -813,6 +813,14 @@ enum FlowCheck {
         await unlockDaily(ruleApp)
         ok("unlock → breathing → a session on the POOL (2h), not 15 min",
            state.session.kind == "daily" && state.session.cap == 120, "\(state.session)")
+        ok("session bar, Home and the Live Activity count to ONE end date (the pool's)",
+           state.dailySessionEnd == state.session.startedAt + state.session.cap * 60_000
+           && state.dailyLimitLeft == 120 && state.homeStatus(ruleApp).hasPrefix("2h left today"),
+           "\(state.dailyLimitLeft) \(state.homeStatus(ruleApp))")
+        ok("daily: no opens, circles or 15-min anywhere (check-in line, Home, timer note)",
+           [state.homeStatus(ruleApp), state.homeStatus(otherApp)].allSatisfy { !$0.contains("open") && !$0.contains("15 min") }
+           && state.planApps.allSatisfy { state.settingOf($0).mode != .limited && state.sessionKind($0) == "daily" }
+           && state.planLine("daily").contains("2h a day") && !state.planLine("daily").contains("open"))
         state.finishSession(ruleApp, minutesUsed: 20); await settle()
         ok("relock after 20m → 1h 40m stays in the pool", state.dailyLimitLeft == 100
            && state.savedNote?.cost == 0, "\(state.dailyLimitLeft)")
@@ -975,24 +983,23 @@ enum FlowCheck {
         ok("a new install: 0 xp, level 1, no hobbies or goals picked for them",
            fresh.xp == 0 && fresh.level == 1 && fresh.about.on.isEmpty && fresh.time.now == 0)
         ok("rilo's pick is open limit for everyone", state.recommendedRule == "opens")
-        /* THE PLAN RULES: goal minus 1h for the locked apps together, no step-down */
+        /* THE 3 PLANS: their number IS the pool for the locked apps together, no step-down */
         let p3 = StartPlan.make(goalHours: 3, apps: 2)
-        ok("goal 3h, 2 apps → daily limit 2h together, 4 opens each × 15 min",
-           p3.dailyMins == 120 && p3.opens == 4 && p3.minutesEach == 15, "\(p3)")
-        ok("goal 3h → the why-line says so",
-           p3.why == "your goal is 3h. about 1h goes to texts, school and music, so your locked apps get 2h together.", p3.why)
+        ok("goal 3h, 2 apps → daily limit 3h together (not goal minus 1h), 6 opens each × 15 min",
+           p3.dailyMins == 180 && p3.opens == 6 && p3.minutesEach == 15, "\(p3)")
+        ok("the daily why-line: one pool, no made-up 'texts, school and music' hour",
+           p3.why.contains("one pool") && !p3.why.contains("texts"), p3.why)
         ok("goal 3h, 2 apps → the opens why-line adds up",
-           p3.opensWhy == "2h together is 8 opens of 15 min, so 4 each for your 2 apps.", p3.opensWhy)
-        let p3b = StartPlan.make(goalHours: 3, apps: 3)
-        ok("goal 3h, 3 apps → 3 opens each", p3b.opens == 3, "\(p3b)")
-        ok("goal 3h, 3 apps → 'about 3 each' (8 opens don't split evenly)",
-           p3b.opensWhy == "2h together is 8 opens of 15 min, so about 3 each for your 3 apps.", p3b.opensWhy)
-        ok("30m pool, 5 apps → every app gets at least 1", StartPlan.make(goalHours: 1, apps: 5).opensWhy.contains("at least 1"))
+           p3.opensWhy == "3h together is 12 opens of 15 min, so 6 each for your 2 apps.", p3.opensWhy)
+        let p3b = StartPlan.make(goalHours: 3, apps: 5)
+        ok("goal 3h, 5 apps → 2 opens each", p3b.opens == 2, "\(p3b)")
+        ok("goal 3h, 5 apps → 'about 2 each' (12 opens don't split evenly)",
+           p3b.opensWhy == "3h together is 12 opens of 15 min, so about 2 each for your 5 apps.", p3b.opensWhy)
+        ok("30m pool, 5 apps → every app gets at least 1", StartPlan.make(goalHours: 0.5, apps: 5).opensWhy.contains("at least 1"))
         let p1 = StartPlan.make(goalHours: 1, apps: 2)
-        ok("goal 1h → 30m pool minimum, 1 open each", p1.dailyMins == 30 && p1.opens == 1, "\(p1)")
-        ok("goal 1h → honest why (not 'about 1h')", !p1.why.contains("about 1h") && p1.why.contains("30m together"), p1.why)
+        ok("goal 1h → 1h pool, 2 opens each", p1.dailyMins == 60 && p1.opens == 2, "\(p1)")
         let p6 = StartPlan.make(goalHours: 6, apps: 3)
-        ok("goal 6h, 3 apps → 5h pool, 7 opens each", p6.dailyMins == 300 && p6.opens == 7, "\(p6)")
+        ok("goal 6h, 3 apps → 6h pool, 8 opens each", p6.dailyMins == 360 && p6.opens == 8, "\(p6)")
         ok("no step-down anywhere", !FeatureFlags.STEP_DOWN && state.stepPhase == nil
            && !p3.why.contains("week") && !p6.why.contains("drop"))
         ok("every plan card has a why-line", AppState.PLAN_KINDS.allSatisfy { !state.planWhy($0).isEmpty })
