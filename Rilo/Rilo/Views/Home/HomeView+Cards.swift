@@ -15,8 +15,13 @@ extension HomeView {
     /// the number). Without it, the locked-apps card below.
     @ViewBuilder var scoreCard: some View {
         if state.realScreenTime && RiloReportContext.installed {
-            ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
-                .frame(height: 64)
+            /* labeled: it's the WHOLE phone's time against the goal, not
+               the locked apps' pool */
+            VStack(alignment: .leading, spacing: 6) {
+                cardLabel("TOTAL SCREEN TIME")
+                ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
+                    .frame(height: 64)
+            }
                 .homeCard()
                 .tourTarget("score", radius: 22)
                 .rise(0.12, distance: 14, duration: 0.5)
@@ -34,6 +39,9 @@ extension HomeView {
         let over = used > goal
 
         return VStack(alignment: .leading, spacing: 0) {
+            /* Rilo's own count: only the apps it locks */
+            cardLabel("YOUR LOCKED APPS")
+                .padding(.bottom, 6)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(Plan.fmtMins(used))
                     .font(.fredoka(34, 700))
@@ -65,6 +73,15 @@ extension HomeView {
         .homeCard()
         .tourTarget("score", radius: 22)
         .rise(0.12, distance: 14, duration: 0.5)
+    }
+
+    /// the small caps label on a Home card ("DO THIS INSTEAD" style)
+    func cardLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.inter(11.5, 700))
+            .tracking(11.5 * 0.08)
+            .foregroundStyle(Color(hex: "#52715A"))
+            .accessibilityHidden(true)
     }
 
     // MARK: 3. one thing to do instead of picking the phone back up

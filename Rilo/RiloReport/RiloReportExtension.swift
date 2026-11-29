@@ -238,7 +238,7 @@ struct TotalTodayView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(Look.card)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Look.fmt(used)) of \(Look.fmt(goal)) on your phone today")
+            .accessibilityLabel(goal > 0 ? "total screen time, \(Look.fmt(used)) of \(Look.fmt(goal)) today" : "total screen time, \(Look.fmt(used)) today")
         } else {
             NoDataNote()
         }
