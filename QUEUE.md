@@ -120,8 +120,10 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   checked: set up a day (bamboo skin worn, 1 emergency pass, 1h 20m used, opens used, a running tiktok open), sent the app to the background, killed it, relaunched with no setup flags. Skin, pass, time, opens, name, picks all came back (screenshots/queue/restart-before.png / restart-after.png). Check-in answers and suggestions: covered by FlowCheck's save/reload check (passes). New flag -wear <skin>.
   phone: the running open (session bar) didn't come back in the simulator, but that's only demo mode: with real Screen Time the running open is kept in the shared App Group and Rilo puts the bar back on launch (showRunningShieldSession). Test on your iPhone: unlock an app, swipe Rilo away, reopen it, the session bar should still be counting down.
 
-- [ ] Bug hunt: all FlowCheck tests pass
+- [x] Bug hunt: all FlowCheck tests pass
   done when: every FlowCheck test passes. Any test that was wrong (not the app) is fixed and explained in one line.
+  result: FlowCheck 270/270 (with real and demo screen time), SettingsCheck all passed, SelfCheck all good.
+  tests that were wrong: (1) emergency pass breathing checks expected 30s, now 15s like you asked. (2) SettingsCheck's 5 paywall checks assumed payments were on; v1 has them off, so those only run when payments are on.
 
 - [ ] Bug hunt: words
   done when: every user-facing line in the app is lowercase Rilo voice, short, no typos, no "pro"/price/subscription talk, no dev words (debug, demo, probe, token). List anything you reworded.
