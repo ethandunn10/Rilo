@@ -61,6 +61,7 @@ import Foundation
 ///   -openbanner [-unlockapp k] / -savednote   Home's "you're all set" banner
 ///                    / "relocked early" toast (both go by themselves in 3s)
 ///   -apps N / -usedmins N   Home with N watched apps / that much used today
+///   -historydays N   progress with N past days of history
 ///   -toaststay       toasts/banners stay up (no 3s) for screenshots
 ///   -suggestions8    8 answered suggestions (what rilo knows shows 5);
 ///                    with -screen you -openknows -knowsbottom
@@ -203,6 +204,16 @@ enum DemoSeed {
         /* -usedmins N: today's screen time in the locked apps (over the goal) */
         if let m = arg("-usedmins").flatMap(Double.init) {
             state.day.used = ["tiktok": m * 0.6, "instagram": m * 0.4]
+        }
+        /* -historydays N: N past days scored (progress with 0 / 1 / 30) */
+        if let n = arg("-historydays").flatMap(Int.init) {
+            let cal = Calendar.current
+            state.history = (0..<max(0, n)).reversed().map { i in
+                let d = cal.date(byAdding: .day, value: -(i + 1), to: Date()) ?? Date()
+                let used = Double(90 + (i * 37) % 120)
+                return HistoryDay(date: JS.isoDay(d), used: used, goal: 150, hit: used <= 150)
+            }
+            state.streak = min(n, 4)
         }
         /* -savednote: Home's "relocked early. that cost half an open." toast */
         if arguments.contains("-savednote") {

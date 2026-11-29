@@ -78,8 +78,10 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   fixed: the empty state said "connect your calendar or tell rilo what's going on" with no way to do either (and "tell rilo" only exists on phones with Apple's on-device AI) → now "+ add something" and "connect calendar" buttons, and back from the calendar screen returns to plan.
   note: "tell rilo what to change" only shows on phones with Apple Intelligence, so the simulator can't show it; it sits in the scrolling page, so the keyboard pushes it up. Check on your iPhone.
 
-- [ ] Bug hunt: Progress tab
+- [x] Bug hunt: Progress tab
   done when: charts/bars scale right with 0 days, 1 day and 30 days of data; days-back bar scales with the number; nothing fake.
+  checked: 0, 1 and 30 days of history (new flag -historydays N), top and bottom (screenshots/queue/progress-*.png). Week bars scale to the tallest day, the "x of 7 under" count and the streak / days-under numbers follow the data. Nothing broken found.
+  note: "where your time goes" (4 apps at the same 1h 15m) is the demo-only estimate; it only shows with demo screen time, never in a real build.
 
 - [ ] Bug hunt: your rilo (skins)
   done when: level locks show correctly, wearing a skin works and sticks after restart, no "pro" anywhere.
