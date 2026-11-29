@@ -62,8 +62,9 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   note (not changed): strict mode offers "or borrow ½ an open from tomorrow" INSTEAD of the day's pass. The code does this on purpose (borrow and pass can't both be used), but AGENTS.md says strict = no borrowing. Your call.
   phone: the real shield → notification → rilo hand-off.
 
-- [ ] Bug hunt: opens math
+- [x] Bug hunt: opens math
   done when: FlowCheck covers and passes: early relock = 0.5, late relock = 1, reopen = fresh session, 3 quick reopens = 1.5, only 0.5 left = half session, emergency pass = half session, and Home circles + Live Activity text agree.
+  checked: FlowCheck already had early relock ½, late relock 1, reopen = fresh 15 min, 3 quick reopens = 1½, only ½ left = 7.5 min, pass = half session; all pass. Added: Home's circles = the Live Activity's circles (both read the same opens-left number Rilo hands Screen Time); passes. Both say "2½ … left" the same way. No app bugs found.
 
 - [ ] Bug hunt: new day reset
   done when: when the date changes (simulate it), opens, emergency passes, borrowed opens, today's screen time and the daily check-in question all reset correctly and nothing from yesterday leaks into today. FlowCheck test added.

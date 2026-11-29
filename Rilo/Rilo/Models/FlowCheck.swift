@@ -245,6 +245,19 @@ enum FlowCheck {
         state.overNote = ""
         state.savedNote = nil
         state.day.lastSession = nil
+        /* Home's circles and the Live Activity's come from the same number:
+           what Rilo hands Screen Time (the activity reads rules.opensLeft) */
+        if let demo = state.screenTimeService as? DemoScreenTimeService {
+            try? await Task.sleep(for: .milliseconds(150))
+            let left = state.availOf(app)
+            let total = state.totalOpensFor(app)
+            let home = Limits.circlesFor(total, state.opensUsedFor(app))
+            let shared = demo.rules.apps[app]
+            ok("opens: home circles = live activity circles (\(Limits.fmtOpens(left)) left)",
+               shared?.opensLeft == left
+               && Limits.circlesFor(shared?.opensPerDay ?? -1, (shared?.opensPerDay ?? 0) - (shared?.opensLeft ?? 0)) == home,
+               "home \(left)/\(total), shared \(shared?.opensLeft ?? -1)/\(shared?.opensPerDay ?? -1)")
+        }
 
         /* close tapped while the app-open slide is still running: the move
            home must still happen (it used to be dropped → stuck) */
