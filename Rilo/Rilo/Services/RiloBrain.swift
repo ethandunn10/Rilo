@@ -34,6 +34,8 @@ nonisolated struct PlanEdit: Equatable, Sendable {
     var add: [PlanItem] = []
     /// titles of THEIR items to remove
     var remove: [String] = []
+    /// the exact items to remove (PlanTell found them by their words)
+    var removeIds: [String] = []
     /// (title of one of their items, new "HH:MM")
     var move: [Move] = []
     var hobbies: [String] = []
@@ -42,6 +44,8 @@ nonisolated struct PlanEdit: Equatable, Sendable {
     nonisolated struct Move: Equatable, Sendable {
         var title: String
         var start: String
+        /// the exact item (PlanTell found it by its words)
+        var id: String? = nil
     }
 }
 

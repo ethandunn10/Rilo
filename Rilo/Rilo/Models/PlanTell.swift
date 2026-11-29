@@ -1,0 +1,256 @@
+import Foundation
+
+/// "tell rilo what to change" on the Plan tab, read by plain rules first:
+///   move aligners to 10      → the item whose WORDS match, to the time that
+///                              makes sense next to its current time (10:00pm)
+///   add homework 7-8         → a new item today, 7:00pm till 8:00pm
+///   delete practice          → gone
+/// Anything else goes to the on-device model (if the phone has one), and
+/// whatever comes back is checked the same way. When Rilo isn't sure which
+/// item or which time, he asks instead of guessing. His reply is written
+/// from the schedule AFTER the change, so he never says he did something he
+/// didn't.
+nonisolated enum PlanTell {
+    enum Outcome: Equatable {
+        /// do it
+        case edit(PlanEdit)
+        /// ask first ("did you mean change aligners at 10:00pm?"), do it on yes
+        case ask(String, PlanEdit)
+        /// just say this (couldn't find it, it's from the calendar, ...)
+        case say(String)
+    }
+
+    static let DIDNT_GET = "i didn't get that. try \u{201C}move homework to 7\u{201D}, \u{201C}add guitar 5-6\u{201D} or \u{201C}delete practice\u{201D}."
+
+    // MARK: reading the words
+
+    /// nil = not one of the simple shapes (ask the model, if there is one)
+    static func understand(_ raw: String, items: [TodayItem], nowMins: Int) -> Outcome? {
+        let t = normalize(raw)
+        if t.isEmpty { return .say(DIDNT_GET) }
+        let time = #"(noon|midnight|\d{1,2}(?::\d{2})?\s*(?:am|pm|a|p)?)"#
+
+        /* move <thing> to <time> */
+        if let m = JS.match(#"^(?:move|change|push|shift|reschedule|put)\s+(.+?)\s+(?:to|at|till|until|for)\s+"# + time + "$", t),
+           let what = m[1], let when = m[2] {
+            return move(what, when, items: items)
+        }
+        /* add <thing> [at|from] <time>[-<time>] */
+        if let m = JS.match(#"^(?:add|i have|i've got|ive got|i got|schedule|plan)\s+(.+?)\s+(?:at\s+|from\s+|@\s*)?"# + time
+                            + #"(?:\s*(?:-|to|till|until)\s*"# + time + ")?$", t),
+           let what = m[1], let when = m[2] {
+            return add(what, when, m.count > 3 ? m[3] : nil, nowMins: nowMins)
+        }
+        /* delete <thing> */
+        if let m = JS.match(#"^(?:delete|remove|cancel|drop|get rid of|take off|scrap)\s+(.+)$"#, t), let what = m[1] {
+            return remove(what, items: items)
+        }
+        return nil
+    }
+
+    static func normalize(_ s: String) -> String {
+        var t = s.lowercased()
+            .replacingOccurrences(of: "\u{2019}", with: "'")
+            .replacingOccurrences(of: "\n", with: " ")
+        t = JS.replaceAll(#"[.!?,"“”]+"#, in: t, with: "")
+        t = JS.replaceAll(#"\s+"#, in: t, with: " ")
+        t = JS.replaceAll(#"\s+(today|tonight|please|pls)$"#, in: t, with: "")
+        return t.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func move(_ what: String, _ when: String, items: [TodayItem]) -> Outcome {
+        switch match(what, in: items) {
+        case .none:
+            return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
+        case .many(let found):
+            let names = found.prefix(2).map { "\($0.title) at \(Addons.fmtClock($0.start))" }
+            return .say("which one? \(names.joined(separator: " or ")).")
+        case .one(let item):
+            if let no = readOnly(item) { return .say(no) }
+            let ref = item.start.map(Addons.toMins)
+            guard let r = resolve(when, near: ref, nowMins: nil) else { return .say(DIDNT_GET) }
+            let start = hhmm(r.mins)
+            let edit = PlanEdit(reply: "", move: [PlanEdit.Move(title: item.title, start: start, id: item.id)])
+            if !r.sure { return .ask("did you mean \(item.title) at \(Addons.fmtClock(start))?", edit) }
+            return .edit(edit)
+        }
+    }
+
+    private static func add(_ what: String, _ when: String, _ till: String?, nowMins: Int) -> Outcome {
+        /* "practice tuesdays 6-8" / "gym every mon and wed": the days it repeats on */
+        let dayRe = #"\b(?:on\s+|every\s+)?(mon|tues|tue|wednes|wed|thurs|thur|thu|fri|satur|sat|sun)(?:day)?s?\b(?:\s*(?:and|&)\s*)?"#
+        let keys = ["mon": "mon", "tue": "tue", "tues": "tue", "wed": "wed", "wednes": "wed", "thu": "thu", "thur": "thu",
+                    "thurs": "thu", "fri": "fri", "sat": "sat", "satur": "sat", "sun": "sun"]
+        let days = JS.matches(dayRe, what).compactMap { $0[1].flatMap { keys[$0] } }
+        var title = JS.replaceAll(dayRe, in: what, with: " ")
+        title = JS.replaceAll(#"^(a|an|my|some)\s+"#, in: title.trimmingCharacters(in: .whitespaces), with: "")
+        title = JS.replaceAll(#"\s+"#, in: title, with: " ").trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty, title.count <= 40, let s = resolve(when, near: nil, nowMins: nowMins) else { return .say(DIDNT_GET) }
+        var end: String? = nil
+        var sure = s.sure
+        var start = s.mins
+        if let till, let e = endTime(till, after: start, startText: when) {
+            end = hhmm(e.end)
+            /* "6-8pm": the pm on the end decides the start too */
+            if let fixed = e.start { start = fixed; sure = true }
+        }
+        var seen: [String] = []
+        for d in days where !seen.contains(d) { seen.append(d) }
+        let edit = PlanEdit(reply: "", add: [PlanItem(title: title, start: hhmm(start), end: end, days: seen)])
+        if !sure {
+            return .ask("did you mean \(title) at \(Addons.fmtClock(hhmm(start)))?", edit)
+        }
+        return .edit(edit)
+    }
+
+    private static func remove(_ what: String, items: [TodayItem]) -> Outcome {
+        switch match(what, in: items) {
+        case .none: return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
+        case .many(let found):
+            let names = found.prefix(2).map { "\($0.title) at \(Addons.fmtClock($0.start))" }
+            return .say("which one? \(names.joined(separator: " or ")).")
+        case .one(let item):
+            if let no = readOnly(item) { return .say(no) }
+            return .edit(PlanEdit(reply: "", remove: [item.title], removeIds: [item.id]))
+        }
+    }
+
+    /// calendar events and reminders are read only: Rilo never writes to
+    /// them (CalendarService), so he says where to change it instead
+    static func readOnly(_ item: TodayItem) -> String? {
+        switch item.source {
+        case .mine: return nil
+        case .calendar: return "\(item.title) is from your calendar, and rilo only reads it. change it in the calendar app and it'll update here."
+        case .reminder: return "\(item.title) is from reminders, and rilo only reads it. change it in the reminders app and it'll update here."
+        }
+    }
+
+    // MARK: which item
+
+    enum Match: Equatable { case none, one(TodayItem), many([TodayItem]) }
+
+    private static let FILLER: Set<String> = ["the", "my", "a", "an", "reminder", "reminders", "thing", "event",
+                                              "to", "for", "at", "of", "on", "it", "do", "go", "time", "today", "-", ":"]
+
+    static func words(_ s: String) -> [String] {
+        normalize(s).replacingOccurrences(of: ":", with: " ").split(separator: " ")
+            .map { String($0).trimmingCharacters(in: CharacterSet.punctuationCharacters) }
+            .filter { !$0.isEmpty && !FILLER.contains($0) }
+    }
+
+    /// same word, a plural, or a one-letter typo in a long word
+    static func same(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        let (s, l) = a.count <= b.count ? (a, b) : (b, a)
+        if s.count >= 3 && l.hasPrefix(s) && l.count - s.count <= 3 { return true }
+        if s.count >= 5 && abs(a.count - b.count) <= 1 && edits(a, b) <= 1 { return true }
+        return false
+    }
+
+    private static func edits(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        var prev = Array(0...b.count)
+        for i in 1...max(a.count, 1) where !a.isEmpty {
+            var cur = [i] + Array(repeating: 0, count: b.count)
+            for j in 1...max(b.count, 1) where !b.isEmpty {
+                cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+            }
+            prev = cur
+        }
+        return prev[b.count]
+    }
+
+    /// by its words, never "the first" or "the nearest" item
+    static func match(_ what: String, in items: [TodayItem]) -> Match {
+        let want = words(what)
+        guard !want.isEmpty else { return .none }
+        let scored: [(TodayItem, Double)] = items.map { item in
+            let have = words(item.title)
+            let hits = want.filter { w in have.contains { same(w, $0) } }.count
+            return (item, Double(hits) / Double(want.count))
+        }
+        let best = scored.map(\.1).max() ?? 0
+        guard best >= 0.5 else { return .none }
+        let top = scored.filter { $0.1 == best }.map(\.0)
+        return top.count == 1 ? .one(top[0]) : .many(top)
+    }
+
+    // MARK: which time
+
+    struct Time: Equatable { var mins: Int; var sure: Bool }
+
+    /// "10" next to a 9:00pm item → 10:00pm, sure. No am/pm and both are
+    /// about as close → not sure (Rilo asks). No item: the next one coming
+    /// up today, and 1-6 is always the afternoon/evening.
+    static func resolve(_ s: String, near ref: Int?, nowMins: Int?) -> Time? {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        if t == "noon" { return Time(mins: 720, sure: true) }
+        if t == "midnight" { return Time(mins: 0, sure: true) }
+        guard let m = JS.match(#"^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$"#, t),
+              let h = m[1].flatMap(Int.init) else { return nil }
+        let min = m[2].flatMap(Int.init) ?? 0
+        guard h <= 23, min <= 59 else { return nil }
+        if let ap = m[3] {
+            guard (1...12).contains(h) else { return nil }
+            let pm = ap.hasPrefix("p")
+            return Time(mins: (h % 12 + (pm ? 12 : 0)) * 60 + min, sure: true)
+        }
+        if h == 0 || h >= 13 { return Time(mins: h * 60 + min, sure: true) }
+        if h == 12 { return Time(mins: 720 + min, sure: ref == nil || abs((ref ?? 720) - 720) <= 360) }
+        let am = h * 60 + min, pm = am + 720
+        if let ref {
+            let da = abs(am - ref), dp = abs(pm - ref)
+            /* evening stays evening; a tie (6 next to noon) is a question */
+            if abs(da - dp) < 120 { return Time(mins: pm, sure: false) }
+            return Time(mins: da < dp ? am : pm, sure: true)
+        }
+        if h <= 6 { return Time(mins: pm, sure: true) }
+        let now = nowMins ?? 0
+        return Time(mins: now < am ? am : pm, sure: true)
+    }
+
+    /// the end of "7-8" / "6-8pm"; `start` is set when the end's am/pm
+    /// fixes the start's ("6-8pm" → 6:00pm)
+    static func endTime(_ s: String, after start: Int, startText: String) -> (end: Int, start: Int?)? {
+        guard let e = resolve(s, near: start, nowMins: nil) else { return nil }
+        var end = e.mins
+        var newStart: Int? = nil
+        let startHasAmPm = JS.test(#"(am|pm|a|p)$"#, startText) || startText == "noon"
+        if JS.test(#"(am|pm|a|p)$"#, s) && !startHasAmPm, let sh = JS.match(#"^(\d{1,2})"#, startText)?[1].flatMap(Int.init), sh <= 12 {
+            let pm = s.hasSuffix("pm") || s.hasSuffix("p")
+            let fixed = (sh % 12 + (pm ? 12 : 0)) * 60 + start % 60
+            if fixed < end { newStart = fixed }
+        }
+        let s0 = newStart ?? start
+        while end <= s0 && end + 720 < 24 * 60 + s0 { end += 720 }
+        guard end > s0, end < 24 * 60 else { return nil }
+        return (end, newStart)
+    }
+
+    static func hhmm(_ mins: Int) -> String {
+        let m = ((mins % 1440) + 1440) % 1440
+        return String(format: "%02d:%02d", m / 60, m % 60)
+    }
+
+    // MARK: checking what the model made
+
+    /// the model's changes, held to the same rules: its moves and removes
+    /// must match exactly one of their own items by its words
+    static func check(_ edit: PlanEdit, items: [TodayItem]) -> Outcome {
+        var out = PlanEdit(reply: "", add: edit.add, hobbies: edit.hobbies, goals: edit.goals)
+        for r in edit.remove {
+            guard case .one(let item) = match(r, in: items) else { continue }
+            if let no = readOnly(item) { return .say(no) }
+            out.remove.append(item.title); out.removeIds.append(item.id)
+        }
+        for m in edit.move {
+            guard case .one(let item) = match(m.title, in: items) else { continue }
+            if let no = readOnly(item) { return .say(no) }
+            out.move.append(PlanEdit.Move(title: item.title, start: m.start, id: item.id))
+        }
+        if out.add.isEmpty && out.remove.isEmpty && out.move.isEmpty && out.hobbies.isEmpty && out.goals.isEmpty {
+            return .say(DIDNT_GET)
+        }
+        return .edit(out)
+    }
+}

@@ -61,6 +61,9 @@ import Foundation
 ///   -openbanner [-unlockapp k] / -savednote   Home's "you're all set" banner
 ///                    / "relocked early" toast (both go by themselves in 3s)
 ///   -apps N / -usedmins N   Home with N watched apps / that much used today
+///   -planday         (with -screen plan) aligners, basketball, practice today;
+///                    -tell "<words>" types and sends it to "tell rilo" (with
+///                    -tellnow HH:MM as the time now)
 ///   -historydays N   progress with N past days of history
 ///   -wear <skin>     enough xp for that skin, wearing it
 ///   -toaststay       toasts/banners stay up (no 3s) for screenshots
@@ -201,6 +204,14 @@ enum DemoSeed {
         if let n = arg("-apps").flatMap(Int.init) {
             let all = ["tiktok", "instagram", "youtube", "snapchat", "x", "reddit"]
             state.apps = PickedApps(on: Dictionary(uniqueKeysWithValues: all.prefix(max(0, n)).map { ($0, true) }), extra: n > 5 ? ["reddit"] : [])
+        }
+        /* -planday: a Plan tab with change aligners, basketball and practice */
+        if flag("-planday") {
+            state.planItems = [
+                PlanItem(title: "basketball", start: "13:30", end: "15:00", date: state.dateKey),
+                PlanItem(title: "practice", start: "17:00", end: "18:30", date: state.dateKey),
+                PlanItem(title: "reminder: change aligners", start: "21:00", date: state.dateKey),
+            ]
         }
         /* -usedmins N: today's screen time in the locked apps (over the goal) */
         if let m = arg("-usedmins").flatMap(Double.init) {

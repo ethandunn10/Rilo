@@ -842,6 +842,66 @@ enum FlowCheck {
            state.planItems.contains { $0.title == "guitar" && $0.date == state.dateKey }
            && state.planItems.first { $0.title == "homework" }?.start == "17:30"
            && !state.planItems.contains { $0.title == "tomorrow thing" })
+
+        /* "tell rilo what to change": by the words, sensible times, asks when unsure */
+        lines.append("— tell rilo what to change")
+        let d = state.dateKey
+        func seedTell() {
+            state.planItems = [
+                PlanItem(title: "basketball", start: "13:30", end: "15:00", date: d),
+                PlanItem(title: "practice", start: "17:00", end: "18:30", date: d),
+                PlanItem(title: "reminder: change aligners", start: "21:00", date: d),
+            ]
+        }
+        func tell(_ t: String, now: Int = 15 * 60) async -> (PlanTell.Outcome, String) {
+            let out = await state.tellPlan(t, nowMins: now)
+            if case .edit(let e) = out { return (out, state.applyPlanEdit(e)) }
+            return (out, "")
+        }
+        func item(_ t: String) -> PlanItem? { state.planItems.first { $0.title.contains(t) } }
+        seedTell()
+        var r = await tell("move aligners to 10")
+        ok("move aligners to 10 → change aligners at 10:00pm (not basketball, not 13:30)",
+           item("aligners")?.start == "22:00" && item("basketball")?.start == "13:30"
+           && r.1 == "moved reminder: change aligners to 10:00pm.", r.1)
+        seedTell()
+        r = await tell("move practice to 6")
+        ok("move practice to 6 → 6:00pm, still an hour and a half long",
+           item("practice")?.start == "18:00" && item("practice")?.end == "19:30" && r.1.contains("6:00pm"), r.1)
+        seedTell()
+        r = await tell("add homework 7-8")
+        ok("add homework 7-8 → 7:00pm till 8:00pm today",
+           item("homework")?.start == "19:00" && item("homework")?.end == "20:00" && item("homework")?.date == d
+           && r.1 == "added homework at 7:00pm till 8:00pm.", r.1)
+        seedTell()
+        r = await tell("i have practice tuesdays 6-8pm")
+        ok("i have practice tuesdays 6-8pm → repeats on tue, 6:00pm till 8:00pm",
+           state.planItems.contains { $0.title == "practice" && $0.days == ["tue"] && $0.start == "18:00" && $0.end == "20:00" }, r.1)
+        seedTell()
+        r = await tell("delete basketball")
+        ok("delete basketball → gone, the rest stay", item("basketball") == nil && state.planItems.count == 2
+           && r.1 == "deleted basketball.", r.1)
+        seedTell()
+        r = await tell("asdf the purple sky")
+        ok("nonsense → rilo says he didn't get it, nothing changes",
+           r.0 == .say(PlanTell.DIDNT_GET) && state.planItems.count == 3)
+        r = await tell("move piano to 5")
+        ok("an item that isn't there → he says so, nothing moves",
+           { if case .say(let s) = r.0 { return s.contains("couldn't find") } ; return false }()
+           && item("practice")?.start == "17:00")
+        state.planItems = [PlanItem(title: "lunch", start: "12:00", date: d)]
+        r = await tell("move lunch to 6")
+        ok("6 next to a noon item: he asks (did you mean lunch at 6:00pm?) and changes nothing yet",
+           r.0 == .ask("did you mean lunch at 6:00pm?", PlanEdit(reply: "", move: [PlanEdit.Move(title: "lunch", start: "18:00",
+                       id: state.planItems[0].id)])) && item("lunch")?.start == "12:00")
+        state.planItems = [PlanItem(title: "homework", start: "16:00", date: d), PlanItem(title: "math homework", start: "19:00", date: d)]
+        r = await tell("move homework to 8")
+        ok("two items match equally → he asks which one",
+           { if case .say(let s) = r.0 { return s.hasPrefix("which one?") } ; return false }())
+        ok("times always read 10:00pm, never 22:00", Addons.fmtClock("22:00") == "10:00pm" && Addons.fmtClock("13:30") == "1:30pm")
+        ok("a model edit that names nothing real changes nothing",
+           PlanTell.check(PlanEdit(reply: "done!", move: [PlanEdit.Move(title: "soccer", start: "10:00")]), items: state.todayItems)
+           == .say(PlanTell.DIDNT_GET))
         state.planItems = items0
 
         /* round 6: learning about them, all on the phone */

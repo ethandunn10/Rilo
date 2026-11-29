@@ -21,6 +21,8 @@ struct PlanView: View {
     @State private var tell = ""
     @State private var thinking = false
     @State private var reply: String? = nil
+    /// Rilo isn't sure: "did you mean …?" and the change a yes makes
+    @State private var pending: PlanEdit? = nil
     @FocusState private var tellFocused: Bool
 
     var body: some View {
@@ -53,7 +55,15 @@ struct PlanView: View {
                 .keyboardSafe()
                 .presentationDetents([.medium, .large])
         }
-        .onAppear { state.reloadCalendar(); state.reloadReminders() }
+        .onAppear {
+            state.reloadCalendar(); state.reloadReminders()
+            #if DEBUG
+            if let t = DemoSeed.arg("-tell") {
+                tell = t
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { send() }
+            }
+            #endif
+        }
     }
 
     private var header: some View {
@@ -204,6 +214,20 @@ struct PlanView: View {
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.ink)
                     .fixedSize(horizontal: false, vertical: true)
+                if let edit = pending {
+                    HStack(spacing: 8) {
+                        Button {
+                            self.reply = state.applyPlanEdit(edit)
+                            pending = nil
+                        } label: { emptyButton("yes", filled: true) }
+                        .buttonStyle(.tap)
+                        Button {
+                            self.reply = "ok, nothing changed."
+                            pending = nil
+                        } label: { emptyButton("no", filled: false) }
+                        .buttonStyle(.tap)
+                    }
+                }
             }
             HStack(spacing: 8) {
                 TextField("tell rilo what to change", text: $tell, axis: .vertical)
@@ -244,15 +268,24 @@ struct PlanView: View {
         guard !text.isEmpty, !thinking else { return }
         thinking = true
         reply = nil
-        let today = state.todayItems
-        let context = state.brainContext
+        pending = nil
+        #if DEBUG
+        let now = DemoSeed.arg("-tellnow").map { Addons.toMins($0) }
+        #else
+        let now: Int? = nil
+        #endif
         Task { @MainActor in
-            /* the model gives up after 20s by itself (AppleIntelligenceBrain) */
-            if let edit = await state.brain.planEdit(text, today: today, context: context) {
+            /* the rules first; the model gives up after 20s by itself */
+            switch await state.tellPlan(text, nowMins: now) {
+            case .edit(let edit):
                 reply = state.applyPlanEdit(edit)
                 tell = ""
-            } else {
-                reply = "couldn't get that one. try again, or use edit."
+            case .ask(let question, let edit):
+                reply = question
+                pending = edit
+                tell = ""
+            case .say(let line):
+                reply = line
             }
             thinking = false
         }
