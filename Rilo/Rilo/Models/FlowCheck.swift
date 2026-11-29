@@ -838,6 +838,18 @@ enum FlowCheck {
         SuggestFeedback.lastShown = liked
         ok("never the same idea twice in a row", Profile.quickInstead(state.about) != liked)
         SuggestFeedback.lastShown = nil
+        /* "how rilo's suggestions went" keeps the 5 newest; an older 👎
+           leaves the list (and storage) but still stays away its week */
+        let keptScores = SuggestFeedback.scores, keptSkips = SuggestFeedback.skippedAt
+        SuggestFeedback.scores = [:]
+        let eight = (1...8).map { "keep-test \($0)" }
+        for (i, t) in eight.enumerated() { SuggestFeedback.record(t, done: i != 0); try? await Task.sleep(for: .milliseconds(3)) }
+        ok("suggestions list keeps only the last 5 (in storage too)",
+           SuggestFeedback.scores.count == 5 && Set(SuggestFeedback.scores.keys) == Set(eight.suffix(5))
+           && SuggestFeedback.recent(SuggestFeedback.scores).first?.key == eight.last)
+        ok("a dropped 👎 still hides for 7 days", SuggestFeedback.hiddenUntilLater(eight[0], now: JS.nowMs + 86_400_000))
+        SuggestFeedback.scores = keptScores
+        SuggestFeedback.skippedAt = keptSkips
         /* the 🌙 check-in that learns */
         let keepAbout = state.about
         var ciFresh = state.about

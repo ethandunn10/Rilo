@@ -12,7 +12,12 @@ nonisolated enum SuggestFeedback {
     nonisolated struct Score: Codable, Equatable, Sendable {
         var done = 0
         var skipped = 0
+        /// when it was last answered (ms); nil = saved before this existed
+        var at: Double? = nil
     }
+
+    /// "how rilo's suggestions went" keeps only this many, newest first
+    static let KEEP = 5
 
     /// a suggestion they said "ok" to, waiting for "did you do it?"
     nonisolated struct Pending: Codable, Equatable, Sendable {
@@ -75,14 +80,30 @@ nonisolated enum SuggestFeedback {
     static func record(_ text: String, done: Bool) {
         var all = scores
         var s = all[text] ?? Score()
+        let now = Date().timeIntervalSince1970 * 1000
         if done { s.done += 1 } else { s.skipped += 1 }
+        s.at = now
         all[text] = s
-        scores = all
+        scores = trimmed(all)
         if !done {
+            /* the 👎 week lives here, apart from the list, so it still
+               works after the list drops the idea */
             var at = skippedAt
-            at[text] = Date().timeIntervalSince1970 * 1000
-            skippedAt = at
+            at[text] = now
+            skippedAt = at.filter { now - $0.value < HIDE_MS }
         }
+    }
+
+    /// the KEEP newest (older ones are dropped from storage too)
+    static func trimmed(_ all: [String: Score]) -> [String: Score] {
+        guard all.count > KEEP else { return all }
+        let keep = recent(all).prefix(KEEP).map(\.key)
+        return all.filter { keep.contains($0.key) }
+    }
+
+    /// newest first
+    static func recent(_ all: [String: Score]) -> [(key: String, value: Score)] {
+        all.sorted { ($0.value.at ?? 0, $0.key) > ($1.value.at ?? 0, $1.key) }
     }
 
     static func forget(_ text: String) {

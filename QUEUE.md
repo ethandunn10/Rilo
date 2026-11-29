@@ -32,8 +32,9 @@ Rules for tonight: Ethan is asleep. Don't ask questions, make the call and write
   opens directly: instagram, tiktok, youtube, snapchat, x/twitter, reddit, discord, spotify, roblox, pinterest, facebook, whatsapp, threads, twitch, tumblr, bereal, telegram, messenger, linkedin, duolingo, netflix, hulu, disney+, prime video, max, minecraft, fortnite, pokémon go. Anything else, or a whole category, still shows the banner.
   test on phone: block instagram, open it (shield shows), open rilo → unlock → breathe → it should jump into instagram.
 
-- [ ] "how rilo's suggestions went" keeps only the last 5
+- [x] "how rilo's suggestions went" keeps only the last 5
   done when: on What rilo knows, that list shows only the 5 most recent suggestions (older ones are dropped from the list AND from storage, but their 👎 7-day hide still works). Screenshot with 8 seeded suggestions shows 5.
+  did: each answer now has a time; saving keeps only the 5 newest (older ones deleted from storage). The 👎 7-day hide is kept in its own list, so it still works. FlowCheck: 2 new checks pass. Shot: screenshots/queue/suggestions-last5.png (flags: -screen you -suggestions8 -openknows -knowsbottom)
 
 - [ ] Breathing times
   done when: normal unlock = 5s, strict mode unlock = 15s, any emergency pass (normal or strict) = 15s (was 30). FlowCheck tests updated and passing. Screenshot of the emergency pass breathing showing 15.

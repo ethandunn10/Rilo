@@ -41,7 +41,7 @@ struct AboutYouSettingsView: View {
                     calendarSection
                     patternsSection
                     sources
-                    suggestions
+                    suggestions.id("suggestions")
                 }
                 .padding(20)
             }
@@ -50,6 +50,9 @@ struct AboutYouSettingsView: View {
             .onAppear {
                 if DemoSeed.flag("-knowsscroll") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { proxy.scrollTo("facts", anchor: .top) }
+                }
+                if DemoSeed.flag("-knowsbottom") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { proxy.scrollTo("suggestions", anchor: .bottom) }
                 }
             }
             #endif
@@ -126,7 +129,8 @@ struct AboutYouSettingsView: View {
     }
 
     private var suggestions: some View {
-        let all = SuggestFeedback.scores.sorted { $0.value.done * 2 - $0.value.skipped > $1.value.done * 2 - $1.value.skipped }
+        /* the 5 newest (older ones were already dropped when saved) */
+        let all = Array(SuggestFeedback.recent(SuggestFeedback.scores).prefix(SuggestFeedback.KEEP))
         return VStack(alignment: .leading, spacing: 10) {
             Text("how rilo's suggestions went").font(.fredoka(17, 600))
             if all.isEmpty {

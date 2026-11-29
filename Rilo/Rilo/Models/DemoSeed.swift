@@ -60,6 +60,9 @@ import Foundation
 ///                    save; results in Documents/flowcheck.txt
 ///   -openbanner [-unlockapp k] / -savednote   Home's "you're all set" banner
 ///                    / "relocked early" toast (both go by themselves in 3s)
+///   -toaststay       toasts/banners stay up (no 3s) for screenshots
+///   -suggestions8    8 answered suggestions (what rilo knows shows 5);
+///                    with -screen you -openknows -knowsbottom
 ///   -notifynow       schedule the check-in reminder 5 seconds out
 ///   -askpermission   show the notification permission prompt
 ///   (no -screen)     a normal launch: whatever was saved comes back
@@ -179,6 +182,16 @@ enum DemoSeed {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(DemoSeed.toastDelay))
                 state.showOpenBanner(arg("-unlockapp") ?? "instagram")
+            }
+        }
+        /* -suggestions8: 8 answered suggestions (what rilo knows keeps 5);
+           the oldest is 👎'd so its 7-day hide can be checked */
+        if arguments.contains("-suggestions8") {
+            SuggestFeedback.clearAll()
+            for (i, t) in ["go for a walk", "read 10 pages", "text a friend", "stretch for 5 min",
+                           "draw something", "shoot some hoops", "make a snack", "tidy your desk"].enumerated() {
+                SuggestFeedback.record(t, done: i % 3 != 0)
+                Thread.sleep(forTimeInterval: 0.002)
             }
         }
         /* -savednote: Home's "relocked early. that cost half an open." toast */
