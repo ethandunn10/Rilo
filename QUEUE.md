@@ -131,5 +131,43 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   reworded tonight: "meet Rilo again" → "meet rilo again"; start over / delete pop-ups now lowercase rilo voice ("start over? this clears…", "delete all your data?", buttons "start over" / "delete"); Rilo's bubble "he's not thrilled" → "i'm not thrilled" (+2 more); "you said you'd rather:" → "or instead:"; creator mode line; plan empty state; "0 things you added yourself"; level 2 skin "pro band" → "sweatband".
   left alone: the Creator Mode screens are full of capitals and "demo" text, but they only exist with demo screen time (never in TestFlight/App Store). The "Cancel" buttons and iOS's own permission sheet stay iOS-style.
 
-- [ ] Final check + report
+- [x] Final check + report
   done when: build passes, all FlowCheck tests pass, and the report at the bottom of QUEUE.md lists in simple words: what got fixed, what needs Ethan's iPhone to prove ([phone]), what got blocked and why, and the 3 most important things to test first in the morning.
+
+## Report Nov 29
+
+Branch: queue/1129-0109 (not pushed). Build passes. FlowCheck 270/270, SettingsCheck all passed, SelfCheck all good.
+
+**What got fixed**
+- Toasts and banners: one shared toast everywhere. Goes by itself after 3s, tap or swipe clears it, never blocks a button after.
+- "you're all set for instagram. go open it 👋": one font, lowercase, no space before the period, one line (shrinks if needed).
+- Instagram opening directly: Rilo never knew which app a Screen Time pick was. Now the shield (which does see the name) teaches Rilo once, so after the breathing it jumps straight into the app. Works for ~28 apps (list under that task).
+- "how rilo's suggestions went" keeps only the last 5. Older 👎 ideas still stay hidden for 7 days.
+- Emergency pass breathing 30s → 15s (normal 5s, strict 15s were already right).
+- Onboarding: the typed "other" field now scrolls above the keyboard.
+- Home: Rilo says "i'm not thrilled" instead of "he's not thrilled". Fixed a gap in the session bar. Better line when no apps are picked.
+- Unlock: "you said you'd rather: plan tomorrow's practice?" → "or instead: …".
+- New day: yesterday's toasts and open counts no longer carry into today (new test).
+- Plan tab: the empty state now has "+ add something" and "connect calendar" buttons (before, it pointed at things you couldn't tap).
+- Skins: "pro band" → "sweatband" (name only).
+- Words: lowercase Rilo voice on the start over / delete pop-ups and "meet rilo again"; small wording fixes.
+- Check-in: "yoga" no longer counts as a "yes".
+- Tests: 2 tests were wrong (30s pass, paywall checks while payments are off); fixed. Added tests for last-5 suggestions, home vs Live Activity circles, new day reset and yes/no.
+
+**Needs your iPhone ([phone])**
+- Instagram opens directly: block instagram, open it once (shield shows), then unlock in rilo → breathe → it should land in instagram.
+- Home: the real screen time card (loading / no data).
+- Unlock flow: real shield → notification → rilo.
+- Restart: unlock an app, swipe rilo away, reopen: the session bar should still count down.
+- You: real calendar / reminders permission prompts.
+- "tell rilo what to change" on the plan tab (only on phones with Apple Intelligence).
+
+**Blocked / couldn't check**
+- iPhone SE: both SE simulators on this Mac are broken (apps never launch, even after a reset), so every check tonight was on the iPhone 17 size only. Nothing looked tight there, but SE wasn't proven.
+- Couldn't type a whole check-in conversation by hand in the simulator (logic is covered by tests).
+- Your call: strict mode offers "borrow ½ an open from tomorrow" instead of the pass. The code does this on purpose, but AGENTS.md says strict = no borrowing.
+
+**Test these 3 first in the morning**
+1. Instagram opens straight after the breathing (hit the shield once first).
+2. Emergency pass: breathing is 15s, and the "you're all set" / "relocked early" pop-ups vanish after 3s without blocking anything.
+3. On a small phone (or big text): onboarding's "other" field and the plan tab's "+ add something" sit above the keyboard.
