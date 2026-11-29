@@ -502,5 +502,40 @@ Whatever plan the user picks in onboarding is the plan that actually runs. Switc
 - [ ] Live Activity looks like Rilo and says the right thing
   done when: the lock screen Live Activity is no longer a yellow box saying "your app" with the panda half off the left edge and no timer. It must: use Rilo's cream background (set activityBackgroundTint explicitly + match in the view, never system yellow), dark green fredoka text, the panda fully inside the card on the left with padding, the REAL app name (e.g. "instagram", never "your app"; if the name can't be known, "your locked apps"), and the right countdown for the plan: total screen time -> pool left ("2h 41m left today"), opens -> this open's time left + opens left, block time -> session time left. Countdown uses the same end date as the app (Text(timerInterval:)), no "..." truncation. Dynamic Island compact/minimal/expanded match. Also check what shows inside the "Allow Live Activities?" preview (it renders the activity itself), it must look right there too. Mark [phone].
 
-- [ ] Final check + report
+- [x] Final check + report
+  RESULT: build passes (the CLAUDE.md command), FlowCheck 369 passed, 0 failed. Report below.
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, how each of the 3 plans works now (one line each), what needs Ethan's iPhone ([phone]), what got blocked and why, and the 3 most important things to test first.
+
+
+## Report Nov 29 (evening)
+Branch: queue/1129-1637 (on top of queue/1129-1313). Nothing pushed. Build passes, all 369 FlowCheck checks pass.
+
+**What got fixed**
+- **The big one:** you picked total screen time but got opens. On the plan page, swiping to a card only showed it; you had to tap the card, and the "tap to pick" was cut off. Now the card on screen in onboarding IS your plan.
+- Switching plans fully switches: the old plan's timer ends, nothing carries over, and bedtime/school that block time turned on go off again.
+- Total screen time is now your own number (3h = 3h for all your locked apps). The old "minus 1h for texts, school and music" is gone.
+- Plan cards are shorter and fit: title, big number, one line.
+- "tell rilo": "remove change aligners at 9:30pm" removes that one. Remove also deletes it in Calendar/Reminders, after asking once. Anything showing twice shows once.
+- Chat/check-in questions: chips now always answer the question, no orders pretending to be questions, and Rilo stops "hearing" hobbies inside other words ("using" was turning into music).
+- Audit: about 20 small fixes. The biggest: unlocking the same app again was a free reset; the lock screen said "no opens left" on total screen time; the XP bar sat almost full; the Live Activity named one app on the shared pool. The full list is under the audit task.
+
+**How each plan works now**
+1. **Total screen time:** one pool (your number) for all locked apps. Every unlock counts it down ("2h 41m left today"). Relocking early keeps the rest. At 0, everything locks till midnight (pass only). No opens, no circles, no 15-min timer.
+2. **Opens:** X opens per app, 15 min each, circles. Leaving by half costs ½, longer costs 1.
+3. **Block time:** fully locked at bedtime (10pm-7am) and school hours (pass only). Any other time, every unlock is 15 min, as many as you want.
+
+**Needs your iPhone [phone]**
+- Picking each plan and seeing the real shield behave (tasks 1-3).
+- The Live Activity counting down the pool.
+- Deleting an event/reminder in the real Calendar and Reminders apps.
+
+**Blocked / your call**
+- iPhone SE: the SE simulator still never finishes starting on this Mac. The plan page shrinks Rilo on small screens so it should fit, but I couldn't see it. Please check on a small phone.
+- Calendar permission text: the new wording is in nextsessions/OPEN-ASKS.md ("only changes an event when you ask it to"), and it covers deletes too. It's a 1-minute change in Xcode.
+- Optional per-app caps for total screen time: not built (optional, off by default).
+- Bigger audit items (week bars after skipped days, the 30-day cap, strict mode on bedtime toggles, the midnight bedtime reset, widget vs Home numbers) are written up in nextsessions/OPEN-ASKS.md.
+
+**Test these 3 first**
+1. Start over, go through onboarding, swipe to "total screen time" and press "let's do it". Home must say "3h left today · all your apps together" (no opens), and unlocking Instagram must count that down.
+2. Swipe to block time in onboarding, then back to total screen time. At 10pm your apps must NOT lock for bedtime.
+3. On the Plan tab, type "remove <a reminder> at <its time>". Say yes once, and it should be gone from the Reminders app too.
