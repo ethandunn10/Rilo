@@ -62,6 +62,7 @@ import Foundation
 ///                    / "relocked early" toast (both go by themselves in 3s)
 ///   -apps N / -usedmins N   Home with N watched apps / that much used today
 ///   -historydays N   progress with N past days of history
+///   -wear <skin>     enough xp for that skin, wearing it
 ///   -toaststay       toasts/banners stay up (no 3s) for screenshots
 ///   -suggestions8    8 answered suggestions (what rilo knows shows 5);
 ///                    with -screen you -openknows -knowsbottom
@@ -214,6 +215,13 @@ enum DemoSeed {
                 return HistoryDay(date: JS.isoDay(d), used: used, goal: 150, hit: used <= 150)
             }
             state.streak = min(n, 4)
+        }
+        /* -wear <skin>: enough xp for that skin, and wearing it (restart test) */
+        if let skin = arg("-wear") {
+            let lvl = Levels.skinInfo(skin).level
+            state.xp = Levels.LEVEL_XP[max(0, min(Levels.LEVEL_XP.count - 1, lvl - 1))] + 5
+            state.level = Levels.levelFor(state.xp)
+            state.chosenRilo = skin
         }
         /* -savednote: Home's "relocked early. that cost half an open." toast */
         if arguments.contains("-savednote") {

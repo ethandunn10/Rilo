@@ -115,8 +115,10 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   checked: searched the app and all extensions (not the debug-only test files) for !, try!, as!, fatalError and [0]/[1] indexes. No fatalError or try! anywhere. Loading the save uses a safe decode (a broken save falls back to a fresh start, no crash). Almost every ! is already behind a nil check.
   changed (just in case, none could crash today): Rilo's random line picker no longer assumes the list isn't empty (RiloLines), the animation keyframes helper no longer force-unwraps its last stop (Motion), and the plan builder's sort no longer force-unwraps app settings (MockAI). Build passes, FlowCheck passes.
 
-- [ ] Bug hunt: restart test
+- [phone] Bug hunt: restart test
   done when: set up a full day (picks, sessions, a pass, check-in answers, skin), kill and relaunch the app in the simulator, and everything is still there and correct.
+  checked: set up a day (bamboo skin worn, 1 emergency pass, 1h 20m used, opens used, a running tiktok open), sent the app to the background, killed it, relaunched with no setup flags. Skin, pass, time, opens, name, picks all came back (screenshots/queue/restart-before.png / restart-after.png). Check-in answers and suggestions: covered by FlowCheck's save/reload check (passes). New flag -wear <skin>.
+  phone: the running open (session bar) didn't come back in the simulator, but that's only demo mode: with real Screen Time the running open is kept in the shared App Group and Rilo puts the bar back on launch (showRunningShieldSession). Test on your iPhone: unlock an app, swipe Rilo away, reopen it, the session bar should still be counting down.
 
 - [ ] Bug hunt: all FlowCheck tests pass
   done when: every FlowCheck test passes. Any test that was wrong (not the app) is fixed and explained in one line.
