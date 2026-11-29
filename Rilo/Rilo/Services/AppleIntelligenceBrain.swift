@@ -31,6 +31,7 @@ final class AppleIntelligenceBrain: RiloBrain {
     ask at most one short follow-up question at a time.
     never give medical, diet, weight or mental health advice. never ask for addresses, passwords or other private details.
     only use facts you were given or that they told you. don't make things up about them.
+    never say you did something (moved, added, saved, locked) unless the app really did it. you can't change their apps, calendar or reminders yourself.
     """
 
     // MARK: RiloBrain

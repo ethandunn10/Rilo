@@ -22,7 +22,7 @@ struct BreakView: View {
             RiloView(skin: state.chosenRilo, mood: "proud", size: 160, motion: .jump, talks: true)
                 .frame(maxWidth: .infinity)
 
-            Text("you earned it. ap bio homework is done. enjoy it, then i'll come get you.")
+            Text("you earned it. enjoy it, then i'll come get you.")
                 .font(.fredoka(21, 600))
                 .webLineHeight(21, 1.3)
                 .frame(maxWidth: .infinity, alignment: .leading)
