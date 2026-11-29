@@ -148,19 +148,15 @@ struct AboutYouView: View {
                     .foregroundStyle(RC.ink2)
                 if askHome {
                     title("can you practice at home?")
-                    HStack(spacing: 10) {
-                        chip("yes", on: false) { setHome(true) }
-                        chip("no", on: false) { setHome(false) }
-                    }
+                    OptionTiles(options: [.init(id: "yes", label: "yes", emoji: "👍"), .init(id: "no", label: "no", emoji: "👎")],
+                                picked: { _ in false }, onTap: { setHome($0 == "yes") })
                 } else {
                     title(t.ask)
                     if t.multi { sub("pick any") }
-                    ChipFlow(spacing: 8) {
-                        ForEach(t.options, id: \.self) { o in
-                            chip(o, on: (about.details[t.id] ?? []).contains(o)) { pick(o, in: t) }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
+                    OptionTiles(options: t.options.map { .init(id: $0, label: $0, emoji: OptionTiles.emoji($0)) },
+                                columns: t.options.count <= 3 ? t.options.count : (t.options.count == 4 ? 2 : 3),
+                                picked: { (about.details[t.id] ?? []).contains($0) },
+                                onTap: { pick($0, in: t) })
                 }
                 Text("\(card + 1) of \(followUps.count)")
                     .font(.fredoka(14, 600))
@@ -278,20 +274,6 @@ struct AboutYouView: View {
 
     private func sub(_ s: String) -> some View {
         Text(s).font(.fredoka(16, 600)).foregroundStyle(RC.ink2)
-    }
-
-    private func chip(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(.fredoka(18, 600))
-                .foregroundStyle(on ? .white : RC.ink)
-                .padding(.horizontal, 18)
-                .frame(minHeight: 48)
-                .background(Capsule().fill(on ? RC.greenDeep : .white))
-                .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
-        }
-        .buttonStyle(.tap)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func textField(_ placeholder: String, save: @escaping (String) -> Void) -> some View {

@@ -13,8 +13,8 @@ struct WhyTiles: View {
     var body: some View {
         let a = state.about
         let own = a.whys.filter { !AboutModel.WHYS.contains($0) }
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compact ? 8 : 10), count: columns),
-                  spacing: compact ? 8 : 10) {
+        /* centered: a short last row sits in the middle */
+        CenteredGrid(columns: columns, spacing: compact ? 8 : 10) {
             ForEach(AboutModel.WHYS + own, id: \.self) { w in
                 let on = a.whys.contains(w)
                 tile(AboutModel.WHY_EMOJI[w] ?? "✏️", w, on: on) {
