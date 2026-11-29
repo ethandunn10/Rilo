@@ -100,7 +100,8 @@ struct AboutYouSettingsView: View {
                 var c = state.calendar; c.on = false; state.calendarSet(c)
             }
             source("checklist", "reminders", on: rem) { state.remindersOn = false }
-            Text("\(state.planItems.count) thing\(state.planItems.count == 1 ? "" : "s") you added yourself (edit them on the plan tab)")
+            Text(state.planItems.isEmpty ? "nothing you added yourself yet. add things on the plan tab."
+                 : "\(state.planItems.count) thing\(state.planItems.count == 1 ? "" : "s") you added yourself (edit them on the plan tab)")
                 .font(.fredoka(14, 500))
                 .foregroundStyle(RC.ink2)
             if !cal || !rem {

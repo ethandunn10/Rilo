@@ -94,8 +94,10 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   fixed: SettingsCheck had 5 failures, all testing the paywall, which is switched off in v1 (the test was wrong, not the app). Those checks now only run when payments are on, plus 2 new checks that the paywall never opens. Creator mode's line was capitalized and dry → "posting isn't scrolling. turn it on for a home button that times posting or research on its own."
   phone: real calendar/reminders permission prompts.
 
-- [ ] Bug hunt: What rilo knows
+- [x] Bug hunt: What rilo knows
   done when: one page only; tiles, why, things you told rilo, calendar, patterns and last-5 suggestions all show; edit/delete works and survives restart; empty states read well.
+  checked: full and empty versions, top to bottom (screenshots/queue/knows-*.png). One page; tiles, follow-ups, why, things you told rilo, calendar, patterns, schedule sources and the last 5 suggestions all show. Edits live in the saved state (FlowCheck's save/reload check passes).
+  fixed: "0 things you added yourself (edit them on the plan tab)" → "nothing you added yourself yet. add things on the plan tab."
 
 - [ ] Bug hunt: check-in + chat
   done when: a full check-in goes question → follow-ups → "here's what i got" → done with no repeats, no parroting, chips only on matching questions, answers saved to What rilo knows; chat after that says "anything else on your mind?". Fields above the keyboard on SE.
