@@ -184,7 +184,7 @@ extension AppState {
         setUnlockStep(.open, "breathed \(breatheWait)s")
         /* done: unlock it and start the timer now */
         let app = unlockApp
-        checkInOpen(app)
+        guard checkInOpen(app) else { jump(to: .checkin); return }
         /* straight INTO the app when Rilo knows its URL scheme (no
            canOpenURL: that needs every scheme listed in Info.plist; open()'s
            own result says if it worked). Rilo goes home underneath either
@@ -227,10 +227,20 @@ extension AppState {
     /// open (the app's minutes, or 5 for "5 more"; or the emergency pass),
     /// the shield comes off and the timer starts. Rilo stays on "you're
     /// in" (no jump to the timer screen); they switch back to the app.
-    func checkInOpen(_ app: String) {
+    @discardableResult
+    func checkInOpen(_ app: String) -> Bool {
         guard unlockStep == .open, let reason = unlockReason else {
             UnlockLog.add("open tap ignored on \(unlockStep)")
-            return
+            return false
+        }
+        /* the time ran out during the breathing (the pool, the opens, a
+           window started): no open spent, back to the locked screen */
+        if !unlockIsPass && (lockOf(app).locked || planOpenMinutes(app) <= 0
+                             || (settingOf(app).mode == .limited && availOf(app) <= 0)) {
+            UnlockLog.add("ran out during the breathing: back to locked")
+            setUnlockStep(.unlock, "nothing left to open")
+            unlockReason = nil
+            return false
         }
         /* another app's open still running (instagram, while youtube is being
            unlocked): relock and charge it first, so it's never silently
@@ -257,6 +267,7 @@ extension AppState {
         UnlockLog.add("unlocked \(Int(minutes)) min\(unlockIsPass ? " (pass)" : ""), timer started")
         unlockReason = nil
         unlockIsPass = false
+        return true
     }
 
     /// minutes this open got ("you've got 10 min")
@@ -289,12 +300,23 @@ extension AppState {
     }
 
     /// xp for not opening it, the first few times a day (check-in or shield)
-    func neverMindWin() {
+    func neverMindWin() { winXp(Self.NEVER_MIND_XP) }
+
+    /// xp for saying no (never mind, "i'm going", "put it down"…): the
+    /// first few a day only, all of them together, so it can't be farmed
+    func winXp(_ amount: Int) {
         let d = UserDefaults.standard
-        let today = d.string(forKey: "rilo.neverMind.date") == dateKey ? d.integer(forKey: "rilo.neverMind.count") : 0
-        if today < Self.NEVER_MIND_XP_PER_DAY { awardXp(Self.NEVER_MIND_XP) }
+        let today = winsToday
+        if today < Self.NEVER_MIND_XP_PER_DAY { awardXp(amount) }
         d.set(dateKey, forKey: "rilo.neverMind.date")
         d.set(today + 1, forKey: "rilo.neverMind.count")
     }
+
+    var winsToday: Int {
+        let d = UserDefaults.standard
+        return d.string(forKey: "rilo.neverMind.date") == dateKey ? d.integer(forKey: "rilo.neverMind.count") : 0
+    }
+    /// saying no still pays xp today
+    var winXpLeft: Bool { winsToday < Self.NEVER_MIND_XP_PER_DAY }
 }
 

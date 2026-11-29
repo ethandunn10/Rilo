@@ -30,7 +30,7 @@ struct TiredView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("try this").eyebrow(Color(hex: "#C8CDF0"))
                 Text("phone face down, 10 min").font(.fredoka(24, 600))
-                Text("lie down, music on, eyes closed · +20 xp")
+                Text("lie down, music on, eyes closed · +5 xp")
                     .font(.inter(14, 600))
                     .foregroundStyle(Color(hex: "#D9DCF2"))
             }

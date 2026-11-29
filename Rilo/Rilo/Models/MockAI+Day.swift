@@ -94,7 +94,7 @@ extension MockAI {
         if let goal = goals.first, options.count < 3 {
             options.append(PushBackOption(id: "goal", label: "ten minutes on \(goal)", sub: "you said that's the plan"))
         }
-        options.append(PushBackOption(id: "break", label: "just put it down", sub: "no task, no points. still counts."))
+        options.append(PushBackOption(id: "break", label: "just put it down", sub: "no task. still counts."))
 
         let lead: String
         if reason == "bored" {

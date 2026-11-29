@@ -330,8 +330,27 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
   Not changed (written down): "rilo's pick" is open limit for everyone (it's his general pick, not personal; Ethan's call if it should depend on answers). The chat brain's "age: 13 or older" stays (Rilo is 13+). iOS only reports picked-app time in 15-min steps up to 8h. Days the app is never opened leave no gap in the bars (needs a bigger history change). GoalPick's "rilo suggests" is half their own estimate (honest). RiloReport's week-average scenes are built but unused.
   Shots: screenshots/queue/real-*.png. FlowCheck 307/307.
 
-- [ ] Agent audit: every option does what it says
+- [x] Agent audit: every option does what it says
   done when: subagents went through every button, toggle, picker and setting in the app and checked it really changes what it claims (plans, limits, strict mode, breathing, calendar connect, notifications, skins, themes, what rilo knows edits). Anything that does nothing gets wired up or removed. List under this task.
+  How: the same 12 agents also traced every button, toggle, picker and setting into the code. What did nothing (or something else), and what I did:
+  - SHIELDS (big one) → the Screen Time monitor dropped the shield at midnight and after bedtime/school on daily limit + block time, so apps opened with no check-in until Rilo was opened → always shielded, same rule as the app.
+  - Strict "how long?" (1 day / 3 days / 1 week) → saved, never ended strict → it now really ends then (and Home's "lock it down for a week" too). Strict "when?" (school / after 10pm) → did nothing → removed (strict is all day).
+  - Strict "24 hours to loosen anything" → you could dodge it by switching plan cards or raising the daily limit → both blocked in strict, with a line saying so.
+  - Your limits on daily limit / block time → offered per-app opens that fought the plan → only "blocked" there, plus what the plan gives the app.
+  - Daily goal stepper (You, and going back in onboarding) → changed a number, never the plan → the plan's pool and opens follow the goal (in strict, a looser plan waits). Changing apps mid-onboarding refits too.
+  - Focus block → never switched off, and locked again every morning until that time; one started late at night never locked → it ends at a real time, once.
+  - Night check-in "put it in tomorrow's plan" → tasks went nowhere → real Plan items for tomorrow (see task above).
+  - Home "do this instead" (chevron) → only opened the Plan tab → tapping takes the idea ("on it. i'll ask how it went later.") and the "did you do it?" follow-up comes. Same for "i'm going" on the bored screen.
+  - Running out of opens/pool during the breathing → still counted an open and launched a shielded app, then the old pop-up → no open spent, back to the locked screen with the pass.
+  - "never mind (+xp)" after 3 a day → no xp → says just "never mind". All "no" buttons (never mind, i'm going, put it down, tired) share one 3-a-day xp cap (they could be farmed).
+  - "using your one pass?" in normal mode (unlimited) → "using a pass?" (strict keeps "one"). Tired "+20 xp" → +5 (what it gives). "just put it down: no points" → it gives 5, copy fixed. Strict table "loosening: instant" → "asks first" (it does).
+  - New-rilo celebration → skipped after the day summary/sessions → shows. The +500 "plan fits" bonus paid every week → step-down only, once.
+  - "delete all my data" → left the picked apps, app names and usage in the App Group → wiped too, shields come down.
+  - Daily chat check-in → +5 xp every time it was opened with nothing to ask → only when he asked. Facts: saving an empty one didn't forget it, editing left the old one to come back → fixed. ✕ on a suggestion kept it hidden 7 days → really forgotten. 4th "your own reason" was silently dropped → says "that's 3. tap one off".
+  - Plan editor: an end before the start → dropped. Plan tab now reloads Calendar/Reminders when you come back to Rilo.
+  - Night check-in card said "he asks at 9pm" with notifications off → says to turn them on. Live Activity said "tap to relock" (it opens Rilo) → "open rilo to relock it".
+  Left as is (written down): bedtime/school toggles in strict mode are still instant (needs the pending-change system for schedules); moving a repeating item of your own moves every day it repeats on; dead code nobody can reach (old shield unlock path, old RiloReport-files copy, unused tour branch) left alone; two skins unlocked at once only celebrates the second.
+  FlowCheck 307/307, SettingsCheck 27/27, SelfCheck all good. Shot: screenshots/queue/options-limits-daily.png.
 
 - [ ] Full bug hunt again
   done when: tapped through every screen on iPhone SE + 15 Pro (every button, sheet, field, tab), fixed anything broken, stuck, cut off, off-center, ugly or confusing. One-line list of fixes.

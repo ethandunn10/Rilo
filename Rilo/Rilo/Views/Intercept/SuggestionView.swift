@@ -54,7 +54,11 @@ struct SuggestionView: View {
             Spacer(minLength: 0)
 
             VStack(spacing: 8) {
-                PillButton(title: "i'm going", height: 56) { state.suggestionSaidNo() }
+                PillButton(title: "i'm going", height: 56) {
+                    /* the idea they took: "did you do it?" later, and it counts for ranking */
+                    state.suggestionAccepted(s.task)
+                    state.suggestionSaidNo()
+                }
                 Button { state.startSession(Double(minutes), reason: "bored") } label: {
                     Text("give me \(minutes) minutes")
                         .font(.fredoka(18, 600))

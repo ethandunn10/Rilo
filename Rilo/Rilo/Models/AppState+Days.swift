@@ -45,7 +45,9 @@ extension AppState {
             offerStepDown(nextProgram.week, finished: finished)
             leanDays = 0
             /* once the plan fits and they're living in it, stop tightening */
-            if finished {
+            /* (only with the step-down, and only the once: it used to pay
+               500 every week once step.done was saved) */
+            if finished && FeatureFlags.STEP_DOWN && !step.done && !repeated {
                 gained += Plan.PLAN_BONUS
                 step.done = true
                 step.status = "idle"
@@ -198,7 +200,12 @@ extension AppState {
         if let id = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: id)
         }
+        /* and the App Group Rilo shares with its extensions: the picked
+           apps (Screen Time selection), learned app names, today's usage */
+        AppGroup.defaults.removePersistentDomain(forName: AppGroup.id)
         startOver()
+        /* no plan any more: every shield comes down */
+        syncScreenTime(force: true)
     }
 
     // MARK: start over

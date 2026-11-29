@@ -35,8 +35,11 @@ struct HomeInsteadCard: View {
         .homeCard()
     }
 
+    /// tapping the idea takes it: "did you do it?" comes later (it used to
+    /// just open the Plan tab and record nothing)
     private func card(label: String, title: String, note: String?) -> some View {
-        Button { state.go(.plan) } label: {
+        let taken = { _ = state.followUpTick; return SuggestFeedback.pending?.text == title }()
+        return Button { if !taken { state.suggestionAccepted(title) } } label: {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(label)
@@ -48,7 +51,7 @@ struct HomeInsteadCard: View {
                         .foregroundStyle(RC.ink)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let note {
+                    if let note = taken ? "on it. i'll ask how it went later." : note {
                         Text(note)
                             .font(.fredoka(14, 500))
                             .foregroundStyle(RC.ink2)
@@ -56,13 +59,14 @@ struct HomeInsteadCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
+                Image(systemName: taken ? "checkmark.circle.fill" : "hand.thumbsup.fill")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(Color(hex: "#1F6B2E"))
                     .accessibilityHidden(true)
             }
         }
         .buttonStyle(.tap)
+        .accessibilityHint(taken ? "" : "tap to take this idea")
     }
 
     private func followUp(_ text: String) -> some View {

@@ -35,7 +35,8 @@ struct AboutTilesEditor: View {
                 if let t = AboutModel.tile(id) { details(t, a) }
             }
             Text("why less screen time").font(.fredoka(17, 600)).padding(.top, 4)
-            Text("up to 3").font(.fredoka(13, 500)).foregroundStyle(RC.ink2)
+            Text(state.about.whys.count >= About.MAX_WHYS ? "that's 3. tap one off to add your own."
+                 : "up to 3").font(.fredoka(13, 500)).foregroundStyle(RC.ink2)
             WhyTiles(columns: 3, compact: true)
             field("your own reason", text: $typedWhy) { w in
                 var n = state.about

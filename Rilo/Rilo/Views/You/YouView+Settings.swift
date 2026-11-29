@@ -127,7 +127,8 @@ extension YouView {
                             .accessibilityAddTraits(.isHeader)
                         Text(state.checkedInToday
                              ? "done for today. tomorrow is planned."
-                             : "he asks at \(Addons.fmtClock(at)).")
+                             : RiloShared.notificationsOn ? "he asks at \(Addons.fmtClock(at))."
+                             : "at \(Addons.fmtClock(at)). turn on notifications so he can ask.")
                             .font(.inter(13, 600))
                             .foregroundStyle(RC.ink2)
                     }

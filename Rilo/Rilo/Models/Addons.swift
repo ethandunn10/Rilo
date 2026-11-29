@@ -110,7 +110,7 @@ nonisolated enum Addons {
                 return ScheduleLock(locked: true, kind: "school", until: school.to)
             }
         }
-        if let focus, focus.on, !focus.until.isEmpty, nowMins < toMins(focus.until) {
+        if let focus, focus.active() {
             return ScheduleLock(locked: true, kind: "focus", until: focus.until)
         }
         return ScheduleLock()

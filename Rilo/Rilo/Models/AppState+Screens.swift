@@ -38,6 +38,8 @@ extension AppState {
     /// it, NotifyAskView), then the hours question. No Shortcuts and no app
     /// matching in onboarding: those are optional, in You ▸ advanced.
     func pickAppsDoneReal() {
+        /* back here mid-onboarding with different apps: the plan refits */
+        if planRule.chosen { refitPlanToGoal() }
         go(.hours)
     }
 
@@ -176,7 +178,7 @@ extension AppState {
     func whyOpenInstead(_ option: PushBackOption) {
         track("instead", "\(option.id): \(option.label)")
         saidNo()
-        awardXp(option.id == "break" ? 5 : 10)
+        winXp(option.id == "break" ? 5 : 10)
         go(option.id == "break" ? .break : .progress)
     }
 
@@ -211,14 +213,14 @@ extension AppState {
     /// Suggestion: did a hobby instead
     func suggestionSaidNo() {
         saidNo()
-        awardXp(10)
+        winXp(10)
         go(.progress)
     }
 
     /// Tired: put the phone down
     func tiredSaidNo() {
         saidNo()
-        awardXp(5)
+        winXp(5)
         go(.progress)
     }
 

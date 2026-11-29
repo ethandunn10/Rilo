@@ -110,6 +110,10 @@ nonisolated enum SuggestFeedback {
         var all = scores
         all.removeValue(forKey: text)
         scores = all
+        /* and its 👎 hide, so forgetting really forgets */
+        var at = skippedAt
+        at.removeValue(forKey: text)
+        skippedAt = at
     }
 
     static func clearAll() {
@@ -127,6 +131,7 @@ extension AppState {
     func suggestionAccepted(_ text: String) {
         SuggestFeedback.pending = SuggestFeedback.Pending(text: text, at: JS.nowMs)
         SuggestFeedback.lastShown = text
+        followUpTick += 1
     }
 
     /// "i still need it" passed on it: a little lower next time
@@ -322,7 +327,8 @@ extension AppState {
     func finishCheckIn(topic: String?) {
         if let topic { about.lastQTopic = topic }
         UserDefaults.standard.set(dateKey, forKey: "rilo.dailyQ")
-        awardXp(5)
+        /* xp only when he really asked something today */
+        if topic != nil { awardXp(5) }
         followUpTick += 1
     }
 
@@ -330,8 +336,12 @@ extension AppState {
 
     func editFact(_ old: String, to new: String) {
         let t = new.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard let i = about.facts.firstIndex(of: old) else { return }
-        if t.isEmpty { about.facts.remove(at: i) } else { about.facts[i] = t }
+        guard about.facts.contains(old), t != old else { return }
+        /* emptied = deleted, the same as ✕ (so chat can't learn it back) */
+        if t.isEmpty { forget(old); return }
+        /* the old wording is forgotten; no duplicates */
+        forget(old)
+        if !about.facts.contains(t) { about.facts.append(t) }
     }
 
     func deleteFact(_ f: String) { forget(f) }

@@ -75,15 +75,15 @@ struct ScheduleCard: View {
 
             /* focus block: the one you start yourself, right now */
             row("focus block",
-                focus.on ? "on till \(Addons.fmtClock(focus.until)). apps locked." : "lock everything for a while, starting now.",
-                on: focus.on, label: "focus block") {
-                focus = focus.on ? FocusBlock(on: false, until: "") : FocusBlock(on: true, until: Self.endsIn(45))
+                focus.active() ? "on till \(Addons.fmtClock(focus.until)). apps locked." : "lock everything for a while, starting now.",
+                on: focus.active(), label: "focus block") {
+                focus = focus.active() ? FocusBlock(on: false, until: "") : FocusBlock.starting(45)
             }
 
-            if !focus.on {
+            if !focus.active() {
                 HStack(spacing: 5) {
                     ForEach(Self.FOCUS_LENGTHS, id: \.self) { m in
-                        Button { focus = FocusBlock(on: true, until: Self.endsIn(m)) } label: {
+                        Button { focus = FocusBlock.starting(m) } label: {
                             Text("\(m)m")
                                 .font(.fredoka(14, 600))
                                 .foregroundStyle(RC.ink)
@@ -97,7 +97,7 @@ struct ScheduleCard: View {
                 }
             }
 
-            if bedtime.on || school.on || focus.on {
+            if bedtime.on || school.on || focus.active() {
                 Text("always-allowed apps keep working, and so does your emergency pass"
                      + (bedtime.on ? ", even after \(Addons.fmtClock(bedtime.from))" : "") + ".")
                     .font(.inter(12, 600))

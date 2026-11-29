@@ -217,7 +217,7 @@ struct StrictCard: View {
     }
 
     private var onPill: some View {
-        Text("on · \(Self.lengthLabel(strict.days)) · \(Self.WINDOWS.first { $0.id == strict.when }?.label ?? "all day")")
+        Text("on · \(strict.until.map { "till \(Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.weekday(.abbreviated).hour().minute()).lowercased())" } ?? Self.lengthLabel(strict.days))")
             .font(.fredoka(14, 600))
             .foregroundStyle(.white)
             .padding(.vertical, 5)
@@ -246,12 +246,8 @@ struct StrictCard: View {
                     StrictChip(label: l.label, on: days == l.days) { days = l.days }
                 }
             }
-            Text("when?").font(.inter(13, 700)).foregroundStyle(RC.ink2)
-            VStack(spacing: 6) {
-                ForEach(Self.WINDOWS, id: \.id) { w in
-                    StrictChip(label: w.label, on: when == w.id) { when = w.id }
-                }
-            }
+            /* (no "when?": strict is all day. the school / after-10pm
+               choice was saved but never changed anything, so it's gone) */
             Text(days == 0
                  ? "no end date — it stays on until you turn it off, and that takes 24 hours."
                  : "this starts the second you tap. turning it back off takes 24 hours.")
@@ -315,7 +311,7 @@ struct StrictBundleTable: View {
 
     private static let BUNDLE: [(what: String, normal: String, strict: String)] = [
         ("opens", "count in halves", "every session costs a whole one"),
-        ("loosening a limit", "instant", "takes 24 hours"),
+        ("loosening a limit", "asks first", "takes 24 hours"),
         ("borrowing from tomorrow", "available", "off"),
         ("the wait before an app opens", "about \(Limits.WAIT_NORMAL) seconds", "about \(Limits.WAIT_STRICT) seconds"),
     ]

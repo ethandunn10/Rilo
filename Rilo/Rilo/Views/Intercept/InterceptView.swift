@@ -117,7 +117,7 @@ struct InterceptView: View {
                 BypassGuilt(
                     skin: state.chosenRilo,
                     kind: kind,
-                    title: kind == "borrow" ? "borrowing from tomorrow?" : "using your one pass?",
+                    title: kind == "borrow" ? "borrowing from tomorrow?" : state.strict.on ? "using your one pass?" : "using a pass?",
                     hobbies: state.profileList("hobby"),
                     goals: state.profileList("goal"),
                     streak: f.streak,

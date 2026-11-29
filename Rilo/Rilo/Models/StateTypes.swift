@@ -147,6 +147,18 @@ nonisolated struct StepState: Codable, Equatable, Sendable {
 nonisolated struct FocusBlock: Codable, Equatable, Sendable {
     var on = false
     var until = ""
+    /// when it really ends (ms): a focus block is "the next N minutes",
+    /// so it ends once, never again the next morning, and works past midnight
+    var endsAt: Double? = nil
+
+    /// on, and its time isn't up (a block saved without an end is over)
+    func active(nowMs: Double = JS.nowMs) -> Bool {
+        on && (endsAt.map { nowMs < $0 } ?? false)
+    }
+
+    static func starting(_ mins: Int) -> FocusBlock {
+        FocusBlock(on: true, until: ScheduleCard.endsIn(mins), endsAt: JS.nowMs + Double(mins) * 60_000)
+    }
 }
 
 nonisolated struct HistoryDay: Codable, Equatable, Sendable {
@@ -297,6 +309,8 @@ nonisolated struct StrictState: Codable, Equatable, Sendable {
     var when = "all"
     /// set when they ask to turn it off: it runs for another 24h (ms)
     var endingAt: Double? = nil
+    /// "how long?": when it ends by itself (ms); nil = until they turn it off
+    var until: Double? = nil
     var declined = 0
     var suggestedOn = ""
 }

@@ -79,9 +79,10 @@ struct PlanCards: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("plan \(i + 1) of \(kinds.count)")
-            Text("swipe to see other plans")
+            Text(state.strictLocksPlan ? "strict mode is on. turn it off to switch plans." : "swipe to see other plans")
                 .font(.fredoka(15, 600))
                 .foregroundStyle(RC.ink2)
+                .multilineTextAlignment(.center)
         }
     }
 
@@ -200,6 +201,13 @@ struct PlanCards: View {
                             .foregroundStyle(RC.ink)
                             .frame(maxWidth: .infinity)
                         stepper("+") { state.setDailyLimit(state.planRule.dailyMins + 15) }
+                            .opacity(state.strictLocksPlan ? 0.35 : 1)
+                            .disabled(state.strictLocksPlan)
+                    }
+                    if state.strictLocksPlan {
+                        Text("strict mode: you can lower it, not raise it.")
+                            .font(.inter(13, 600))
+                            .foregroundStyle(RC.ink2)
                     }
                 } else {
                     ScrollView(showsIndicators: false) {

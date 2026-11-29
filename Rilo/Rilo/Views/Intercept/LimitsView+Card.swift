@@ -17,9 +17,13 @@ struct LimitCard: View {
     let onSet: (AppSetting) -> Void
     let onCancelPending: (String) -> Void
     let delay: Double
+    /// daily limit / block time: what the plan gives this app. Per-app
+    /// opens only exist on the open limit, so then only "blocked" is here.
+    var planLine: String? = nil
 
     /// blocked or limited (EDITABLE_MODES); turning the chosen one off is FREE
     private static let EDITABLE: [AppMode] = [.blocked, .limited]
+    private var editable: [AppMode] { planLine == nil ? Self.EDITABLE : [.blocked] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -32,9 +36,15 @@ struct LimitCard: View {
             }
 
             VStack(spacing: 7) {
-                ForEach(Self.EDITABLE, id: \.self) { m in
+                ForEach(editable, id: \.self) { m in
                     modeChip(m)
                 }
+            }
+            if let planLine, setting.mode != .blocked {
+                Text("on your plan: \(planLine)")
+                    .font(.inter(13, 600))
+                    .foregroundStyle(RC.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if setting.mode == .limited {

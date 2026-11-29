@@ -55,6 +55,10 @@ struct PlanView: View {
                 .keyboardSafe()
                 .presentationDetents([.medium, .large])
         }
+        /* back from the Calendar app: what changed there shows here */
+        .onChange(of: scenePhase) { _, p in
+            if p == .active { state.reloadCalendar(); state.reloadReminders() }
+        }
         .onAppear {
             state.reloadCalendar(); state.reloadReminders()
             #if DEBUG
@@ -346,6 +350,8 @@ struct PlanItemEditor: View {
                         var i = item
                         i.title = i.title.trimmingCharacters(in: .whitespaces).lowercased()
                         if !hasEnd { i.end = nil }
+                        /* an end before the start isn't an end */
+                        if let e = i.end, Addons.toMins(e) <= Addons.toMins(i.start) { i.end = nil }
                         if i.days.isEmpty { i.date = state.dateKey } else { i.date = nil }
                         if isNew { state.addPlanItem(i) } else { state.updatePlanItem(i) }
                         dismiss()

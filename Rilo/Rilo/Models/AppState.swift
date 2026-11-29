@@ -321,6 +321,9 @@ final class AppState {
     /// after "close app" was tapped mid-slide, with nothing left to tap).
     /// Taps keep using goTo/go, which ignore a second tap mid-slide.
     func goToSoon(_ next: Screen, dir: NavDirection = .forward) {
+        /* a new rilo waiting: home means the celebration first (go() does
+           the same; this path used to skip it) */
+        let next = next == .home && pendingSkin != nil ? .levelup : next
         if !isSliding { goTo(next, dir: dir); return }
         Task { @MainActor [weak self] in
             while self?.isSliding == true { try? await Task.sleep(for: .milliseconds(40)) }
@@ -382,7 +385,7 @@ final class AppState {
     }
 
     private func tickOnce() {
-        let waiting = !pending.isEmpty || strict.endingAt != nil || step.skipAt != nil
+        let waiting = !pending.isEmpty || strict.endingAt != nil || strict.until != nil || step.skipAt != nil
         guard waiting else { return }
         let at = JS.nowMs
         tick += 1
@@ -395,6 +398,12 @@ final class AppState {
         if let end = strict.endingAt, end <= at {
             strict.on = false
             strict.endingAt = nil
+        }
+        /* the days they picked are up: strict ends by itself */
+        if strict.on, let until = strict.until, until <= at {
+            strict.on = false
+            strict.until = nil
+            track("strict", "ended: the days are up")
         }
         if let skip = step.skipAt, skip <= at {
             step.skipAt = nil

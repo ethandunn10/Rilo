@@ -56,6 +56,12 @@ extension AppState {
     /// so switching back gives them back.
     func applyPlanRule(_ kind: String) {
         guard Self.PLAN_KINDS.contains(kind) else { return }
+        /* strict mode: "24 hours to loosen anything", so no switching the
+           plan around it (they turn strict off first) */
+        if strictLocksPlan && kind != planRule.kind {
+            track("plan", "switch refused: strict")
+            return
+        }
         var rule = planRule
         let apps = tracked.filter { settingOf($0).mode != .always && settingOf($0).mode != .blocked }
         if !rule.chosen {
@@ -121,7 +127,12 @@ extension AppState {
         syncScreenTime(force: true)
     }
 
+    /// strict mode is on (and onboarding is done): the plan can't change
+    var strictLocksPlan: Bool { strict.on && onboarded && planRule.chosen }
+
     func setDailyLimit(_ mins: Int) {
+        /* strict: a bigger limit is loosening; it waits until strict is off */
+        if strictLocksPlan && mins > planRule.dailyMins { track("plan", "raise refused: strict"); return }
         var rule = planRule
         rule.dailyMins = min(8 * 60, max(15, mins))
         planRule = rule

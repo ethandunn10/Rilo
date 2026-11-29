@@ -48,7 +48,8 @@ struct LimitsView: View {
                                 pendingFor: state.pending.filter { $0.app == app },
                                 onSet: { state.setAppSetting(app, $0) },
                                 onCancelPending: { state.cancelPending($0) },
-                                delay: 0.16 + Double(min(i, 8)) * 0.03
+                                delay: 0.16 + Double(min(i, 8)) * 0.03,
+                                planLine: state.planRule.kind == "opens" ? nil : state.homeStatus(app)
                             )
                             .id(app)
                         }

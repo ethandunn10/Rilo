@@ -130,7 +130,7 @@ struct RiloSessionLiveActivity: Widget {
 
     private func note(_ context: ActivityViewContext<RiloSessionAttributes>) -> String {
         if over(context) { return "rilo locked it again." }
-        return context.attributes.dailyPool == true ? "your apps' time today, all together." : "tap when you're done to relock it."
+        return context.attributes.dailyPool == true ? "your apps' time today, all together." : "open rilo to relock it when you're done."
     }
 
     private func over(_ context: ActivityViewContext<RiloSessionAttributes>) -> Bool {

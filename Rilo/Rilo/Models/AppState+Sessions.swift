@@ -35,7 +35,7 @@ extension AppState {
             let len = planOpenMinutes(appName)
             if len <= 0 {
                 track("session", "\(appName): daily limit used up")
-                go(.intercept)
+                checkIn(appName, via: "used up")
                 return
             }
             let mins = max(1, min(wanted ?? len, len))
@@ -52,7 +52,7 @@ extension AppState {
 
         if cap <= 0 {
             track("session", "\(appName): no opens left")
-            go(.intercept)
+            checkIn(appName, via: "used up")
             return
         }
         beginAppSession(Session(app: appName, cap: cap, carried: carried, charged: charged, kind: "open", minutes: setting.minutes))
@@ -127,6 +127,8 @@ extension AppState {
         }
 
         /* getting off when the timer is up pays xp */
+        /* (not the daily pool: its "time" is all that's left today, so
+           every daily session would be "on time" and it'd be free xp) */
         if session.kind == "open" && used <= session.cap + 0.5 {
             awardXp(Self.ON_TIME_XP, base: base)
         }

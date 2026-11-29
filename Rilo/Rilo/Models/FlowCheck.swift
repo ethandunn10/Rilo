@@ -288,7 +288,7 @@ enum FlowCheck {
         state.goTo(.whyopen); await settle()
         state.startCheckedIn(app, CheckinPick(reason: "custom", why: "more", mins: 15, length: "full", cost: 1))
         await settle()
-        at("no opens left → back to the pop-up", .intercept)
+        at("no opens left → back to the locked unlock screen (no old pop-up)", .checkin)
         ok("normal mode: passes always offered, no borrowing", state.passesLeft > 100 && !state.borrowableFor(app))
 
         // the emergency pass: half an open
@@ -503,13 +503,17 @@ enum FlowCheck {
         ok("yesterday scored, today fresh", state.history.count == historyBefore + 1 && state.day.date == state.dateKey
            && state.passesUsedToday == 0)
         state.daySummaryDone(); await settle()
-        ok("summary done → home", state.screen == .home && state.dayResult == nil)
+        ok("summary done → home (or the new-rilo celebration first)", (state.screen == .home
+           || (state.screen == .levelup && state.pendingSkin != nil)) && state.dayResult == nil, "on \(state.screen)")
+        if state.screen == .levelup { state.pendingSkin = nil; state.goTo(.home); await settle() }
         /* the demo's "end day", then "nice" tapped mid-slide: must not
            strand them on a blank summary */
         state.endDay()
         state.daySummaryDone()
         await settle(); await settle()
-        ok("summary tapped mid-slide still lands home", state.screen == .home && state.dayResult == nil, "on \(state.screen)")
+        ok("summary tapped mid-slide still lands home (or the celebration)", (state.screen == .home
+           || (state.screen == .levelup && state.pendingSkin != nil)) && state.dayResult == nil, "on \(state.screen)")
+        if state.screen == .levelup { state.pendingSkin = nil; state.goTo(.home); await settle() }
 
         /* everything from yesterday, then the date changes: nothing leaks */
         let yday = "2000-01-02"

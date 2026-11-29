@@ -150,7 +150,7 @@ struct CheckInView: View {
             if state.borrowableFor(app) {
                 textButton("or borrow ½ an open from tomorrow", action: tap("borrow") { state.borrowTapped() })
             }
-            textButton("never mind (+xp)", action: tap("never mind") { state.checkInNeverMind(app) })
+            textButton(state.winXpLeft ? "never mind (+xp)" : "never mind", action: tap("never mind") { state.checkInNeverMind(app) })
         } else {
             title("locked for the rest of the day.")
             line(state.strict.on ? "strict mode: no more passes today. " + Self.stuckLine(lock) : Self.stuckLine(lock))

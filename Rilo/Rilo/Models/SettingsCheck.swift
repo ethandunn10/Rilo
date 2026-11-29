@@ -43,8 +43,10 @@ enum SettingsCheck {
         ok("school on at 10:00 → locked", state.schedule.locked && state.schedule.kind == "school")
         state.school.on = false
         ok("school off → unlocked", !state.schedule.locked)
-        state.focus = FocusBlock(on: true, until: "23:59")
+        state.focus = FocusBlock.starting(30)
         ok("focus block → locked", state.schedule.locked)
+        ok("an old focus block with no end time is over (never locks again tomorrow)",
+           !FocusBlock(on: true, until: "23:59").active())
         state.focus = FocusBlock(on: false, until: "")
         state.demoClock = nil
 

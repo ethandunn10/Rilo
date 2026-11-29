@@ -169,7 +169,9 @@ extension AppState {
 
     /// turning it on is instant
     func strictOn(days: Int, when: String) {
-        strict.on = true; strict.days = days; strict.when = when; strict.endingAt = nil
+        strict.on = true; strict.days = days; strict.when = "all"; strict.endingAt = nil
+        /* "how long?" really ends it (0 = for good) */
+        strict.until = days > 0 ? JS.nowMs + Double(days) * 86_400_000 : nil
         track("strict", "on · \(days)d · \(when)")
     }
 
