@@ -10,7 +10,7 @@ extension HomeView {
         let phase = state.stepPhase
         if !overNote.isEmpty {
             /* over the time they promised on the way in */
-            HomeToast(fill: Color.white.opacity(0.92), action: { state.overNote = "" }) {
+            HomeToast(fill: Color.white.opacity(0.92), key: overNote, action: { state.overNote = "" }) {
                 RiloView(skin: state.chosenRilo, mood: "letdown", size: 58)
                 Text(overNote)
                     .font(.fredoka(16, 600))
@@ -27,8 +27,7 @@ extension HomeView {
         } else if let saved = state.savedNote, !state.suggestStrict {
             /* relocked at or before half the time: it cost half an open (the
                leftover minutes don't carry over to the next unlock) */
-            let _ = saved
-            HomeToast(fill: Color.white.opacity(0.9), action: { state.savedNote = nil }) {
+            HomeToast(fill: Color.white.opacity(0.9), key: "\(saved.app)\(saved.mins)", action: { state.savedNote = nil }) {
                 RiloView(skin: state.chosenRilo, mood: "proud", size: 58)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("relocked early.")
@@ -99,17 +98,17 @@ struct HomeStepSheet<Card: View>: View {
     }
 }
 
-/// A toast above the tab bar: Rilo and a line, tap to clear.
+/// A toast above the tab bar: Rilo and a line. It's a RiloToast, so it
+/// goes by itself after 3s, and a tap or a swipe down clears it now.
 /// (left/right 12, bottom 96 on the web = just above the 94px tab bar)
 struct HomeToast<Content: View>: View {
-
-
     var fill: Color
+    var key: AnyHashable = 0
     let action: () -> Void
     @ViewBuilder let content: Content
 
     var body: some View {
-        Button(action: action) {
+        RiloToast(edge: .bottom, key: key, onDismiss: action) {
             HStack(alignment: .center, spacing: 10) { content }
                 .padding(.vertical, 12 + 2)
                 .padding(.horizontal, 14 + 2)
@@ -117,8 +116,6 @@ struct HomeToast<Content: View>: View {
                 .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(fill))
                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(RC.line, lineWidth: 2))
         }
-        .buttonStyle(.tap)
-        .accessibilityHint("tap to clear")
         .padding(.horizontal, 12)
         .padding(.bottom, HomeToastLayout.bottom)
         .frame(maxHeight: .infinity, alignment: .bottom)

@@ -31,3 +31,7 @@ xcuserdata/
 DerivedData/
 *.xcuserstate
 build/
+
+# queue autopilot state
+.claude/queue-running*
+.claude/queue-count

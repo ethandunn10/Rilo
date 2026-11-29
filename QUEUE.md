@@ -1,0 +1,88 @@
+# Rilo work queue
+
+How it works: write tasks below, then in Claude Code (in ~/Projects/rilo) type /run-queue and walk away.
+Claude does them top to bottom, checks each one, and keeps going until the list is done.
+
+Format for a task (the "done when" line is what Claude checks against, so make it specific):
+- [ ] Short name of the task
+  done when: what you'd see on screen if it worked
+
+Marks Claude uses:
+- [x] done and checked
+- [!] blocked (Claude writes why underneath and moves on)
+- [phone] built and checked in the simulator, but only YOUR iPhone can prove it really works (Screen Time, shield, Live Activity)
+
+## Tasks (overnight Nov 29: fixes + full-app bug hunt)
+
+Rules for tonight: Ethan is asleep. Don't ask questions, make the call and write it down. Never change the mascot, logo, skins art, grass theme, signing, entitlements, bundle IDs or the .xcodeproj. Small changes only; anything big goes under the task as [!] with a one-line reason. Every task: build, screenshot, look at it, commit.
+
+### Fixes Ethan asked for
+- [x] Toasts and banners never block buttons
+  done when: every pop-up toast/banner in the app ("relocked early...", "you're all set for...", level-up, etc.) disappears by itself after 3 seconds, can be swiped away or tapped to dismiss right away, and nothing behind it is blocked once it's gone. Use ONE shared toast component everywhere. Screenshot a toast over Home, then Home after it's gone.
+  did: new shared RiloToast (Components/Toast.swift) used by the "relocked early" toast, Rilo's over-the-promise toast and the "you're all set" banner: gone after 3s, tap or swipe clears it, takes no taps once gone. Level up is a full screen, not a toast, so it's unchanged. Shots: screenshots/queue/toast-on-home.png, toast-gone-home.png
+
+- [ ] "you're all set" banner text looks right
+  done when: the banner reads "you're all set for instagram. go open it 👋" in one font (fredoka), app name lowercase, no space before the period, fits on one line on iPhone SE (shrink text if needed).
+
+- [ ] Instagram should open directly, not fall back to the banner
+  done when: you found why tapping open for Instagram still showed the "you're all set" banner instead of opening Instagram, fixed it if possible, and wrote under this task which apps open directly. Mark [phone] since only the real iPhone can prove it.
+
+- [ ] "how rilo's suggestions went" keeps only the last 5
+  done when: on What rilo knows, that list shows only the 5 most recent suggestions (older ones are dropped from the list AND from storage, but their 👎 7-day hide still works). Screenshot with 8 seeded suggestions shows 5.
+
+- [ ] Breathing times
+  done when: normal unlock = 5s, strict mode unlock = 15s, any emergency pass (normal or strict) = 15s (was 30). FlowCheck tests updated and passing. Screenshot of the emergency pass breathing showing 15.
+
+### Full-app bug hunt (go screen by screen, fix what's broken or ugly)
+For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), click through EVERYTHING on it, screenshot on iPhone SE AND iPhone 15 Pro sizes into screenshots/queue/, look at them, fix anything cut off, overlapping, hidden behind the keyboard/tab bar/toast, unreadable, broken, a dead button, fake/demo data, or saying "pro"/paywall. Write a one-line list of what you fixed under each task.
+
+- [ ] Bug hunt: onboarding, start to finish
+  done when: a fresh install goes welcome → name → permission → notifications → pick apps → estimate → hobbies tiles → follow-ups → why (up to 3) → plan → Home with no dead ends, every back button works, every text field is above the keyboard, nothing cut off on SE.
+
+- [ ] Bug hunt: Home
+  done when: all cards look right with 0, 1 and 4+ apps; screen time card loading/no-data/over-goal states look right; do-this-instead card works; session bar + relock work; check in and chat buttons open the right screens.
+
+- [ ] Bug hunt: unlock flow
+  done when: (demo) shield → open rilo → suggestion → reason → breathing → open works for an app with opens left, with half an open left, with none left (normal mode emergency pass with mad Rilo 1st/2nd/3rd), and in strict mode (1 pass then locked for the day). Right app name everywhere. Mark [phone] for the parts only the real shield can prove.
+
+- [ ] Bug hunt: opens math
+  done when: FlowCheck covers and passes: early relock = 0.5, late relock = 1, reopen = fresh session, 3 quick reopens = 1.5, only 0.5 left = half session, emergency pass = half session, and Home circles + Live Activity text agree.
+
+- [ ] Bug hunt: new day reset
+  done when: when the date changes (simulate it), opens, emergency passes, borrowed opens, today's screen time and the daily check-in question all reset correctly and nothing from yesterday leaks into today. FlowCheck test added.
+
+- [ ] Bug hunt: Plan tab
+  done when: it only shows the user's real schedule, the edit button works, "tell rilo what to change" works and its field is above the keyboard, empty state looks good, no made-up items.
+
+- [ ] Bug hunt: Progress tab
+  done when: charts/bars scale right with 0 days, 1 day and 30 days of data; days-back bar scales with the number; nothing fake.
+
+- [ ] Bug hunt: your rilo (skins)
+  done when: level locks show correctly, wearing a skin works and sticks after restart, no "pro" anywhere.
+
+- [ ] Bug hunt: You tab + settings
+  done when: every row opens something real, every toggle saves after restart, limits/plan editing works (stricter is instant, looser follows strict mode rules), calendar/reminders connect + "stop using" work, no debug/demo rows in Release builds.
+
+- [ ] Bug hunt: What rilo knows
+  done when: one page only; tiles, why, things you told rilo, calendar, patterns and last-5 suggestions all show; edit/delete works and survives restart; empty states read well.
+
+- [ ] Bug hunt: check-in + chat
+  done when: a full check-in goes question → follow-ups → "here's what i got" → done with no repeats, no parroting, chips only on matching questions, answers saved to What rilo knows; chat after that says "anything else on your mind?". Fields above the keyboard on SE.
+
+- [ ] Bug hunt: big text + small screen
+  done when: with the largest normal Dynamic Type size and on iPhone SE, no screen has cut-off or overlapping text (scroll or shrink where needed).
+
+- [ ] Bug hunt: crash-proofing
+  done when: you searched the app for force unwraps (!), unsafe array indexes and fatalError on user data paths, made them safe, and the app still builds. List what you changed.
+
+- [ ] Bug hunt: restart test
+  done when: set up a full day (picks, sessions, a pass, check-in answers, skin), kill and relaunch the app in the simulator, and everything is still there and correct.
+
+- [ ] Bug hunt: all FlowCheck tests pass
+  done when: every FlowCheck test passes. Any test that was wrong (not the app) is fixed and explained in one line.
+
+- [ ] Bug hunt: words
+  done when: every user-facing line in the app is lowercase Rilo voice, short, no typos, no "pro"/price/subscription talk, no dev words (debug, demo, probe, token). List anything you reworded.
+
+- [ ] Final check + report
+  done when: build passes, all FlowCheck tests pass, and the report at the bottom of QUEUE.md lists in simple words: what got fixed, what needs Ethan's iPhone to prove ([phone]), what got blocked and why, and the 3 most important things to test first in the morning.

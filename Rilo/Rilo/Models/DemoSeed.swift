@@ -58,6 +58,8 @@ import Foundation
 ///   -settingscheck   (with -screen you) run SettingsCheck, see that file
 ///   -flowcheck       (no -screen) run FlowCheck: every flow, from a wiped
 ///                    save; results in Documents/flowcheck.txt
+///   -openbanner [-unlockapp k] / -savednote   Home's "you're all set" banner
+///                    / "relocked early" toast (both go by themselves in 3s)
 ///   -notifynow       schedule the check-in reminder 5 seconds out
 ///   -askpermission   show the notification permission prompt
 ///   (no -screen)     a normal launch: whatever was saved comes back
@@ -66,6 +68,10 @@ import Foundation
 /// The seed runs the same AppState actions onboarding does, so the numbers
 /// are the real ones. Taps made while seeding aren't tracked.
 enum DemoSeed {
+    /// -openbanner / -savednote wait this long (or -toastdelay s) so the
+    /// 3s toast isn't used up behind the simulator's slow launch screen
+    static var toastDelay: Double { arg("-toastdelay").flatMap(Double.init) ?? 10 }
+
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
     /// a DEBUG-only on/off launch argument (always false in release)
@@ -171,8 +177,15 @@ enum DemoSeed {
         /* -openbanner: Home's "you're all set for <app>" banner */
         if arguments.contains("-openbanner") {
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(DemoSeed.toastDelay))
                 state.showOpenBanner(arg("-unlockapp") ?? "instagram")
+            }
+        }
+        /* -savednote: Home's "relocked early. that cost half an open." toast */
+        if arguments.contains("-savednote") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(DemoSeed.toastDelay))
+                state.savedNote = SavedNote(app: "tiktok", mins: 6, cost: 0.5)
             }
         }
         /* -unlockto breathe|open: walk the unlock flow to that step for the

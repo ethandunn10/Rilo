@@ -209,7 +209,7 @@ extension AppState {
         let shownAt = JS.nowMs
         openBannerAt = shownAt
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(Toast.SECONDS + 0.5))
             if self?.openBannerAt == shownAt { self?.openBanner = nil }
         }
     }
