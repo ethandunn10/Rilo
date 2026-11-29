@@ -188,14 +188,19 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
   tests: 11 new FlowCheck tests (aligners to 10, practice to 6, add homework 7-8, tuesdays, delete, nonsense, not found, ask on a tie, ask which one, 10:00pm format, model edits checked). Shot: screenshots/queue/tell-rilo-aligners.png
 
 ### Onboarding
-- [ ] Every onboarding option is centered and looks clean
+- [x] Every onboarding option is centered and looks clean
   done when: on EVERY onboarding page with choices (estimate, follow-ups like "what do you build?", why, plan, any other), the options are centered as a group, never left-aligned with empty space on the right. Restyle the plain white pill buttons into the same clean card/tile style as the hobby tiles screen (rounded, Rilo border, emoji or icon where it fits, green when picked). Screenshot every onboarding page on iPhone SE + 15 Pro.
+  did: one new shared tile picker (Components/OptionTiles.swift): the hobby tiles' look (rounded, Rilo border, green when picked, an emoji per answer like 🏀 ⚽️ 🎸 📷), centered as a group, so a short last row sits in the middle. Used on the estimate screen, every follow-up ("which sport?", "what do you build?"…), and "can you practice at home?" (👍 / 👎). The "why" tiles now center their last row too ("other" was stuck on the left). The plan cards were already centered.
+  phones: both new and old iPhone SE simulators hang on this Mac (made a fresh one today, same thing), so shots are iPhone 17 only. The tiles shrink their text to fit, so SE should be fine, but check it. Shots: screenshots/queue/onboarding-estimate.png
 
-- [ ] Estimate question is clear
+- [x] Estimate question is clear
   done when: the estimate screen asks "what's your screen time right now?" with a small line under it like "a normal day, roughly".
+  did: now reads "what's your screen time right now?" with "a normal day, roughly" under it. Shot: screenshots/queue/onboarding-estimate.png
 
-- [ ] The recommended plan uses their real numbers
+- [x] The recommended plan uses their real numbers
   done when: the plan Rilo recommends (daily limit / open limit / block time) is worked out from what they entered: current screen time estimate, goal, and how many apps they picked. Example: they say ~3h, so Rilo starts them at a real step down (about 25% less, rounded to 15 min) and steps toward their goal each week, not a flat "2h". The card says why in one short line ("you're at ~3h. we'll start at 2h 15m and drop each week."). Every plan card follows the same logic. FlowCheck tests with 1h, 3h, 6h, 8h+ estimates.
+  did: new StartPlan (Models/Plan.swift) works out where Rilo starts them from their estimate, goal and number of apps. It starts about 25% under where they are, rounded to 15 min, never under the goal (3h → 2h 15m, 8h+ → 6h 45m). The open limit card adds up to the same time (e.g. 3 apps, 2h 15m → 4-5 opens × 10 min), the daily limit card uses it too, and one line under the title says why: "you're at ~3h. we'll start at 2h 15m and drop each week." The weekly step-down already there takes them toward the goal.
+  tests: 7 new FlowCheck tests (1h 30m, 3h, 5h, 8h+, goal = now, and both cards using it). Shot: screenshots/queue/onboarding-plan.png
 
 ### Suggestions
 - [ ] Better "do this instead" ideas

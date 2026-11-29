@@ -109,3 +109,44 @@ nonisolated enum Plan {
         return leanDays >= 3
     }
 }
+
+/// Where Rilo starts them (the plan screen's numbers), from what they told
+/// him in onboarding: their screen time now, their goal and how many apps
+/// they picked. A real step down from where they are (about 25% less, in
+/// 15-minute steps, never under the goal), then the weekly step-down takes
+/// them toward the goal. Every plan card uses these numbers.
+nonisolated struct StartPlan: Equatable, Sendable {
+    /// where they are now / the goal / where they start, in minutes
+    var nowMins: Int
+    var goalMins: Int
+    var dailyMins: Int
+    /// open limit: per picked app
+    var opens: Double
+    var minutesEach: Int
+    /// one short line: "you're at ~3h. we'll start at 2h 15m and drop each week."
+    var why: String
+
+    static func make(nowHours: Double, goalHours: Double, apps: Int) -> StartPlan {
+        let now = max(0, Int((nowHours * 60).rounded()))
+        let goal = max(15, Int((goalHours * 60).rounded()))
+        let round15 = { (m: Double) in Int((m / 15).rounded()) * 15 }
+        var start = round15(Double(now) * 0.75)
+        if now == 0 { start = max(goal, 60) }
+        start = max(goal, min(8 * 60, start))
+        /* the open limit adds up to about the same time */
+        let n = max(1, apps)
+        let perApp = Double(start) / Double(n)
+        let each = perApp >= 60 ? 15 : 10
+        let opens = min(10, max(1, (perApp / Double(each)).rounded()))
+        let nowText = now == 0 ? "" : "you're at ~\(Plan.fmtMins(Double(now))). "
+        let why: String
+        if now == 0 {
+            why = "we'll start at \(Plan.fmtMins(Double(start))) and go from there."
+        } else if start <= goal {
+            why = nowText + "your goal is \(Plan.fmtMins(Double(goal))), so we'll start right there."
+        } else {
+            why = nowText + "we'll start at \(Plan.fmtMins(Double(start))) and drop each week."
+        }
+        return StartPlan(nowMins: now, goalMins: goal, dailyMins: start, opens: opens, minutesEach: each, why: why)
+    }
+}

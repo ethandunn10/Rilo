@@ -20,13 +20,18 @@ extension AppState {
     /// can switch any time, here or in You ▸ your plan)
     var recommendedRule: String { "opens" }
 
-    /// a starting daily limit: half what they said goes to the picked
-    /// apps, in 15-minute steps, between 30 minutes and 4 hours
-    var suggestedDailyMins: Int {
-        let picked = breakdown?.blocked ?? 0
-        guard picked > 0 else { return 60 }
-        let half = (picked / 2 / 15).rounded() * 15
-        return Int(min(240, max(30, half)))
+    /// where Rilo starts them: from their estimate, goal and picked apps
+    var startPlan: StartPlan {
+        StartPlan.make(nowHours: time.now, goalHours: time.goal, apps: tracked.count)
+    }
+
+    /// a starting daily limit (StartPlan: about 25% under where they are)
+    var suggestedDailyMins: Int { startPlan.dailyMins }
+
+    /// a starting open limit per app that adds up to the same time
+    var suggestedOpens: AppSetting {
+        let p = startPlan
+        return AppSetting(mode: .limited, opens: p.opens, minutes: p.minutesEach)
     }
 
     /// Turn a rule on. Switching away from opens keeps the per-app opens,
@@ -35,17 +40,19 @@ extension AppState {
         guard Self.PLAN_KINDS.contains(kind) else { return }
         var rule = planRule
         let apps = tracked.filter { settingOf($0).mode != .always && settingOf($0).mode != .blocked }
-        if rule.kind == "opens" || !rule.chosen {
+        if !rule.chosen {
+            /* the first time: Rilo's start (StartPlan), not the 3 × 15 default */
+            for a in apps { rule.opensSettings[a] = suggestedOpens }
+        } else if rule.kind == "opens" {
             for a in apps where settingOf(a).mode == .limited { rule.opensSettings[a] = settingOf(a) }
         }
-        if !rule.chosen && kind == "daily" { rule.dailyMins = suggestedDailyMins }
+        if !rule.chosen { rule.dailyMins = suggestedDailyMins }
         rule.kind = kind
         rule.chosen = true
         planRule = rule
         for a in apps {
             if kind == "opens" {
-                applySetting(a, rule.opensSettings[a]
-                    ?? AppSetting(mode: .limited, opens: Limits.DEFAULT_OPENS, minutes: Limits.DEFAULT_MINUTES))
+                applySetting(a, rule.opensSettings[a] ?? suggestedOpens)
             } else {
                 var s = settingOf(a)
                 s.mode = .free
@@ -140,7 +147,7 @@ extension AppState {
                 : "your apps lock during \(parts.joined(separator: " and "))."
         default:
             let s = tracked.compactMap { planRule.opensSettings[$0] ?? (settingOf($0).mode == .limited ? settingOf($0) : nil) }.first
-                ?? AppSetting(mode: .limited, opens: Limits.DEFAULT_OPENS, minutes: Limits.DEFAULT_MINUTES)
+                ?? suggestedOpens
             return "\(Limits.fmtOpens(s.opens)) opens a day, \(s.minutes) min each. rilo checks in every time."
         }
     }

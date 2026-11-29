@@ -812,6 +812,30 @@ enum FlowCheck {
         ok("a new install: 0 xp, level 1, no hobbies or goals picked for them",
            fresh.xp == 0 && fresh.level == 1 && fresh.about.on.isEmpty && fresh.time.now == 0)
         ok("rilo's pick is open limit for everyone", state.recommendedRule == "opens")
+        /* the plan starts from THEIR numbers: ~25% under now, never under the goal */
+        let p1 = StartPlan.make(nowHours: 1.5, goalHours: 1, apps: 3)
+        ok("under 2h (1h 30m), goal 1h → starts at 1h 15m", p1.dailyMins == 75 && p1.why == "you're at ~1h 30m. we'll start at 1h 15m and drop each week.", p1.why)
+        let p3 = StartPlan.make(nowHours: 3, goalHours: 1.5, apps: 3)
+        ok("~3h, goal 1h 30m → starts at 2h 15m (not a flat 2h), 'drop each week'",
+           p3.dailyMins == 135 && p3.why == "you're at ~3h. we'll start at 2h 15m and drop each week.", p3.why)
+        ok("~3h, 3 apps → open limit adds up to about 2h 15m (4-5 × 10 min each)",
+           p3.minutesEach == 10 && (4...5).contains(Int(p3.opens)))
+        let p6 = StartPlan.make(nowHours: 5, goalHours: 2, apps: 2)
+        ok("4-6h (5h), goal 2h → starts at 3h 45m", p6.dailyMins == 225 && p6.minutesEach == 15, "\(p6)")
+        let p8 = StartPlan.make(nowHours: 9, goalHours: 3, apps: 4)
+        ok("8h+ → starts at 6h 45m, still above the 3h goal", p8.dailyMins == 405 && p8.opens <= 10, "\(p8)")
+        let pg = StartPlan.make(nowHours: 1.5, goalHours: 1.5, apps: 1)
+        ok("goal already at where they are → starts at the goal, says so",
+           pg.dailyMins == 90 && pg.why.contains("start right there"), pg.why)
+        let time0 = state.time, rule0 = state.planRule
+        state.time = TimeGoal(now: 3, goal: 1.5)
+        state.planRule = PlanRule()
+        state.applyPlanRule("opens")
+        let firstApp = state.tracked.first { state.settingOf($0).mode == .limited }
+        ok("the plan screen's open limit and daily limit both come from it",
+           state.planRule.dailyMins == state.startPlan.dailyMins
+           && firstApp.map { state.settingOf($0).opens == state.startPlan.opens && state.settingOf($0).minutes == state.startPlan.minutesEach } ?? true)
+        state.time = time0; state.planRule = rule0
         let screen0 = state.screen
         state.goalPicked(1.5); await settle()
         ok("the goal is the one they picked (no halving)", state.time.goal == 1.5 && state.goalMins == 90
