@@ -30,6 +30,7 @@ struct AboutYouView: View {
     @State private var typingWhy = false
     #endif
     @State private var typed = ""
+    @FocusState private var fieldFocused: Bool
     /// multi-pick follow-ups move on after a short pause with no new tap
     @State private var multiTick = 0
 
@@ -47,11 +48,27 @@ struct AboutYouView: View {
                 BackButton(action: back)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 RiloView(skin: AppState.OG_SKIN, mood: "curious", size: step == 0 ? 80 : 110, talks: true)
-                Group {
-                    switch step {
-                    case 0: tilesStep
-                    case 1: followUpStep
-                    default: whyStep
+                /* scrolls, so a typed "other" field is never under the
+                   keyboard (it scrolls itself into view when focused) */
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        Group {
+                            switch step {
+                            case 0: tilesStep
+                            case 1: followUpStep
+                            default: whyStep
+                            }
+                        }
+                        .padding(.bottom, 8)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: fieldFocused) { _, on in
+                        guard on else { return }
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(350))
+                            withAnimation { proxy.scrollTo("typed-field", anchor: .bottom) }
+                        }
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -280,6 +297,7 @@ struct AboutYouView: View {
     private func textField(_ placeholder: String, save: @escaping (String) -> Void) -> some View {
         HStack(spacing: 8) {
             TextField(placeholder, text: $typed)
+                .focused($fieldFocused)
                 .font(.fredoka(17, 600))
                 .submitLabel(.done)
                 .onSubmit { commit(save) }
@@ -299,6 +317,8 @@ struct AboutYouView: View {
                 .accessibilityLabel("save")
             }
         }
+        .id("typed-field")
+        .onAppear { fieldFocused = true }
     }
 
     private func commit(_ save: (String) -> Void) {

@@ -43,8 +43,11 @@ Rules for tonight: Ethan is asleep. Don't ask questions, make the call and write
 ### Full-app bug hunt (go screen by screen, fix what's broken or ugly)
 For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), click through EVERYTHING on it, screenshot on iPhone SE AND iPhone 15 Pro sizes into screenshots/queue/, look at them, fix anything cut off, overlapping, hidden behind the keyboard/tab bar/toast, unreadable, broken, a dead button, fake/demo data, or saying "pro"/paywall. Write a one-line list of what you fixed under each task.
 
-- [ ] Bug hunt: onboarding, start to finish
+- [x] Bug hunt: onboarding, start to finish
   done when: a fresh install goes welcome → name → permission → notifications → pick apps → estimate → hobbies tiles → follow-ups → why (up to 3) → plan → Home with no dead ends, every back button works, every text field is above the keyboard, nothing cut off on SE.
+  checked: screenshots of every step (screenshots/queue/onb-*.png); FlowCheck walks the whole flow and every back button, all pass; no paywall on the way in (plan → home).
+  fixed: about you's "other" / typed-why field sat under a fixed 12-tile grid, so on a small phone the keyboard would cover it. The step now scrolls and jumps to the field when you start typing.
+  not checked: iPhone SE size. Both SE simulators on this Mac are broken (apps never launch), so SE wasn't checked for ANY task tonight. iPhone 17 only.
 
 - [ ] Bug hunt: Home
   done when: all cards look right with 0, 1 and 4+ apps; screen time card loading/no-data/over-goal states look right; do-this-instead card works; session bar + relock work; check in and chat buttons open the right screens.
