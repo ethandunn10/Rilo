@@ -13,13 +13,16 @@ struct YourPlanView: View {
     var body: some View {
         let name = state.name.trimmingCharacters(in: .whitespaces).lowercased()
 
+        GeometryReader { geo in
         ZStack {
             SkyView(hills: .low).ignoresSafeArea()
             VStack(spacing: 14) {
                 BackButton { state.goTo(.aboutyou, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 22)
-                RiloView(skin: AppState.OG_SKIN, mood: "proud", size: 110, talks: true)
+                /* a small phone (iPhone SE, 667pt): a smaller Rilo, so the
+                   card, the dots and "let's do it" all fit */
+                RiloView(skin: AppState.OG_SKIN, mood: "proud", size: geo.size.height < 700 ? 76 : 110, talks: true)
                 Text(name.isEmpty ? "here's what i'd do." : "\(name), here's what i'd do.")
                     .font(.fredoka(28, 700))
                     .foregroundStyle(RC.ink)
@@ -34,6 +37,7 @@ struct YourPlanView: View {
                 pinned
             }
             .padding(.top, WebLayout.top(52))
+        }
         }
         .onAppear {
             /* Rilo's pick, on and showing, the first time */

@@ -289,6 +289,33 @@ extension AppState {
         }
     }
 
+    /// the plan cards' big number: "3h a day", "6 opens a day",
+    /// "10:00pm-7:00am"
+    func planNumber(_ kind: String) -> String {
+        switch kind {
+        case "daily": return "\(Plan.fmtMins(Double(planRule.dailyMins))) a day"
+        case "blocktime":
+            if bedtime.on { return "\(Addons.fmtClock(bedtime.from))-\(Addons.fmtClock(bedtime.to))" }
+            if school.on { return "\(Addons.fmtClock(school.from))-\(Addons.fmtClock(school.to))" }
+            return "pick your hours"
+        default:
+            let s = tracked.compactMap { planRule.opensSettings[$0] ?? (settingOf($0).mode == .limited ? settingOf($0) : nil) }.first
+                ?? suggestedOpens
+            return "\(Limits.fmtOpens(s.opens)) opens a day"
+        }
+    }
+
+    /// the plan cards' one short line under the number
+    func planShort(_ kind: String) -> String {
+        switch kind {
+        case "daily": return "all your apps together. then they lock till tomorrow."
+        case "blocktime":
+            let sc = bedtime.on && school.on ? "+ school \(Addons.fmtClock(school.from))-\(Addons.fmtClock(school.to)). " : ""
+            return "\(sc)other times: \(StartPlan.SESSION_MINS)\u{00A0}min unlocks."
+        default: return "per app, \(StartPlan.SESSION_MINS) min each."
+        }
+    }
+
     /// the why under each card, one line
     func planWhy(_ kind: String) -> String {
         switch kind {

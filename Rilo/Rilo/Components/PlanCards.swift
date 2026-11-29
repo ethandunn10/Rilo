@@ -22,7 +22,7 @@ struct PlanCards: View {
     @State private var editing: String? = nil
 
     static let CARDS: [(kind: String, icon: String, title: String)] = [
-        ("daily", "hourglass", "daily limit"),
+        ("daily", "hourglass", "total screen time"),
         ("opens", "hand.tap.fill", "open limit"),
         ("blocktime", "moon.zzz.fill", "block time"),
     ]
@@ -46,6 +46,8 @@ struct PlanCards: View {
 
     /// how much of the cards either side shows
     static let PEEK: CGFloat = 34
+    /// every card the same size, short enough for an iPhone SE
+    static let HEIGHT: CGFloat = 282
 
     private var carousel: some View {
         let kinds = Self.CARDS.map(\.kind)
@@ -63,10 +65,12 @@ struct PlanCards: View {
                     .scrollTargetLayout()
                 }
                 .contentMargins(.horizontal, Self.PEEK + 8, for: .scrollContent)
+                /* room for the border and its shadow: nothing cut off */
+                .contentMargins(.vertical, 6, for: .scrollContent)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: Binding(get: { page.isEmpty ? nil : page },
                                             set: { if let k = $0 { page = k } }))
-                .frame(height: 340)
+                .frame(height: Self.HEIGHT)
 
                 /* ‹ › over the peeking edges */
                 HStack {
@@ -122,7 +126,7 @@ struct PlanCards: View {
         let on = state.planRule.kind == kind
         let pick = state.recommendedRule == kind
         return Button { state.applyPlanRule(kind) } label: {
-            VStack(spacing: 10) {
+            VStack(spacing: 6) {
                 Text("rilo's pick")
                     .font(.fredoka(13, 700))
                     .foregroundStyle(.white)
@@ -132,24 +136,27 @@ struct PlanCards: View {
                     .opacity(pick ? 1 : 0)
                     .accessibilityHidden(!pick)
                 Image(systemName: icon)
-                    .font(.system(size: 46, weight: .semibold))
+                    .font(.system(size: 34, weight: .semibold))
                     .foregroundStyle(on ? RC.greenDeep : RC.ink)
-                    .frame(height: 60)
+                    .frame(height: 42)
                     .accessibilityHidden(true)
+                /* the title, the number, one short line. Nothing else */
                 Text(title)
-                    .font(.fredoka(26, 700))
+                    .font(.fredoka(24, 700))
                     .foregroundStyle(RC.ink)
-                Text(state.planLine(kind))
-                    .font(.fredoka(17, 600))
-                    .foregroundStyle(RC.ink)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                /* why these numbers (THE PLAN RULES), one line */
-                Text(state.planWhy(kind))
-                    .font(.inter(13, 600))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(state.planNumber(kind))
+                    .font(.fredoka(28, 700))
+                    .foregroundStyle(on ? RC.greenDeep : RC.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(state.planShort(kind))
+                    .font(.fredoka(15, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
                 HStack {
                     Text(on ? "✓ on" : "tap to pick")
@@ -167,7 +174,9 @@ struct PlanCards: View {
                     .accessibilityLabel("edit \(title)")
                 }
             }
-            .padding(18)
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(RC.card))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -194,7 +203,7 @@ struct PlanCards: View {
         ZStack {
             RC.card.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
-                Text(kind == "daily" ? "daily limit" : "block time")
+                Text(kind == "daily" ? "total screen time" : "block time")
                     .font(.fredoka(26, 700))
                     .foregroundStyle(RC.ink)
                 if kind == "daily" {
