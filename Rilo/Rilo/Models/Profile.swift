@@ -54,7 +54,7 @@ nonisolated enum Profile {
             return Suggestion(hobby: nil, bubble: "what's something you'd rather be doing?",
                               task: "tell rilo what you're into", meta: "")
         }
-        return Suggestion(hobby: idea.detail ?? idea.tile, bubble: "bored? \(idea.text) \(app) will still be here.",
+        return Suggestion(hobby: idea.detail ?? idea.tile, bubble: "bored? here's one. \(app) will still be here.",
                           task: idea.text, meta: "about \(idea.minutes >= 30 ? "30+" : "\(idea.minutes)") min · +10 xp")
     }
 
