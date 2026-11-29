@@ -409,3 +409,38 @@ Branch: queue/1129-1313 (on top of this morning's queue/1129-1017). Nothing push
 1. Pick the daily limit, then open Instagram. It should be shielded, and after the breathing the timer should say "left today". Then open YouTube and check it shows less time left (same pool).
 2. Leave Rilo closed overnight, then try Instagram at 7:30am. It must still be shielded.
 3. On the Plan tab, type "move <a calendar event> to 9". It should move in the Calendar app too.
+
+## Tasks (Nov 29 evening: each plan works on its own + real data + real questions)
+
+Rules: Ethan is away. Don't ask questions, make the call and write it down. Never change the mascot, logo, skins art, grass theme, signing, entitlements, bundle IDs or the .xcodeproj. Every task: build, check, commit.
+
+### THE 3 PLANS (FINAL. This replaces every earlier plan rule, including "goal minus 1h")
+1. TOTAL SCREEN TIME (daily limit): the user's number (e.g. 3h) is ONE shared pool for ALL their locked apps together. NO per-app limit, NO opens, NO circles, NO "15 min each", NO 15-minute timer anywhere. Apps are always shielded; unlocking (shield -> open rilo -> breathing -> open) starts a session that counts down the POOL ("2h 41m left today"). Relock early = unused time stays in the pool. Pool hits 0 -> every locked app locks; emergency pass rules apply. Home app cards say "2h 41m left today · all your apps together". Optional: user can set per-app caps in settings, off by default.
+2. OPENS: X opens per app, 15 min each, half-open rules, circles. This is the ONLY plan with opens, circles or a 15-minute timer.
+3. BLOCK TIME: locked fully during set windows (bedtime 10:00pm-7:00am default, school hours from calendar or weekdays 8:00am-3:00pm), editable. Outside windows apps are still shielded; unlocking gives a 15 min session, unlimited times. Card shows the real times.
+Whatever plan the user picks in onboarding is the plan that actually runs. Switching plans in settings fully switches (no leftover opens/timers from the old plan).
+
+### Tasks
+- [ ] The picked plan is the plan that runs
+  done when: you found why Ethan picked total screen time (3h) but Home showed "6 opens left · 15 min each" and a 15-min timer, and fixed it. FlowCheck tests for EACH plan: pick it in onboarding -> saved plan type is correct -> Home shows the right thing (pool / opens / windows) -> unlock gives the right session (pool countdown / 15 min open / 15 min outside windows) -> nothing from the other plans shows. Also test switching plans in settings both ways. Mark [phone] for the shield parts.
+
+- [ ] Total screen time plan works exactly like THE 3 PLANS #1
+  done when: no opens/circles/15-min timer anywhere with this plan (Home, session bar, unlock screens, Live Activity, shield text, monitor). Session bar, Home and Live Activity all count down the same pool end date. Pool at 0 locks everything. FlowCheck tests.
+
+- [ ] Opens plan and block time plan each work on their own
+  done when: opens plan = opens + circles + 15 min sessions + half-open rules; block time = fully locked inside windows (emergency pass only), 15 min sessions outside. FlowCheck tests for each.
+
+- [ ] Plan cards fit on screen
+  done when: on the onboarding plan page, the total screen time card is no longer cut off at the top/bottom. Shorten its text (title + one short line + the number) so all 3 cards are the same size and fully visible on iPhone SE and 15 Pro.
+
+- [ ] "tell rilo what to change" does exactly what the user says
+  done when: "remove change aligners at 9:30pm" removes THAT one (the user gave the time, so no "which one?"). Matching uses the title AND any time/day the user mentions; Rilo only asks "which one?" if two items still match after that. Remove deletes the item in Rilo and, if it came from Apple Calendar/Reminders, deletes that same event/reminder there too (with a one-time confirm). Moving edits in place, never duplicates. Also clean up: if the same item shows twice (calendar + rilo copy, or a leftover from the old move bug), show it once. FlowCheck tests: remove with a time, remove with no time and two matches -> asks, move -> one item at the new time.
+
+- [ ] Chat + check-in questions are real questions that make sense
+  done when: you read EVERY question, follow-up and opener Rilo can say in chat and check-in. Every one is a clear, specific question a 13-year-old instantly gets, about what they just said. Rilo never adds facts the user didn't say (no made-up days/times/places). No statements pretending to be questions ("try me..."). Quick-reply chips only appear when they are answers to the question on screen. Write the full final list of questions + chips under this task.
+
+- [ ] Agent audit: all data real, every option works
+  done when: subagents (Agent tool) audited the whole app in parallel by area (onboarding, Home, plans/limits/sessions, unlock flow, Plan tab, Progress, skins, You/settings, what rilo knows, chat/check-in, Live Activity/widget, report extension). Every number, name, app, time and sentence comes from the user's real data or shows an honest empty state; every button/toggle/setting really does what it says. Fix what's wrong. One-line list per area under this task.
+
+- [ ] Final check + report
+  done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, how each of the 3 plans works now (one line each), what needs Ethan's iPhone ([phone]), what got blocked and why, and the 3 most important things to test first.
