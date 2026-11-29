@@ -171,3 +171,44 @@ Branch: queue/1129-0109 (not pushed). Build passes. FlowCheck 270/270, SettingsC
 1. Instagram opens straight after the breathing (hit the shield once first).
 2. Emergency pass: breathing is 15s, and the "you're all set" / "relocked early" pop-ups vanish after 3s without blocking anything.
 3. On a small phone (or big text): onboarding's "other" field and the plan tab's "+ add something" sit above the keyboard.
+
+## Tasks (Nov 29 day run)
+
+Rules: Ethan is away. Don't ask questions, make the call and write it down. Never change the mascot, logo, skins art, grass theme, signing, entitlements, bundle IDs or the .xcodeproj. Every task: build, screenshot, look at it, commit.
+
+### Blockers (do these first)
+- [ ] Plan tab keyboard never goes away
+  done when: on the Plan tab, after typing in "tell rilo what to change", the keyboard closes when you tap send, tap outside, scroll, or swipe down, and the tab bar works again. Check EVERY text field in the app for the same trap: the keyboard can always be dismissed and the user can always leave the screen.
+
+- [ ] "tell rilo what to change" actually understands
+  done when: "move aligners to 10" moves "reminder: change aligners" to 10:00pm (not basketball, not 13:30). Rules: match the item by its words (fuzzy match on the title, never just the first or nearest item); times without am/pm pick the one that makes sense (near the item's current time, evening stays evening); always show times as "10:00pm", never "13:30"; if unsure which item or time, Rilo asks ("did you mean change aligners at 10:00pm?") instead of guessing; it NEVER says it did something it didn't, and its reply is checked against the real schedule after the change. If the item comes from Apple Calendar/Reminders, show a confirm ("move it in your calendar too?") before changing it there. FlowCheck tests: move aligners to 10, move practice to 6, add "homework 7-8", delete an item, a nonsense request -> Rilo says it didn't understand.
+
+### Onboarding
+- [ ] Every onboarding option is centered and looks clean
+  done when: on EVERY onboarding page with choices (estimate, follow-ups like "what do you build?", why, plan, any other), the options are centered as a group, never left-aligned with empty space on the right. Restyle the plain white pill buttons into the same clean card/tile style as the hobby tiles screen (rounded, Rilo border, emoji or icon where it fits, green when picked). Screenshot every onboarding page on iPhone SE + 15 Pro.
+
+- [ ] Estimate question is clear
+  done when: the estimate screen asks "what's your screen time right now?" with a small line under it like "a normal day, roughly".
+
+- [ ] The recommended plan uses their real numbers
+  done when: the plan Rilo recommends (daily limit / open limit / block time) is worked out from what they entered: current screen time estimate, goal, and how many apps they picked. Example: they say ~3h, so Rilo starts them at a real step down (about 25% less, rounded to 15 min) and steps toward their goal each week, not a flat "2h". The card says why in one short line ("you're at ~3h. we'll start at 2h 15m and drop each week."). Every plan card follows the same logic. FlowCheck tests with 1h, 3h, 6h, 8h+ estimates.
+
+### Suggestions
+- [ ] Better "do this instead" ideas
+  done when: you went through the whole IdeaBank and cut boring, random, chore-like ideas ("tidy a space" and anything like it). Every idea is something a teen who picked that hobby would actually want to do: specific, fun, tied to their picks and details. Nothing generic shows when Rilo knows their hobbies. List every idea cut and added under this task.
+
+### Full app bug hunt (fresh eyes)
+- [ ] Bug hunt: tap through every screen
+  done when: you launched every screen (DemoSeed flags + -demoscreentime), tapped every button, opened and closed every sheet, typed in every field, and switched every tab, on iPhone SE + 15 Pro. Fixed everything broken, stuck, cut off, off-center, overlapping or ugly. One-line list of every fix.
+
+- [ ] Bug hunt: never get stuck
+  done when: from every screen there's a way back or out (back button, swipe, done, tab bar), no sheet or keyboard can trap the user, and no screen is a dead end. List any you fixed.
+
+- [ ] Bug hunt: Rilo never lies or makes things up
+  done when: every place Rilo says he did something ("moved", "added", "saved", "locked") only says it after it really happened, and Rilo never mentions a hobby, event or fact the user didn't give him.
+
+- [ ] Bug hunt: everything consistent
+  done when: same fonts, centered layouts, button styles, spacing and lowercase voice on every screen. Times always "10:00pm" style. No leftover demo/debug text in Release builds.
+
+- [ ] Final check + report
+  done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, what needs Ethan's iPhone to prove ([phone]), what got blocked and why, and the 3 most important things to test first.
