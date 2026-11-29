@@ -55,8 +55,12 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   fixed: Rilo's bubble said "he's not thrilled" / "he's chilling" / "rilo's asleep" about himself → "i'm …". Session bar had a gap before "· 8:37 left" (name was in a fixed-width box) → name sits right next to it. 0 apps line → "pick your apps on the you tab and they show up here."
   phone: the real screen time card (loading / no data) is drawn by Apple's report extension, which doesn't run in the simulator.
 
-- [ ] Bug hunt: unlock flow
+- [phone] Bug hunt: unlock flow
   done when: (demo) shield → open rilo → suggestion → reason → breathing → open works for an app with opens left, with half an open left, with none left (normal mode emergency pass with mad Rilo 1st/2nd/3rd), and in strict mode (1 pass then locked for the day). Right app name everywhere. Mark [phone] for the parts only the real shield can prove.
+  checked: unlock → instead → reason → breathing (5s) → open; out of opens with 0/1/2 passes used (Rilo gets madder: "bro. go outside!" → "again?? …" → "GO OUTSIDE!!!"); strict with 0 passes (one pass) and 1 pass ("locked for the rest of the day"). App name right on every screen. Shots: screenshots/queue/unlock-*.png. FlowCheck unlock checks all pass.
+  fixed: out-of-opens line said "you said you'd rather: plan tomorrow's practice?" (you never said that) → "or instead: plan tomorrow's practice?"
+  note (not changed): strict mode offers "or borrow ½ an open from tomorrow" INSTEAD of the day's pass. The code does this on purpose (borrow and pass can't both be used), but AGENTS.md says strict = no borrowing. Your call.
+  phone: the real shield → notification → rilo hand-off.
 
 - [ ] Bug hunt: opens math
   done when: FlowCheck covers and passes: early relock = 0.5, late relock = 1, reopen = fresh session, 3 quick reopens = 1.5, only 0.5 left = half session, emergency pass = half session, and Home circles + Live Activity text agree.

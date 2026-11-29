@@ -126,7 +126,7 @@ struct CheckInView: View {
                 .accessibilityAddTraits(.isHeader)
             line(Self.stuckTitle(lock) + " " + Self.stuckLine(lock))
             if let rather = Profile.quickInstead(state.about) {
-                Text("you said you'd rather: \(rather)")
+                Text("or instead: \(rather)")
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.greenDeep)
                     .multilineTextAlignment(.center)
