@@ -30,6 +30,7 @@ struct AboutYouSettingsView: View {
 
                     /* tiles + details + why, the onboarding's style */
                     AboutTilesEditor()
+                    FactsEditor()
 
                     scrollTimes
                     sources
@@ -146,14 +147,20 @@ struct AboutYouSettingsView: View {
 /// You tab row into it
 struct AboutYouSettingsRow: View {
     @Environment(AppState.self) private var state
-    @State private var open = false
+    @State private var open: Bool = {
+        #if DEBUG
+        return DemoSeed.flag("-openknows")
+        #else
+        return false
+        #endif
+    }()
 
     var body: some View {
         Button { open = true } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("what rilo knows about you").font(.fredoka(17, 600)).foregroundStyle(RC.ink)
-                    Text("hobbies, goals, scroll times, suggestions")
+                    Text("hobbies, goals, things you told me")
                         .font(.fredoka(13, 500))
                         .foregroundStyle(RC.ink2)
                 }

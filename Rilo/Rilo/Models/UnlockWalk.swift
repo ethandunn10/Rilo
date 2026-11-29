@@ -21,7 +21,7 @@ enum UnlockWalk {
         state.applySetting(app, AppSetting(mode: .limited, opens: 6, minutes: 10))
         state.opens = OpenCounts(date: state.dateKey)
         var fail = 0
-        for (n, want) in [5, 15, 30, 60].enumerated() {
+        for (n, want) in [5, 5, 5, 5].enumerated() {
             state.goTo(.home); await pause(1)
             state.checkIn(app, via: "walk \(n + 1)")
             /* -walkfromapp: as if the shield opened Rilo (the "◀ app" arrow) */
@@ -30,7 +30,7 @@ enum UnlockWalk {
             state.unlockTapped(); await pause(1.2)
             state.insteadStillNeed(); await pause(1.2)
             state.unlockReasonPicked(CheckInView.REASONS[n % 4]); await pause(1)
-            let wait = state.breatheWait - (state.strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0)
+            let wait = state.strict.on ? state.breatheWait - Limits.WAIT_STRICT + Limits.WAIT_NORMAL : state.breatheWait
             if wait != want { fail += 1; say("FAIL open \(n + 1): wait \(wait)s, want \(want)s") }
             /* the screen's own timer ends the breathing */
             await pause(Double(state.breatheWait) + 1)

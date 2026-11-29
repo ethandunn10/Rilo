@@ -117,7 +117,13 @@ extension AppState {
     // MARK: the first week of questions
 
     func slotAsk(_ slot: String) -> Ask? {
-        FirstWeek.askFor(day: drip.day, done: drip.done, askedOn: drip.askedOn, slot: slot,
+        /* never ask what onboarding / a check-in already answered (the
+           hobbies, scroll-time and goal asks used to repeat those) */
+        var known = drip.done
+        if !about.tiles.isEmpty || about.on.values.contains(true) { known.append("hobbies") }
+        if !(about.scrollWhen ?? []).isEmpty { known.append("scroll") }
+        if about.why != nil || about.answeredQs.contains(where: { $0.hasPrefix("g-") }) { known.append("goal") }
+        return FirstWeek.askFor(day: drip.day, done: known, askedOn: drip.askedOn, slot: slot,
                          morning: FirstWeek.isMorning(nowMins))
     }
     var planAsk: Ask? { hasPro ? slotAsk("plan") : nil }
@@ -202,11 +208,11 @@ extension AppState {
     var openCount: Int { opens.date == dateKey ? (opens.counts[currentApp] ?? 0) : 0 }
 
     /// a recent session on this app that a reopen would carry on
-    func continuationFor(_ app: String) -> LastSession? {
-        guard let last = day.lastSession, last.app == app else { return nil }
-        if JS.nowMs - last.endedAt > Limits.CONTINUE_MS { return nil }
-        return last
-    }
+    /// Every unlock is a NEW session (the final opens rules): never carry
+    /// on an earlier one's leftover minutes or what it already cost. A
+    /// relock at or before half the per-open time costs ½, after half 1,
+    /// and one session never costs more than 1.
+    func continuationFor(_ app: String) -> LastSession? { nil }
 
     /// WhyOpen's opensLeft: carrying on a recent session gets back what it cost
     var whyOpenOpensLeft: Double { availOf(currentApp) + (continuationFor(currentApp)?.charged ?? 0) }

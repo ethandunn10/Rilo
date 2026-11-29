@@ -92,17 +92,27 @@ enum DemoSeed {
     }
 
     /// The AppState the app starts with.
+    @MainActor private static weak var keptState: AppState?
+
     @MainActor
     static func launch() -> AppState {
         #if DEBUG
         if arguments.contains("-selfcheck") { SelfCheck.run() }
         /* a seeded screen always starts from a fresh account (the saved xp
            and level would otherwise carry over from the last launch) */
+        /* -keepabout: what "about you" had saved survives (the restart test) */
+        let keptAbout = arguments.contains("-keepabout") ? Storage.loadState().about : nil
         if screenArg != nil { Storage.clearState() }
+        defer {
+            if let keptAbout, !keptAbout.facts.isEmpty || !keptAbout.answeredQs.isEmpty {
+                keptState?.about = keptAbout
+            }
+        }
         /* -flowcheck: every flow from a brand-new account (FlowCheck) */
         if arguments.contains("-flowcheck") { Storage.clearState() }
         #endif
         let state = AppState()
+        keptState = state
         if let theme = arg("-theme") { state.theme = theme }
         /* the strict card preview: seed like the You tab */
         if screenArg == "strictcard" { seed(state, for: .you) }
@@ -114,10 +124,32 @@ enum DemoSeed {
         if arguments.contains("-settingscheck") {
             Task { @MainActor in await SettingsCheck.run(state) }
         }
+        /* -liveactivity: start the session Live Activity (simulator check of
+           the lock screen + Dynamic Island look) */
+        if arguments.contains("-liveactivity") {
+            var rules = RiloShared.rules
+            rules.apps["youtube"] = SharedApp(mode: "limited", shielded: true, opensLeft: 2.5, minutesPerOpen: 15,
+                                              lockKind: nil, opensPerDay: 3)
+            RiloShared.rules = rules
+            let s = SharedSession(app: "youtube", kind: "open", minutes: 15, startedAt: RiloShared.nowMs - 260_000)
+            let why = RiloLiveActivity.start(s, from: "debug")
+            FileHandle.standardError.write(Data("[liveactivity] \(why ?? "started")\n".utf8))
+        }
         /* -sessionbar: an open running (the session bar on every tab) */
         if arguments.contains("-sessionbar"), let app = state.tracked.first {
             state.session = Session(app: app, cap: 10, carried: 0, charged: 0, kind: "open", minutes: 10,
                                     startedAt: JS.nowMs - 78_000)
+        }
+        /* -unlockto breathe|open: walk the unlock flow to that step for the
+           first picked app (-unlockapp key to choose; screenshots) */
+        if let to = arg("-unlockto") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                let app = arg("-unlockapp") ?? state.tracked.first(where: { state.settingOf($0).mode == .limited }) ?? state.tracked.first ?? "tiktok"
+                state.checkIn(app, via: "screenshot")
+                state.unlockTapped(); state.insteadStillNeed(); state.unlockReasonPicked(CheckInView.REASONS[0])
+                if to == "open" { state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000) }
+            }
         }
         /* -unlockwalk: the real unlock screens, step by step (UnlockWalk) */
         if arguments.contains("-unlockwalk") {

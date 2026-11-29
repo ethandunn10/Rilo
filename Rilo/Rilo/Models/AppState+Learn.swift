@@ -144,38 +144,9 @@ extension AppState {
         track("about", "added \(goal ? "goal" : "hobby")")
     }
 
-    // MARK: the daily question (🌙 on Home)
-
-    static let DAILY_QUESTIONS: [(q: String, goal: Bool)] = [
-        ("what'd you get into today?", false),
-        ("anything new you want to try?", false),
-        ("what's your goal this week?", true),
-    ]
-
-    /// today's one question (rotates by day)
-    var dailyQuestion: (q: String, goal: Bool) {
-        let day = Int(Date().timeIntervalSince1970 / 86_400)
-        return Self.DAILY_QUESTIONS[day % Self.DAILY_QUESTIONS.count]
-    }
-
     var dailyQuestionDone: Bool { UserDefaults.standard.string(forKey: "rilo.dailyQ") == dateKey }
     /// the 🌙 shows (redraws when it's answered: followUpTick)
     var dailyQuestionOpen: Bool { _ = followUpTick; return !dailyQuestionDone }
-
-    /// their answer: each thing they name (split on commas / "and") goes
-    /// into their hobbies or goals
-    func answerDailyQuestion(_ text: String) {
-        let goal = dailyQuestion.goal
-        let parts = text.lowercased()
-            .replacingOccurrences(of: " and ", with: ",")
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0.count <= 40 }
-        for p in parts { addAbout(p, goal: goal) }
-        UserDefaults.standard.set(dateKey, forKey: "rilo.dailyQ")
-        awardXp(5)
-        followUpTick += 1
-    }
 
     // MARK: patterns from the unlock reasons + times
 
@@ -208,4 +179,96 @@ extension AppState {
         let h = Calendar.current.component(.hour, from: now)
         return h >= p.fromHour - 2 && h < p.fromHour ? p : nil
     }
+}
+
+// MARK: - the 🌙 check-in that learns (CheckInBank), saved for real
+
+extension AppState {
+    /// Save one answer where it belongs (About: tiles / details / why /
+    /// scroll times / facts, all in the saved state, so it survives the
+    /// app being closed). `qid` marks a bank question answered forever.
+    /// Returns the lines for "here's what i got".
+    @discardableResult
+    func saveCheckInAnswer(_ raw: String, save: CheckInBank.Save, qid: String?) -> [String] {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !text.isEmpty else { return [] }
+        var a = about
+        var got: [String] = []
+        switch save {
+        case .hobbies:
+            let parts = text.replacingOccurrences(of: " and ", with: ",").replacingOccurrences(of: " & ", with: ",")
+                .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0.count <= 40 }
+            for p in parts {
+                /* "i play basketball" → sports / basketball, not "other" */
+                if let (tile, detail) = Self.wordHit(p) { AboutModel.add(&a, tile: tile, detail: detail) }
+                else { AboutModel.addWords(&a, p) }
+                got.append("into \(p)")
+            }
+        case .why:
+            AboutModel.addGoal(&a, text)
+            got.append("why: \(a.why ?? text)")
+        case .scroll:
+            let hits = Profile.SCROLL_TIMES.filter { text.contains($0.label) || text.contains($0.id) }.map(\.id)
+            if hits.isEmpty { a.facts.append("scrolls most: \(text)"); got.append("scrolls most: \(text)") }
+            else {
+                a.scrollWhen = Array(Set((a.scrollWhen ?? []) + hits))
+                got.append("scrolls most: " + Profile.SCROLL_TIMES.filter { hits.contains($0.id) }.map(\.label).joined(separator: ", "))
+            }
+        case .fact(let prefix):
+            let f = "\(prefix): \(String(text.prefix(80)))"
+            if !a.facts.contains(f) { a.facts.append(f) }
+            /* a hobby inside a fact ("wants to learn: guitar") also lands on
+               its tile, so IdeaBank's suggestions use it */
+            if let (tile, detail) = Self.wordHit(text) { AboutModel.add(&a, tile: tile, detail: detail) }
+            got.append(f)
+        case .yesNo(let yes, let no):
+            let f = Self.isYes(text) ? yes : no
+            if !a.facts.contains(f) { a.facts.append(f) }
+            got.append(f)
+        case .homePractice:
+            if Self.isYes(text) {
+                AboutModel.add(&a, tile: "sports", detail: AboutModel.HOME_PRACTICE)
+                got.append("can practice at home")
+            } else {
+                a.details["sports"]?.removeAll { $0 == AboutModel.HOME_PRACTICE }
+                got.append("practices away from home")
+            }
+        }
+        if let qid, !a.answeredQs.contains(qid) { a.answeredQs.append(qid) }
+        about = a
+        track("checkin2", "answered \(qid ?? "follow-up")")
+        return got
+    }
+
+    /// the longest known hobby word inside what they said
+    static func wordHit(_ t: String) -> (String, String?)? {
+        let s = " " + t.lowercased() + " "
+        guard let k = AboutModel.WORDS.keys.sorted(by: { $0.count > $1.count })
+            .first(where: { s.contains(" \($0) ") || s.contains(" \($0),") || s.contains(" \($0).") }) else { return nil }
+        return AboutModel.WORDS[k]
+    }
+
+    static func isYes(_ t: String) -> Bool {
+        let s = t.lowercased()
+        return s.hasPrefix("y") || s.contains("yeah") || s.contains("yep") || s.contains("sure") || s == "i do"
+    }
+
+    /// the check-in is over for today: the 🌙 goes, the next one opens on
+    /// another topic, and chat says "anything else on your mind?"
+    func finishCheckIn(topic: String?) {
+        if let topic { about.lastQTopic = topic }
+        UserDefaults.standard.set(dateKey, forKey: "rilo.dailyQ")
+        awardXp(5)
+        followUpTick += 1
+    }
+
+    // MARK: facts, editable in You ▸ what rilo knows about you
+
+    func editFact(_ old: String, to new: String) {
+        let t = new.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let i = about.facts.firstIndex(of: old) else { return }
+        if t.isEmpty { about.facts.remove(at: i) } else { about.facts[i] = t }
+    }
+
+    func deleteFact(_ f: String) { about.facts.removeAll { $0 == f } }
 }

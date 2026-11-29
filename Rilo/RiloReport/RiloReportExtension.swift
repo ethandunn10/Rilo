@@ -73,17 +73,39 @@ nonisolated enum Read {
         UserDefaults(suiteName: "group.com.ethandunn.Rilo")?.double(forKey: "rilo.goalMins") ?? 0
     }
 
-    /// total seconds per calendar day across every segment iOS sent
+    /// Seconds per calendar day, each day counted ONCE. iOS can hand the
+    /// same phone's time back in more than one DeviceActivityData entry
+    /// (users: .all), and adding them all up counted the same minutes
+    /// twice (the "~8h 30m" hint vs Apple's 6h 17m). So each entry is
+    /// totalled on its own and a day takes the biggest entry, not the sum.
     static func secondsByDay(_ data: DeviceActivityResults<DeviceActivityData>) async -> [Date: TimeInterval] {
-        var out: [Date: TimeInterval] = [:]
         let cal = Calendar.current
+        var entries: [[Date: TimeInterval]] = []
         for await d in data {
+            var m: [Date: TimeInterval] = [:]
             for await segment in d.activitySegments {
-                let day = cal.startOfDay(for: segment.dateInterval.start)
-                out[day, default: 0] += segment.totalActivityDuration
+                m[cal.startOfDay(for: segment.dateInterval.start), default: 0] += segment.totalActivityDuration
             }
+            entries.append(m)
         }
+        var out: [Date: TimeInterval] = [:]
+        for m in entries { for (day, secs) in m { out[day] = max(out[day] ?? 0, secs) } }
+        reportLog.notice("secondsByDay: \(entries.count, privacy: .public) entries, \(out.count, privacy: .public) days")
         return out
+    }
+
+    /// Apple's daily average: the last 7 days' total (today included) ÷ 7.
+    /// A phone with less than a week of Screen Time divides by the days
+    /// since its first day of data instead (not by "days with data", which
+    /// skipped quiet days and pushed the average up).
+    static func dailyAverage(_ byDay: [Date: TimeInterval], now: Date = Date()) -> (minutes: Double, days: Int)? {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        let start = cal.date(byAdding: .day, value: -6, to: today) ?? today
+        let week = byDay.filter { $0.key >= start && $0.key <= today }
+        guard let first = week.filter({ $0.value > 0 }).keys.min() else { return nil }
+        let span = min(7, (cal.dateComponents([.day], from: first, to: today).day ?? 0) + 1)
+        return (week.values.reduce(0, +) / 60 / Double(span), span)
     }
 }
 
@@ -105,11 +127,8 @@ nonisolated struct WeekAverageReport: DeviceActivityReportScene {
     let content: (WeekAverage) -> WeekAverageView
 
     func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> WeekAverage {
-        /* only days iOS has data for count (a phone set up 3 days ago
-           averages over 3 days, not 7) */
-        let days = await Read.secondsByDay(data).filter { $0.value > 0 }
-        guard !days.isEmpty else { return WeekAverage(dailyMinutes: nil, days: 0) }
-        return WeekAverage(dailyMinutes: days.values.reduce(0, +) / 60 / Double(days.count), days: days.count)
+        guard let avg = Read.dailyAverage(await Read.secondsByDay(data)) else { return WeekAverage(dailyMinutes: nil, days: 0) }
+        return WeekAverage(dailyMinutes: avg.minutes, days: avg.days)
     }
 }
 
@@ -119,9 +138,8 @@ nonisolated struct WeekHintReport: DeviceActivityReportScene {
 
     func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> WeekAverage {
         reportLog.notice("weekHint: asked")
-        let days = await Read.secondsByDay(data).filter { $0.value > 0 }
-        guard !days.isEmpty else { return WeekAverage(dailyMinutes: nil, days: 0) }
-        return WeekAverage(dailyMinutes: days.values.reduce(0, +) / 60 / Double(days.count), days: days.count)
+        guard let avg = Read.dailyAverage(await Read.secondsByDay(data)) else { return WeekAverage(dailyMinutes: nil, days: 0) }
+        return WeekAverage(dailyMinutes: avg.minutes, days: avg.days)
     }
 }
 

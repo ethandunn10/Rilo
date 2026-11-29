@@ -25,14 +25,16 @@ extension HomeView {
             /* the weekly step-down: a preview a day ahead, then the offer (§11) */
             stepSheet(phase).zIndex(20)
         } else if let saved = state.savedNote, !state.suggestStrict {
-            /* closed it early — the minutes they didn't spend are still theirs */
+            /* relocked at or before half the time: it cost half an open (the
+               leftover minutes don't carry over to the next unlock) */
+            let _ = saved
             HomeToast(fill: Color.white.opacity(0.9), action: { state.savedNote = nil }) {
                 RiloView(skin: state.chosenRilo, mood: "proud", size: 58)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("you shut \(Apps.name(saved.app)) \(saved.mins) min early.")
+                    Text("relocked early.")
                         .font(.fredoka(17, 600))
                         .webLineHeight(17, 1.2)
-                    Text("that's still yours today.")
+                    Text("that cost half an open.")
                         .font(.inter(13, 600))
                         .foregroundStyle(RC.ink2)
                 }

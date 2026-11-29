@@ -58,12 +58,24 @@ struct NightCheckInView: View {
                     column
                         .padding(.top, WebLayout.top(52))
                         .padding(.horizontal, 22)
-                        .padding(.bottom, WebLayout.bottom(26 + 10))
+                        .padding(.bottom, 12)
                         .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
         }
+        /* the text bar rides right on top of the keyboard (it used to sit
+           in the scroll view, under the keyboard) */
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !done {
+                form
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, focused ? 8 : WebLayout.bottom(14))
+                    .background(Color(hex: "#2B3A6B").opacity(focused ? 0.55 : 0).ignoresSafeArea(edges: .bottom))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: focused)
         .foregroundStyle(.white)
         .onAppear(perform: appear)
         .onDisappear {
@@ -77,19 +89,19 @@ struct NightCheckInView: View {
             topRow
             bubble
             /* with a mic, Rilo is the talk button: hold him, say it, let go */
-            RiloStage(skin: state.chosenRilo, mood: done && !thinking ? reply.mood : "curious", size: 180,
+            /* typing: Rilo shrinks so the question stays above the keyboard */
+            RiloStage(skin: state.chosenRilo, mood: done && !thinking ? reply.mood : "curious", size: focused ? 72 : 180,
                       state: listening ? .listening : .idle,
                       onHold: speech.isAvailable && !done ? { down in
                           down ? startMic() : speech.stop()
                       } : nil)
-            if speech.isAvailable { WaveBars(on: listening, color: .white) }
-            if !done { pill }
+            if speech.isAvailable && !focused { WaveBars(on: listening, color: .white) }
+            if !done && !focused { pill }
             if !showText.isEmpty && !done {
                 Text("“\(showText)”")
                     .font(.inter(15, 700))
                     .multilineTextAlignment(.center)
             }
-            if !done { form }
             if thinking { RiloLoader(size: 40, text: "rilo's thinking…") }
             if done && !thinking { tomorrowCard }
             Spacer(minLength: 6)
@@ -149,6 +161,8 @@ struct NightCheckInView: View {
             for i in 0..<min(n, Self.DEMO_LINES.count) { answer(Self.DEMO_LINES[i]) }
         }
         if let d = DemoSeed.arg("-checkdraft") { draft = d }
+        /* -checkfocus: keyboard up (the text bar should sit right on it) */
+        if DemoSeed.flag("-checkfocus") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { focused = true } }
         if DemoSeed.flag("-checkdone") { said = MockAI.DEMO_NIGHT; done = true }
         if DemoSeed.flag("-listening") { startMic(); return }
         #endif

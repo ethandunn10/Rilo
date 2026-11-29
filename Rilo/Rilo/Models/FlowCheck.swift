@@ -199,15 +199,41 @@ enum FlowCheck {
         ok("quick peek costs ½ open", state.opensUsedFor(app) == 0.5, "\(state.opensUsedFor(app))")
         ok("closing early banks minutes + a note", state.savedNote != nil && state.stats.savedMinutes > 0)
         ok("leaving on time pays xp", state.xp == xp0 + AppState.ON_TIME_XP, "\(xp0) → \(state.xp)")
-        /* reopening within two minutes carries the same session on */
-        ok("a recent session can carry on", state.continuationFor(app) != nil)
+        ok("toast: 'relocked early. that cost half an open.'", state.savedNote?.cost == 0.5)
+        /* the opens rules: every unlock is a NEW session, nothing carries */
+        ok("opens: nothing carries over from the last session", state.continuationFor(app) == nil)
+        state.day.opensUsed[app] = 0
+        state.day.lastSession = nil
+        func openFor(_ mins: Double) async {
+            state.goTo(.whyopen); await settle()
+            state.startCheckedIn(app, CheckinPick(reason: "custom", why: "x", mins: 15, length: "full", cost: 1))
+            await settle()
+            state.finishSession(app, minutesUsed: mins); await settle()
+        }
+        await openFor(7)
+        ok("opens: relock at/under half (7 of 15 min) = ½ open", state.opensUsedFor(app) == 0.5, "\(state.opensUsedFor(app))")
         state.goTo(.whyopen); await settle()
-        state.startCheckedIn(app, CheckinPick(reason: "custom", why: "finish watching", mins: 15, length: "full", cost: 1))
+        state.startCheckedIn(app, CheckinPick(reason: "custom", why: "x", mins: 15, length: "full", cost: 1))
         await settle()
-        ok("carry-on: same session, 3 min already used", state.screen == .appopen && state.session.carried == 3,
-           "carried \(state.session.carried)")
-        state.finishSession(app, minutesUsed: 12); await settle()
-        ok("one session never costs more than 1 open", state.opensUsedFor(app) == 1, "\(state.opensUsedFor(app))")
+        ok("opens: reopening right away = a fresh, full 15 min session",
+           state.session.cap == 15 && state.session.carried == 0 && state.session.charged == 0, "cap \(state.session.cap)")
+        state.finishSession(app, minutesUsed: 14); await settle()
+        ok("opens: relock after half (14 min) = 1 open, never more", state.opensUsedFor(app) == 1.5, "\(state.opensUsedFor(app))")
+        state.savedNote = nil
+        ok("opens: a late relock shows no 'half an open' toast", state.savedNote == nil)
+        state.day.opensUsed[app] = 0
+        state.day.lastSession = nil
+        for _ in 0..<3 { await openFor(2.0 / 60) }
+        ok("opens: 3 quick reopens of 2s each = 1.5 opens", state.opensUsedFor(app) == 1.5, "\(state.opensUsedFor(app))")
+        state.day.opensUsed[app] = 2.5
+        state.day.lastSession = nil
+        state.goTo(.whyopen); await settle()
+        state.startCheckedIn(app, CheckinPick(reason: "custom", why: "x", mins: 15, length: "full", cost: 1))
+        await settle()
+        ok("opens: only ½ left → a half-length (7.5 min) session", state.session.cap == 7.5, "cap \(state.session.cap)")
+        state.finishSession(app, minutesUsed: 7.5); await settle()
+        ok("opens: then 0 left, no session", state.availOf(app) == 0 && Limits.sessionCapMins(avail: state.availOf(app), minutes: 15, strictOn: false) == 0)
+        state.day.opensUsed[app] = 1
         /* a fresh full open */
         state.day.lastSession = nil
         state.goTo(.whyopen); await settle()
@@ -532,10 +558,42 @@ enum FlowCheck {
         ok("you're in: 10 min", state.unlockMinutes(shieldApp) == 10)
         state.finishSession(shieldApp, minutesUsed: 2); await settle()
         state.goTo(.home); await settle()
+
+        /* the RIGHT app: a session running on one app, the shield tapped
+           on another → the tapped one everywhere (it used to show the
+           running app's name) */
+        lines.append("— the right app")
+        let keepApps = state.apps
+        let cat = "cat-7f3a9c21"
+        state.apps.extra.append(cat); state.apps.on[cat] = true
+        let rightPool = state.tracked.filter { state.settingOf($0).mode == .limited || $0 == cat }
+        for (a, b) in [(rightPool.first, rightPool.dropFirst().first), (rightPool.dropFirst().first, rightPool.first(where: { $0 == cat })),
+                       (rightPool.first(where: { $0 == cat }), rightPool.dropFirst(2).first)] {
+            guard let a, let b, a != b else { lines.append("  (skipped a pair: not enough picked apps)"); continue }
+            state.applySetting(a, AppSetting(mode: .limited, opens: 4, minutes: 15))
+            state.applySetting(b, AppSetting(mode: .limited, opens: 4, minutes: 15))
+            state.goTo(.whyopen); await settle()
+            state.startCheckedIn(a, CheckinPick(reason: "custom", why: "x", mins: 15, length: "full", cost: 1))
+            await settle()
+            ok("\(a) session running", state.session.app == a && state.session.startedAt > 0)
+            state.checkIn(b, via: "shield"); await settle()
+            ok("\(b)'s shield tapped → unlock \(b) (not \(a))", state.screen == .checkin && state.unlockApp == b
+               && state.lockOf(b).locked == state.lockOf(state.unlockApp).locked)
+            state.unlockTapped(); state.insteadStillNeed(); state.unlockReasonPicked(CheckInView.REASONS[0])
+            ok("breathing for \(b)", state.unlockStep == .breathe && state.unlockApp == b)
+            state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000)
+            await settle()
+            ok("you're in + the session bar: \(b)", state.unlockStep == .open && state.unlockApp == b
+               && state.session.app == b && state.runningSession()?.app == b)
+            ok("\(a)'s session ended and was charged", state.opensUsedFor(a) > 0)
+            state.finishSession(b, minutesUsed: 1); await settle()
+            state.goTo(.home); await settle()
+        }
+        state.apps = keepApps
         /* leaving mid-breath starts over */
         state.checkIn(shieldApp, via: "flowcheck"); await settle()
         state.unlockTapped(); state.insteadStillNeed(); state.unlockReasonPicked(CheckInView.REASONS[3])
-        ok("2nd open: 15s", state.breatheWait - (state.strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0) == 15)
+        ok("2nd open: still 5s", state.breatheWait == (state.strict.on ? Limits.WAIT_STRICT : 5))
         state.breatheCancelled(); await settle()
         ok("leaving the breathing → out, back to the start", state.screen != .checkin && state.unlockStep == .unlock)
         /* (a level-up from earlier xp can show first) */
@@ -546,12 +604,19 @@ enum FlowCheck {
         state.checkInNeverMind(shieldApp); await settle()
         state.goTo(.home); await settle()
 
-        /* the breathing gets longer with each open today */
-        let extra = state.strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0
+        /* the breathing is always 5s (15s in strict mode), however many opens */
+        let strictWas = state.strict.on
         state.opens = OpenCounts(date: state.dateKey)
+        state.strict.on = false
         var waits: [Int] = []
-        for _ in 0..<5 { waits.append(state.checkInWait(shieldApp) - extra); state.countOpen(shieldApp) }
-        ok("breathing: 5s, 15s, 30s, then 60s", waits == [5, 15, 30, 60, 60], "\(waits)")
+        for _ in 0..<5 { waits.append(state.checkInWait(shieldApp)); state.countOpen(shieldApp) }
+        ok("breathing: 5s every time", waits == [5, 5, 5, 5, 5], "\(waits)")
+        state.strict.on = true
+        state.opens = OpenCounts(date: state.dateKey)
+        var strictWaits: [Int] = []
+        for _ in 0..<4 { strictWaits.append(state.checkInWait(shieldApp)); state.countOpen(shieldApp) }
+        ok("breathing: strict mode = 15s every time", strictWaits == [15, 15, 15, 15], "\(strictWaits)")
+        state.strict.on = strictWas
         ok("rilo: coach → let down → angry", AppState.breatheMood(5) == "coach"
            && AppState.breatheMood(15) == "letdown" && AppState.breatheMood(60) == "angry")
         state.opens = OpenCounts(date: state.dateKey)
@@ -722,17 +787,69 @@ enum FlowCheck {
         SuggestFeedback.lastShown = liked
         ok("never the same idea twice in a row", Profile.quickInstead(state.about) != liked)
         SuggestFeedback.lastShown = nil
+        /* the 🌙 check-in that learns */
+        let keepAbout = state.about
+        var ciFresh = state.about
+        ciFresh.facts = []; ciFresh.answeredQs = []; ciFresh.lastQTopic = nil; ciFresh.why = nil; ciFresh.scrollWhen = nil
+        ciFresh.tiles = []; ciFresh.details = [:]
+        state.about = ciFresh
         UserDefaults.standard.removeObject(forKey: "rilo.dailyQ")
-        let q = state.dailyQuestion
-        if q.goal {
-            state.answerDailyQuestion("sleep more")
-            ok("daily question: a goal answer becomes their why", state.about.why == "sleep more" && state.dailyQuestionDone)
-        } else {
-            state.answerDailyQuestion("piano and Pottery")
-            ok("daily question: 'piano' turns music on, 'pottery' lands in other, once a day",
-               state.about.tiles.contains("music") && (state.about.details["music"] ?? []).contains("piano")
-               && (state.about.details["other"] ?? []).contains("pottery") && state.dailyQuestionDone)
+        let q1 = CheckInBank.next(about: state.about, avoidTopic: nil)
+        ok("check-in: the bank has 25–35 questions", (25...35).contains(CheckInBank.ALL.count))
+        ok("check-in: ids are unique", Set(CheckInBank.ALL.map(\.id)).count == CheckInBank.ALL.count)
+        ok("check-in: chips only on hobby / goal / scroll / yes-no questions",
+           CheckInBank.ALL.allSatisfy { q in
+               switch q.chips {
+               case .hobby: if case .hobbies = q.save { return true } else { return false }
+               case .goal: if case .why = q.save { return true } else { return false }
+               case .scroll: if case .scroll = q.save { return true } else { return false }
+               case .yesno: if case .yesNo = q.save { return true } else { return false }
+               case .none: if case .fact = q.save { return true } else { return false }
+               }
+           })
+        ok("check-in: starts with an unanswered question", q1?.id == "h-free")
+        let got = state.saveCheckInAnswer("i play basketball and drawing", save: .hobbies, qid: "h-free")
+        ok("check-in: 'i play basketball' → sports / basketball, drawing → art",
+           (state.about.details["sports"] ?? []).contains("basketball") && state.about.tiles.contains("art") && got.count == 2)
+        let fu = CheckInBank.followUps(for: "i play basketball", about: state.about)
+        ok("check-in: basketball → 'do you have a hoop at home?' then 'what do you want to get better at'",
+           fu.count == 2 && fu[0].text == "do you have a hoop at home?" && fu[1].text.contains("get better at in basketball"))
+        ok("check-in: 'party' isn't 'art' (whole words only)", CheckInBank.followUps(for: "a party", about: ciFresh).isEmpty)
+        state.saveCheckInAnswer("yes", save: .homePractice, qid: fu[0].id)
+        state.saveCheckInAnswer("my free throws", save: fu[1].save, qid: fu[1].id)
+        state.saveCheckInAnswer("tuesdays and thursdays 6-8", save: .fact("practice / lessons"), qid: "p-days")
+        ok("check-in: a yes to the hoop = practice at home",
+           (state.about.details["sports"] ?? []).contains(AboutModel.HOME_PRACTICE))
+        ok("check-in: facts saved", state.about.facts.contains("working on in basketball: my free throws")
+           && state.about.facts.contains("practice / lessons: tuesdays and thursdays 6-8"))
+        state.finishCheckIn(topic: "hobbies")
+        state.saveNow()
+        let reloaded = Storage.loadState().about
+        ok("check-in: survives a restart (saved → loaded back)",
+           reloaded.facts == state.about.facts && reloaded.answeredQs.contains("h-free")
+           && reloaded.answeredQs.contains("p-days") && reloaded.lastQTopic == "hobbies"
+           && (reloaded.details["sports"] ?? []).contains("basketball"))
+        let q2 = CheckInBank.next(about: reloaded, avoidTopic: reloaded.lastQTopic)
+        ok("check-in: next time, not hobbies again and never an answered one",
+           q2 != nil && q2?.topic != "hobbies" && !reloaded.answeredQs.contains(q2!.id))
+        var walk = reloaded
+        var seen: Set<String> = []
+        while let q = CheckInBank.next(about: walk, avoidTopic: walk.lastQTopic) {
+            if seen.contains(q.id) { break }
+            seen.insert(q.id); walk.answeredQs.append(q.id); walk.lastQTopic = q.topic
         }
+        ok("check-in: every question is asked once at most, then none", CheckInBank.next(about: walk, avoidTopic: nil) == nil)
+        ok("check-in: the 🌙 is gone for today once done", state.dailyQuestionDone)
+        ok("check-in: IdeaBank uses what they said (a basketball idea)",
+           IdeaBank.ranked(state.about).contains { $0.text.lowercased().contains("basketball") || $0.text.lowercased().contains("hoop") || $0.text.lowercased().contains("free throw") })
+        state.editFact("practice / lessons: tuesdays and thursdays 6-8", to: "practice: tuesdays 6-8")
+        ok("what rilo knows: a fact can be edited", state.about.facts.contains("practice: tuesdays 6-8"))
+        state.deleteFact("practice: tuesdays 6-8")
+        ok("what rilo knows: a fact can be deleted", !state.about.facts.contains { $0.hasPrefix("practice") })
+        ok("first week: no hobbies / scroll ask once onboarding answered them",
+           { state.about.scrollWhen = ["night"]; let h = state.slotAsk("home"); return h?.id != "hobbies" && h?.id != "scroll" }())
+        state.about = keepAbout
+        UserDefaults.standard.removeObject(forKey: "rilo.dailyQ")
         /* patterns: 3 "bored" unlocks after school → a pattern from 2pm */
         let saved = state.checkins
         let cal = Calendar.current

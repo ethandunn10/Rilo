@@ -132,6 +132,11 @@ final class AppState {
     /// where the unlock flow is (CheckInView draws this step), its reason,
     /// and the breathing's length and start (AppState+CheckIn)
     var unlockStep: UnlockStep = .unlock
+    /// THE app this unlock is for: the one whose shield was just tapped
+    /// (or tapped on Home). Never the running session's app: that one can
+    /// be a different app (an Instagram open running while YouTube's shield
+    /// is tapped), and Rilo rebuilds the session from iOS when it opens.
+    var unlockApp: String = ""
     /// when the step last changed: taps in the first moment after are
     /// ignored, so one quick double tap can't run through two steps
     @ObservationIgnored var unlockStepAt: Double = 0

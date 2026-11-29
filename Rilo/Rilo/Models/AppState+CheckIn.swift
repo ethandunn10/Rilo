@@ -43,7 +43,6 @@ extension AppState {
     static let NEVER_MIND_XP = 10
     static let NEVER_MIND_XP_PER_DAY = 3
     /// the breathing wait before each open of an app today: 1st, 2nd, 3rd, 4th+
-    static let BREATHE_WAITS = [Limits.WAIT_NORMAL, 15, 30, 60]
 
     /// Open the check-in for `app` (a token key).
     func checkIn(_ app: String, via: String) {
@@ -53,13 +52,14 @@ extension AppState {
         }
         let now = JS.nowMs
         if let last = lastCheckIn, last.app == app, now - last.at < Self.CHECKIN_DEDUPE_MS,
-           screen == .checkin || screen == .whyopen || screen == .appopen {
+           screen == .checkin || screen == .whyopen {
             return
         }
         /* a session already running on it: back to its screen */
         if screen == .appopen && session.app == app { return }
         lastCheckIn = (app, now)
-        session.app = app
+        /* the unlock flow's own app (session.app belongs to a running open) */
+        unlockApp = app
         /* every check-in starts at the top of the flow */
         setUnlockStep(.unlock, "checkIn via \(via)")
         unlockReason = nil
@@ -95,11 +95,9 @@ extension AppState {
         opens.date == dateKey ? (opens.counts[app] ?? 0) : 0
     }
 
-    /// The breathing wait before this open: 5s, 15s, 30s, then 60s, by how
-    /// many opens of this app they've taken today. Strict mode adds 10s.
+    /// The breathing before an open: always 5 seconds (15 in strict mode).
     func checkInWait(_ app: String) -> Int {
-        let base = Self.BREATHE_WAITS[min(opensTakenToday(app), Self.BREATHE_WAITS.count - 1)]
-        return base + (strict.on ? Limits.WAIT_STRICT - Limits.WAIT_NORMAL : 0)
+        strict.on ? Limits.WAIT_STRICT : Limits.WAIT_NORMAL
     }
 
     /// Rilo's face during the wait: coach, then let down, then angry
@@ -122,8 +120,8 @@ extension AppState {
     func unlockTapped() {
         guard unlockStep == .unlock else { UnlockLog.add("unlock tap ignored on \(unlockStep)"); return }
         /* a locked app (no opens, daily limit, block time) only has the pass */
-        let lock = lockOf(currentApp)
-        guard !lock.locked && settingOf(currentApp).mode != .blocked else {
+        let lock = lockOf(unlockApp)
+        guard !lock.locked && settingOf(unlockApp).mode != .blocked else {
             UnlockLog.add("unlock tap ignored: locked (\(lock.kind ?? "blocked"))")
             return
         }
@@ -137,7 +135,7 @@ extension AppState {
     /// breathing, then the pass. Only while there's one left today.
     func passTapped() {
         guard unlockStep == .unlock else { UnlockLog.add("pass tap ignored on \(unlockStep)"); return }
-        let lock = lockOf(currentApp)
+        let lock = lockOf(unlockApp)
         guard lock.passable, passesLeft > 0 else { UnlockLog.add("pass tap: none left"); return }
         unlockIsPass = true
         setUnlockStep(.reason, "emergency pass")
@@ -153,7 +151,7 @@ extension AppState {
     func unlockReasonPicked(_ r: CheckinReason) {
         guard unlockStep == .reason else { UnlockLog.add("reason tap ignored on \(unlockStep)"); return }
         unlockReason = r
-        breatheWait = unlockIsPass ? Self.PASS_BREATHE : checkInWait(currentApp)
+        breatheWait = unlockIsPass ? Self.PASS_BREATHE : checkInWait(unlockApp)
         breatheStartedAt = JS.nowMs
         track("checkin", "\(r.label) · wait \(breatheWait)s")
         setUnlockStep(.breathe, "reason \(r.id), wait \(breatheWait)s")
@@ -167,8 +165,14 @@ extension AppState {
             return
         }
         setUnlockStep(.open, "breathed \(breatheWait)s")
-        /* done: unlock it and start the timer now ("you're in") */
-        checkInOpen(currentApp)
+        /* done: unlock it and start the timer now */
+        let app = unlockApp
+        checkInOpen(app)
+        /* straight into the app when Rilo knows its URL scheme; otherwise
+           (or if it won't open) "you're in. go back to …" stays up */
+        if !AppLaunch.urls(for: app).isEmpty {
+            AppLaunch.open(app) { ok in UnlockLog.add(ok ? "opened the app" : "couldn't open the app: fallback") }
+        }
     }
 
     /// they left during the breathing: it starts over, from home
@@ -187,6 +191,13 @@ extension AppState {
         guard unlockStep == .open, let reason = unlockReason else {
             UnlockLog.add("open tap ignored on \(unlockStep)")
             return
+        }
+        /* another app's open still running (instagram, while youtube is being
+           unlocked): relock and charge it first, so it's never silently
+           replaced (uncharged, unshielded) */
+        if let running = runningSession(), let other = running.app, other != app {
+            let used = max(0, min(running.cap, (JS.nowMs - running.startedAt) / 60_000))
+            finishSession(other, minutesUsed: used, goHome: false)
         }
         let minutes: Double
         holdSessionScreen = true

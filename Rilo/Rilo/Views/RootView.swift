@@ -34,6 +34,9 @@ struct RootView: View {
             if state.loosenAsk != nil { BypassGuiltOverlay().zIndex(50) }
             if state.showTour { MeetRiloTourOverlay(screen: state.screen).zIndex(60) }
             if state.handoff { RiloHandoffOverlay().zIndex(70) }
+            #if DEBUG
+            if DemoSeed.arguments.contains("-lapreview") { LiveActivityPreview().zIndex(99) }
+            #endif
         }
     }
 

@@ -23,6 +23,7 @@ struct TalkView: View {
     static func speakMs(_ line: String) -> Int { min(1600, 450 + line.count * 16) }
 
     static let ASK = "what's new? tell me a hobby, a goal, anything."
+    static let AFTER_CHECKIN = "anything else on your mind?"
     static let NUDGE = "try me. a hobby, a goal, anything."
     static let PLACEHOLDER = "tell rilo anything…"
     /* tappable answers: four hobbies and three goals */
@@ -143,6 +144,10 @@ struct TalkView: View {
     }
 
     private func appear() {
+        /* after today's 🌙 check-in, chat picks up from it */
+        if bubble == Self.ASK && UserDefaults.standard.string(forKey: "rilo.dailyQ") == state.dateKey {
+            bubble = Self.AFTER_CHECKIN
+        }
         /* settles the opening line once, on mount */
         later(1100) { speaking = false }
         /* get the on-device model loaded before they type */

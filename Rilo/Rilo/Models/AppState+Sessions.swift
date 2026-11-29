@@ -120,12 +120,15 @@ extension AppState {
             awardXp(Self.ON_TIME_XP, base: base)
         }
 
-        /* closing early banks the minutes they didn't spend */
+        /* relocked early: say what it really cost (½ an open), nothing else.
+           The minutes left over are NOT kept: the next unlock is a new session */
         let unspent = max(0, session.cap - used)
-        if unspent >= 1 {
-            stats.savedMinutes += JS.round(unspent)
-            track("early", "\(appName): left \(JS.roundInt(unspent)) min on the table")
-            savedNote = SavedNote(app: appName, mins: JS.roundInt(unspent))
+        /* (the "minutes saved" stat on Progress still counts them) */
+        if unspent >= 1 { stats.savedMinutes += JS.round(unspent) }
+        let cost = session.kind == "open" ? Limits.opensSpent(mins: total, minutes: session.minutes, strictOn: strict.on) : 0
+        if session.kind == "open" && cost == 0.5 && unspent >= 0.5 {
+            track("early", "\(appName): relocked early, ½ an open")
+            savedNote = SavedNote(app: appName, mins: JS.roundInt(unspent), cost: 0.5)
         } else {
             savedNote = nil
         }

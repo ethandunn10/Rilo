@@ -1,12 +1,16 @@
 import SwiftUI
 
-/// Home's 🌙: one question a day (rotating: "what'd you get into today?",
-/// "anything new you want to try?", "what's your goal this week?"). Their
-/// answer goes into their hobbies or goals, so Rilo's suggestions come
-/// from it. Gone for the day once answered.
+/// Home's 🌙: opens the check-in (CheckInChatView): a few questions Rilo
+/// hasn't asked before. Gone for the day once it's done.
 struct DailyQuestionPill: View {
     @Environment(AppState.self) private var state
-    @State private var open = false
+    @State private var open: Bool = {
+        #if DEBUG
+        return DemoSeed.flag("-openmoon")
+        #else
+        return false
+        #endif
+    }()
 
     var body: some View {
         Button { open = true } label: {
@@ -21,49 +25,6 @@ struct DailyQuestionPill: View {
         }
         .buttonStyle(.tap)
         .accessibilityLabel("today's question")
-        .sheet(isPresented: $open) { DailyQuestionSheet().presentationDetents([.medium]) }
-    }
-}
-
-struct DailyQuestionSheet: View {
-    @Environment(AppState.self) private var state
-    @Environment(\.dismiss) private var dismiss
-    @State private var answer = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        let q = state.dailyQuestion
-        VStack(spacing: 16) {
-            RiloView(skin: state.chosenRilo, mood: "curious", size: 100, talks: false)
-            Text(q.q)
-                .font(.fredoka(26, 700))
-                .foregroundStyle(RC.ink)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            TextField(q.goal ? "e.g. run a mile under 8" : "e.g. skating, guitar", text: $answer)
-                .font(.fredoka(18, 600))
-                .focused($focused)
-                .submitLabel(.done)
-                .onSubmit(save)
-                .padding(.horizontal, 18)
-                .frame(height: 52)
-                .background(Capsule().fill(Color.white))
-                .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
-            PillButton(title: "save", fill: RC.greenDeep, textColor: .white,
-                       disabled: answer.trimmingCharacters(in: .whitespaces).isEmpty, action: save)
-            Text("it goes into what rilo knows about you. stays on your phone.")
-                .font(.fredoka(13, 500))
-                .foregroundStyle(RC.ink2)
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RC.card.ignoresSafeArea())
-        .onAppear { focused = true }
-    }
-
-    private func save() {
-        guard !answer.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        state.answerDailyQuestion(answer)
-        dismiss()
+        .sheet(isPresented: $open) { CheckInChatView().presentationDetents([.large]) }
     }
 }

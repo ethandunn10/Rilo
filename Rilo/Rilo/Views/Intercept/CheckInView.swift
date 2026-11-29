@@ -40,7 +40,8 @@ struct CheckInView: View {
     ]
 
     var body: some View {
-        let app = state.currentApp
+        /* the app whose shield was tapped, never a running session's app */
+        let app = state.unlockApp.isEmpty ? state.currentApp : state.unlockApp
         let step = state.unlockStep
 
         ZStack {
@@ -274,21 +275,24 @@ struct CheckInView: View {
         let mins = state.unlockMinutes(app)
         RiloView(skin: state.chosenRilo, mood: "proud", size: 190, motion: .jump, talks: true)
         title("you're in.")
-        if state.unlockFromApp {
-            line("tap")
-            HStack(spacing: 8) {
-                /* drawn, not the ◀ character (iOS turns that into a blue emoji) */
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 22, weight: .heavy))
-                    .foregroundStyle(RC.greenDeep)
-                    .accessibilityLabel("back")
-                AppPill(app: app)
-            }
-            line("up top to jump back. you've got \(mins) min.")
+        /* "go back to youtube." Rilo usually can't read the name (Apple
+           keeps it private), so iOS draws it: plain text, not a pill, so it
+           doesn't look like a button */
+        if let known = AppLaunch.name(for: app) {
+            line("go back to \(known).")
         } else {
-            AppPill(app: app)
-            line("go open it now — you've got \(mins) min.")
+            HStack(spacing: 6) {
+                Text("go back to")
+                AppName(app: app)
+                    .lineLimit(1)
+                    .frame(maxWidth: 200)
+                    .frame(height: 24)
+            }
+            .font(.fredoka(18, 600))
+            .foregroundStyle(RC.ink2)
+            .fixedSize(horizontal: false, vertical: true)
         }
+        line("you've got \(mins) min.")
         Color.clear.frame(height: 6)
         textButton("back to home", action: tap("back to home") { state.go(.home, dir: .back) })
     }

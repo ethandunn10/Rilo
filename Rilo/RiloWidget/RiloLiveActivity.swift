@@ -21,16 +21,21 @@ struct RiloSessionLiveActivity: Widget {
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RiloSessionAttributes.self) { context in
-            /* Lock Screen / banner: Rilo's sky fading to cream, Rilo on the
-               left, the name, the big countdown, one small line */
+            /* Lock Screen / banner: Rilo's cream card, ONE solid background
+               (it used to stack a gradient over the system tint), dark green
+               text either way the phone is set */
             HStack(spacing: 14) {
-                rilo(context, size: 64)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(context.attributes.label)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Self.ink)
-                        .lineLimit(1)
-                    countdown(context, size: 34, color: Self.greenDeep)
+                rilo(context, size: 60)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(context.attributes.label)
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Self.ink)
+                            .lineLimit(1)
+                        Text("·").foregroundStyle(Self.ink2)
+                        countdown(context, size: 22, color: Self.greenDeep)
+                    }
+                    circles(context, color: Self.ink, size: 11)
                     Text(note(context))
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Self.ink2)
@@ -41,7 +46,6 @@ struct RiloSessionLiveActivity: Widget {
             }
             .padding(.vertical, 14)
             .padding(.horizontal, 16)
-            .background(LinearGradient(colors: [Self.sky, Self.cream], startPoint: .top, endPoint: .bottom))
             .activityBackgroundTint(Self.cream)
             .activitySystemActionForegroundColor(Self.ink)
         } dynamicIsland: { context in
@@ -50,19 +54,24 @@ struct RiloSessionLiveActivity: Widget {
                     rilo(context, size: 52).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(context.attributes.label)
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        countdown(context, size: 30, color: Self.green)
+                        countdown(context, size: 26, color: Self.green)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(note(context))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.8))
+                    HStack {
+                        circles(context, color: .white, size: 10)
+                        Spacer()
+                        Text(note(context))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .lineLimit(1)
+                    }
                 }
             } compactLeading: {
                 rilo(context, size: 24)
@@ -77,15 +86,44 @@ struct RiloSessionLiveActivity: Widget {
         }
     }
 
+    /// opens left today as circles: full, half, empty (limited apps only)
+    @ViewBuilder
+    private func circles(_ context: ActivityViewContext<RiloSessionAttributes>, color: Color, size: CGFloat) -> some View {
+        if let total = context.attributes.opensPerDay, total > 0, let left = context.attributes.opensLeft {
+            HStack(spacing: 4) {
+                ForEach(0..<Int(total.rounded(.up)), id: \.self) { i in
+                    let fill = min(1, max(0, left - Double(i)))
+                    ZStack {
+                        Circle().strokeBorder(color, lineWidth: 1.5)
+                        if fill >= 1 { Circle().fill(color) }
+                        else if fill >= 0.5 {
+                            Circle().fill(color).mask(HStack(spacing: 0) { Rectangle(); Color.clear })
+                        }
+                    }
+                    .frame(width: size, height: size)
+                }
+                Text("\(Self.opens(left)) left")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(color.opacity(0.8))
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(Self.opens(left)) opens left today")
+        }
+    }
+
+    static func opens(_ n: Double) -> String {
+        let whole = Int(n)
+        return n - Double(whole) >= 0.5 ? (whole == 0 ? "½" : "\(whole)½") : "\(whole)"
+    }
+
     /// the small panda made for Live Activities (RiloWidget assets
     /// la-rilo-<skin>, 156px: a full-size image is too big and iOS draws
     /// a grey box instead)
     private func rilo(_ context: ActivityViewContext<RiloSessionAttributes>, size: CGFloat) -> some View {
-        let name = "la-rilo-\(context.attributes.skin)"
-        let img = UIImage(named: name) ?? UIImage(named: "la-rilo-original")
-        return Group {
-            if let img { Image(uiImage: img).resizable().scaledToFit() } else { Color.clear }
-        }
+        /* by asset name, from this extension's own catalog */
+        let name = UIImage(named: "la-rilo-\(context.attributes.skin)") != nil
+            ? "la-rilo-\(context.attributes.skin)" : "la-rilo-original"
+        return Image(name).resizable().scaledToFit()
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }

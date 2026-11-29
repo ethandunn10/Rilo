@@ -399,7 +399,10 @@ nonisolated enum RiloShared {
     /// the name the user gave this app in Rilo (optional, You ▸ advanced).
     /// Apple never tells Rilo an app's name, so without one it's nil.
     static func userName(_ key: String) -> String? {
-        (AppGroup.defaults.dictionary(forKey: "rilo.appMatches") as? [String: String])?[key]
+        /* a demo app's key IS its name ("youtube"); a real pick's is a code */
+        let code = key.count == 12 && (key.hasPrefix("app-") || key.hasPrefix("cat-"))
+        if !code { return key }
+        return (AppGroup.defaults.dictionary(forKey: "rilo.appMatches") as? [String: String])?[key]
     }
 
     // MARK: Live Activity diagnostics
@@ -438,6 +441,10 @@ nonisolated struct RiloSessionAttributes: ActivityAttributes {
     var name: String?
     /// chosenRilo, for rilo-<skin>-coach
     var skin: String
+    /// opens left today (before this one is charged) and the day's total,
+    /// for the circles (optional: activities started by older builds)
+    var opensLeft: Double? = nil
+    var opensPerDay: Double? = nil
 
     var label: String { name ?? "your app" }
 }
@@ -457,8 +464,11 @@ nonisolated enum RiloLiveActivity {
         if Activity<RiloSessionAttributes>.activities.contains(where: {
             $0.attributes.app == session.app && $0.content.state.endsAt == session.endsAt
         }) { return nil }
+        let rule = RiloShared.rules.apps[session.app]
         let attrs = RiloSessionAttributes(app: session.app, name: RiloShared.userName(session.app),
-                                          skin: RiloShared.widget?.skin ?? "original")
+                                          skin: RiloShared.widget?.skin ?? "original",
+                                          opensLeft: rule?.mode == "limited" ? rule?.opensLeft : nil,
+                                          opensPerDay: rule?.mode == "limited" ? rule?.opensPerDay : nil)
         let state = RiloSessionAttributes.ContentState(endsAt: session.endsAt)
         do {
             _ = try Activity.request(attributes: attrs,

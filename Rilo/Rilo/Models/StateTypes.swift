@@ -26,11 +26,19 @@ nonisolated struct About: Codable, Equatable, Sendable {
     var why: String? = nil
     /// the old picks were moved onto tiles
     var migrated = false
+    /// short things Rilo learned in check-ins ("practice: tuesdays 6-8")
+    var facts: [String] = []
+    /// check-in questions already answered (never asked again)
+    var answeredQs: [String] = []
+    /// the last check-in's topic (the next one picks another)
+    var lastQTopic: String? = nil
 
     init(on: [String: Bool], extra: AboutExtra = AboutExtra(), creator: String = "", scrollWhen: [String]? = nil,
-         tiles: [String] = [], details: [String: [String]] = [:], why: String? = nil, migrated: Bool = false) {
+         tiles: [String] = [], details: [String: [String]] = [:], why: String? = nil, migrated: Bool = false,
+         facts: [String] = [], answeredQs: [String] = [], lastQTopic: String? = nil) {
         self.on = on; self.extra = extra; self.creator = creator; self.scrollWhen = scrollWhen
         self.tiles = tiles; self.details = details; self.why = why; self.migrated = migrated
+        self.facts = facts; self.answeredQs = answeredQs; self.lastQTopic = lastQTopic
     }
 
     /* every field optional on the way in, so saves from before any of
@@ -45,6 +53,9 @@ nonisolated struct About: Codable, Equatable, Sendable {
         details = (try? c.decodeIfPresent([String: [String]].self, forKey: .details)) ?? [:]
         why = try? c.decodeIfPresent(String.self, forKey: .why)
         migrated = (try? c.decodeIfPresent(Bool.self, forKey: .migrated)) ?? false
+        facts = (try? c.decodeIfPresent([String].self, forKey: .facts)) ?? []
+        answeredQs = (try? c.decodeIfPresent([String].self, forKey: .answeredQs)) ?? []
+        lastQTopic = try? c.decodeIfPresent(String.self, forKey: .lastQTopic)
     }
 }
 
@@ -294,6 +305,8 @@ nonisolated struct Session: Equatable, Sendable {
 nonisolated struct SavedNote: Equatable, Sendable {
     var app: String
     var mins: Int
+    /// what that early relock cost (the toast only shows for ½)
+    var cost: Double = 0.5
 }
 
 /// what the day summary shows
