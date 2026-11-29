@@ -32,7 +32,8 @@ struct SessionBar: View {
                                     .frame(maxWidth: 130, alignment: .leading)
                                     .frame(height: 22)
                             }
-                            Text("· \(RealSessionView.clock(left)) left")
+                            Text(s.kind == "daily" ? "· \(Plan.fmtMins((left / 60).rounded(.up))) left today"
+                                 : "· \(RealSessionView.clock(left)) left")
                                 .font(.fredoka(16, 700))
                                 .monospacedDigit()
                                 .foregroundStyle(RC.greenDeep)

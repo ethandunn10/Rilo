@@ -158,9 +158,16 @@ enum DemoSeed {
             FileHandle.standardError.write(Data("[liveactivity] \(why ?? "started")\n".utf8))
         }
         /* -sessionbar: an open running (the session bar on every tab) */
-        if arguments.contains("-sessionbar"), let app = state.tracked.first {
-            state.session = Session(app: app, cap: 10, carried: 0, charged: 0, kind: "open", minutes: 10,
-                                    startedAt: JS.nowMs - 78_000)
+        if arguments.contains("-sessionbar") {
+            /* after the other seeds (-apps, -planrule, -usedmins), so it's
+               that plan's kind of session: the pool on the daily limit */
+            Task { @MainActor in
+                guard let app = state.tracked.first else { return }
+                let kind = state.sessionKind(app)
+                let cap = kind == "open" ? 10 : state.planOpenMinutes(app)
+                state.session = Session(app: app, cap: cap, carried: 0, charged: 0, kind: kind,
+                                        minutes: kind == "open" ? 10 : StartPlan.SESSION_MINS, startedAt: JS.nowMs - 78_000)
+            }
         }
         /* -focusfield N: the keyboard up on the Nth field (screenshots) */
         FocusField.runIfAsked()
@@ -429,7 +436,9 @@ enum DemoSeed {
         /* -goalhours <h>: the daily goal moved (You's goal stepper) */
         if let g = arg("-goalhours"), let h = Double(g) { state.time.goal = h }
         /* -planrule daily|opens|blocktime: that plan picked (cards open on it) */
-        if let r = arg("-planrule") { state.applyPlanRule(r) }
+        if let r = arg("-planrule") {
+            state.applyPlanRule(r)
+        }
         /* -calendaron [-calsources Notes,Reminders]: the demo calendar connected */
         if arguments.contains("-calendaron") {
             state.calendar = CalendarLink(on: true, which: "Demo Calendar",

@@ -26,15 +26,14 @@ extension AppState {
                bedtime / school / focus), so the two never show at once.
                No shields until onboarding is done (the setup step's "test
                it" has to reach the automation, not a shield). */
-            /* daily limit / block time: the apps are free until something
-               locks them (the limit ran out, a block window) */
-            let byRule = planRule.kind == "opens" || lock.locked || mode == .blocked
+            /* EVERY plan: the picked apps are always shielded, so every
+               open goes through Rilo (daily limit and block time too; it
+               used to leave them open till the limit ran out) */
             let shielded = onboarded && ScreenTimeRules.shields(mode)
-                && byRule
             apps[app] = ScreenTimeRules.App(mode: mode,
                                             shielded: shielded,
                                             opensLeft: availOf(app),
-                                            minutesPerOpen: lock.setting.minutes,
+                                            minutesPerOpen: mode == .free ? Int(planOpenMinutes(app)) : lock.setting.minutes,
                                             lockKind: lock.locked ? lock.kind : nil,
                                             automated: false,
                                             opensPerDay: Double(lock.setting.opens))
@@ -77,6 +76,13 @@ extension AppState {
         if !holdSessionScreen { goToSoon(.appopen) }
     }
 
+    /// what a session on `app` is, by the plan: opens, the daily pool, or
+    /// a plain 15 min (block time)
+    func sessionKind(_ app: String) -> String {
+        guard settingOf(app).mode == .free else { return "open" }
+        return planRule.kind == "daily" ? "daily" : "free"
+    }
+
     /// true when Rilo is really blocking (not the DEBUG demo)
     var realScreenTime: Bool { ScreenTime.isReal(screenTimeService) }
 
@@ -96,7 +102,7 @@ extension AppState {
                 guard tracked.contains(app) else { break }
                 if session.app != app || session.startedAt <= 0 {
                     let m = settingOf(app).minutes
-                    session = Session(app: app, cap: Double(m), carried: 0, charged: 0, kind: "open",
+                    session = Session(app: app, cap: Double(m), carried: 0, charged: 0, kind: sessionKind(app),
                                       minutes: m, startedAt: JS.nowMs - minutes * 60_000)
                 }
                 finishSession(app, minutesUsed: minutes, goHome: screen == .appopen)
@@ -109,7 +115,7 @@ extension AppState {
                    it) and counts the open. */
                 guard onboarded, tracked.contains(app) else { break }
                 countOpen(app)
-                session = Session(app: app, cap: minutes, carried: 0, charged: 0, kind: "open",
+                session = Session(app: app, cap: minutes, carried: 0, charged: 0, kind: sessionKind(app),
                                   minutes: Int(minutes.rounded()), startedAt: at)
                 track("shield", "unlocked after the wait")
             case .shieldNeverMind(let app):
@@ -126,10 +132,10 @@ extension AppState {
     /// Activity is up (iOS only lets Rilo start one while it's on screen,
     /// so if the shield couldn't, it starts here).
     func showRunningShieldSession() {
-        guard realScreenTime, onboarded, let s = RiloShared.session, s.kind == "open",
+        guard realScreenTime, onboarded, let s = RiloShared.session, ["open", "daily", "free"].contains(s.kind),
               tracked.contains(s.app), JS.nowMs < s.startedAt + s.minutes * 60_000 else { return }
         if session.app != s.app || session.startedAt <= 0 {
-            session = Session(app: s.app, cap: s.minutes, carried: 0, charged: 0, kind: "open",
+            session = Session(app: s.app, cap: s.minutes, carried: 0, charged: 0, kind: s.kind,
                               minutes: Int(s.minutes.rounded()), startedAt: s.startedAt)
         }
         if !RiloLiveActivity.running { RiloLiveActivity.start(s, from: "app") }

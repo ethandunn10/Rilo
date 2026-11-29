@@ -459,6 +459,9 @@ nonisolated struct RiloSessionAttributes: ActivityAttributes {
     /// for the circles (optional: activities started by older builds)
     var opensLeft: Double? = nil
     var opensPerDay: Double? = nil
+    /// true: the daily limit's shared pool, so the countdown is what's
+    /// left of TODAY ("1:32:00 left today"), not one open
+    var dailyPool: Bool? = nil
 
     var label: String { name ?? "your app" }
 }
@@ -482,7 +485,8 @@ nonisolated enum RiloLiveActivity {
         let attrs = RiloSessionAttributes(app: session.app, name: RiloShared.userName(session.app),
                                           skin: RiloShared.widget?.skin ?? "original",
                                           opensLeft: rule?.mode == "limited" ? rule?.opensLeft : nil,
-                                          opensPerDay: rule?.mode == "limited" ? rule?.opensPerDay : nil)
+                                          opensPerDay: rule?.mode == "limited" ? rule?.opensPerDay : nil,
+                                          dailyPool: session.kind == "daily" ? true : nil)
         let state = RiloSessionAttributes.ContentState(endsAt: session.endsAt)
         do {
             _ = try Activity.request(attributes: attrs,

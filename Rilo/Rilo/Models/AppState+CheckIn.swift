@@ -248,7 +248,7 @@ extension AppState {
             spendEmergencyPass(app, why: reason.label)
         } else {
             /* a full open, or half when only half is left (borrowed) */
-            let full = Double(settingOf(app).minutes)
+            let full = planOpenMinutes(app)
             minutes = max(0, min(full, lockOf(app).cap ?? full))
             countOpen(app)
             startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
@@ -263,7 +263,7 @@ extension AppState {
     func unlockMinutes(_ app: String) -> Int {
         if unlockStep == .open && openMinutes > 0 { return openMinutes }
         if unlockIsPass { return Int(passMinutes(app)) }
-        return settingOf(app).minutes
+        return Int(planOpenMinutes(app))
     }
 
     /// the emergency pass from the out-of-opens check-in

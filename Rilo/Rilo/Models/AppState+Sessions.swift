@@ -28,10 +28,20 @@ extension AppState {
         let carried = carry?.mins ?? 0
         let charged = carry?.charged ?? 0
 
-        /* an app with no limit just opens, for its own per-open length */
+        /* a plan app with no opens to count: daily limit → a "daily"
+           session that runs down the shared pool; block time (outside the
+           windows) → 15 min */
         if setting.mode == .free {
-            let mins = max(1, min(wanted ?? Double(setting.minutes), Double(setting.minutes)))
-            beginAppSession(Session(app: appName, cap: mins, carried: 0, charged: 0, kind: "free", minutes: setting.minutes))
+            let len = planOpenMinutes(appName)
+            if len <= 0 {
+                track("session", "\(appName): daily limit used up")
+                go(.intercept)
+                return
+            }
+            let mins = max(1, min(wanted ?? len, len))
+            let daily = planRule.kind == "daily"
+            beginAppSession(Session(app: appName, cap: mins, carried: 0, charged: 0, kind: daily ? "daily" : "free",
+                                    minutes: setting.minutes))
             return
         }
 
@@ -130,6 +140,9 @@ extension AppState {
         if session.kind == "open" && cost == 0.5 && unspent >= 0.5 {
             track("early", "\(appName): relocked early, ½ an open")
             savedNote = SavedNote(app: appName, mins: JS.roundInt(unspent), cost: 0.5)
+        } else if session.kind == "daily" && unspent >= 1 {
+            /* the pool: what they didn't use stays for later today */
+            savedNote = SavedNote(app: appName, mins: JS.roundInt(unspent), cost: 0)
         } else {
             savedNote = nil
         }

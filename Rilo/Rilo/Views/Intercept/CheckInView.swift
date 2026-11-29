@@ -100,6 +100,12 @@ struct CheckInView: View {
             if setting.mode == .limited {
                 Opens(total: state.totalOpensFor(app), used: lock.used ?? 0,
                       minutes: setting.minutes, size: 18, align: .center)
+            } else if setting.mode == .free {
+                /* daily limit: the shared pool left; block time: 15 min */
+                Text(state.homeStatus(app))
+                    .font(.fredoka(18, 600))
+                    .foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
             }
             Color.clear.frame(height: 6)
             PillButton(title: "unlock", fill: RC.greenDeep, textColor: .white, action: tap("unlock") { state.unlockTapped() })

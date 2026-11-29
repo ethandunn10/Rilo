@@ -666,16 +666,42 @@ enum FlowCheck {
         state.applySetting(ruleApp, AppSetting(mode: .limited, opens: 4, minutes: 15))
         state.planRule = PlanRule()
         state.applyPlanRule("daily")
-        ok("daily limit: apps are free, no shield till the limit",
-           state.settingOf(ruleApp).mode == .free && state.screenTimeRules.apps[ruleApp]?.shielded == false
+        ok("daily limit: no opens to count, but EVERY picked app shielded right away",
+           state.settingOf(ruleApp).mode == .free
+           && state.planApps.allSatisfy { state.screenTimeRules.apps[$0]?.shielded == true }
            && state.screenTimeRules.dailyMins == state.planRule.dailyMins)
-        /* the daily limit: only a hit at the CURRENT limit locks */
+        /* ONE shared pool: every unlock counts it down */
         state.setDailyLimit(120)
         RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        state.day.used = [:]
+        let otherApp = state.planApps.first { $0 != ruleApp } ?? ruleApp
+        func unlockDaily(_ app: String) async {
+            state.checkIn(app, via: "flowcheck"); await settle()
+            state.unlockTapped(); state.insteadStillNeed()
+            state.unlockReasonPicked(CheckInView.REASONS[0])
+            state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000)
+            await settle()
+        }
         ok("daily limit, nothing used → 2h left, unlocked", !state.lockOf(ruleApp).locked
-           && state.homeStatus(ruleApp) == "daily limit · 2h left", state.homeStatus(ruleApp))
+           && state.homeStatus(ruleApp) == "2h left today · all your apps together", state.homeStatus(ruleApp))
+        await unlockDaily(ruleApp)
+        ok("unlock → breathing → a session on the POOL (2h), not 15 min",
+           state.session.kind == "daily" && state.session.cap == 120, "\(state.session)")
+        state.finishSession(ruleApp, minutesUsed: 20); await settle()
+        ok("relock after 20m → 1h 40m stays in the pool", state.dailyLimitLeft == 100
+           && state.savedNote?.cost == 0, "\(state.dailyLimitLeft)")
+        await unlockDaily(otherApp)
+        ok("the other app gets the SAME pool (1h 40m)", state.session.kind == "daily" && state.session.cap == 100, "\(state.session)")
+        state.finishSession(otherApp, minutesUsed: 30); await settle()
+        ok("using the other app eats the same pool → 1h 10m on both",
+           state.homeStatus(ruleApp) == "1h 10m left today · all your apps together"
+           && state.homeStatus(otherApp) == state.homeStatus(ruleApp), state.homeStatus(ruleApp))
+        state.day.used[otherApp, default: 0] += 70
+        ok("pool at 0 → every picked app locked (Rilo's own count)",
+           state.planApps.allSatisfy { state.lockOf($0).kind == "dailylimit" && state.screenTimeRules.apps[$0]?.shielded == true })
+        state.day.used = [:]
         RiloShared.noteDailyUsed(75)
-        ok("75m used → 45m left", state.homeStatus(ruleApp) == "daily limit · 45m left", state.homeStatus(ruleApp))
+        ok("iOS says 75m used → 45m left", state.homeStatus(ruleApp) == "45m left today · all your apps together", state.homeStatus(ruleApp))
         RiloShared.noteDailyLimitHit(60)
         ok("BUG: a stale hit at an older 1h limit doesn't lock a 2h limit", !state.lockOf(ruleApp).locked)
         RiloShared.noteDailyLimitHit(120)
@@ -775,8 +801,9 @@ enum FlowCheck {
         ok("block time: school + after 10pm windows for iOS", state.bedtime.on && state.school.on
            && windows.contains { $0.kind == "bedtime" && $0.from == 22 * 60 }
            && windows.filter { $0.kind == "school" }.count == state.school.days.count)
-        ok("block time: free outside the windows", state.schedule.locked
-           || state.screenTimeRules.apps[ruleApp]?.shielded == false)
+        ok("block time: still shielded outside the windows, each unlock 15 min",
+           state.screenTimeRules.apps[ruleApp]?.shielded == true && state.planOpenMinutes(ruleApp) == 15
+           && state.sessionKind(ruleApp) == "free")
         state.applyPlanRule("opens")
         ok("back to open limit → the same opens as before", state.settingOf(ruleApp) == state.suggestedOpens
            && state.screenTimeRules.apps[ruleApp]?.shielded == true,

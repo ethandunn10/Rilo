@@ -4,15 +4,18 @@ import Foundation
 ///
 ///   opens      the picked apps are Limited: X opens a day, Y min each.
 ///              The shield is up all the time; every open is a check-in.
-///   daily      the picked apps are Free (no shield) until their TOTAL
-///              today reaches the limit. iOS counts it (a DeviceActivity
-///              event on all of them, even with Rilo closed); the monitor
-///              then locks them all until midnight ("dailylimit").
-///   blocktime  the picked apps are Free except during school hours and
-///              after 10pm (School + Bedtime). iOS runs those windows as
-///              DeviceActivity schedules, so the shields go up and down
-///              with Rilo closed; inside one, the unlock screen only offers
-///              the emergency pass.
+///   daily      ONE shared pool for every picked app (THE PLAN RULES).
+///              The shield is always up; each unlock is a "daily" session
+///              that counts down what's left of the pool ("1h 32m left
+///              today"); relocking early leaves the rest in the pool. iOS
+///              also counts the total (a DeviceActivity event on all of
+///              them, even with Rilo closed); at 0 they all lock until
+///              midnight ("dailylimit"), emergency pass only.
+///   blocktime  locked during school hours and bedtime (School + Bedtime,
+///              iOS schedules), emergency pass only. Outside the windows
+///              the shield is STILL up: each unlock is 15 min, any number.
+/// Every plan: the picked apps are always shielded, every open goes
+/// through Rilo.
 extension AppState {
     static let PLAN_KINDS = ["daily", "opens", "blocktime"]
 
@@ -69,8 +72,11 @@ extension AppState {
             if kind == "opens" {
                 applySetting(a, rule.opensSettings[a] ?? suggestedOpens)
             } else {
+                /* no opens to count: the pool (daily) or 15 min an unlock
+                   (block time); the shield stays up either way */
                 var s = settingOf(a)
                 s.mode = .free
+                s.minutes = StartPlan.SESSION_MINS
                 applySetting(a, s)
             }
         }
@@ -99,19 +105,36 @@ extension AppState {
         syncScreenTime(force: true)
     }
 
-    /// iOS said the picked apps' total today reached the daily limit
-    /// (the monitor saves the day it happened)
+    /// The pool ran out today: iOS said the picked apps' total reached the
+    /// limit (the monitor saves the day it happened), or Rilo's own count
+    /// of today's sessions did.
     var dailyLimitHit: Bool {
-        guard planRule.kind == "daily" else { return false }
+        guard planRule.kind == "daily", planRule.dailyMins > 0 else { return false }
         let u = RiloShared.dailyUse
         /* only a hit at THIS limit, today: raising the limit unlocks */
-        return u.date == dateKey && planRule.dailyMins > 0 && u.hitLimit == planRule.dailyMins
+        if u.date == dateKey && u.hitLimit == planRule.dailyMins { return true }
+        return dailyLimitLeft <= 0
     }
 
-    /// minutes of the daily limit left today (in 15-minute steps, from
-    /// what iOS reported)
+    /// the pool used today: the larger of what iOS reported (15-minute
+    /// steps) and Rilo's own sessions on the picked apps
+    var dailyPoolUsed: Double {
+        let ios = RiloShared.dailyUse.date == dateKey ? Double(RiloShared.dailyUse.usedMins) : 0
+        let own = day.date == dateKey ? planApps.reduce(0) { $0 + (day.used[$1] ?? 0) } : 0
+        return max(ios, own)
+    }
+
+    /// minutes of the shared pool left today
     var dailyLimitLeft: Int {
-        max(0, planRule.dailyMins - RiloShared.dailyUse.usedMins)
+        max(0, planRule.dailyMins - Int(dailyPoolUsed.rounded()))
+    }
+
+    /// one unlock's length on a Free (plan) app: what's left of the pool
+    /// on the daily limit, 15 min on block time
+    func planOpenMinutes(_ app: String) -> Double {
+        let s = settingOf(app)
+        if s.mode == .free && planRule.kind == "daily" { return Double(dailyLimitLeft) }
+        return Double(s.minutes)
     }
 
     /// Home's one line under an app: what's left, or until when it's locked
@@ -130,10 +153,10 @@ extension AppState {
         }
         switch planRule.kind {
         case "daily":
-            return "daily limit · \(Plan.fmtMins(Double(dailyLimitLeft))) left"
+            return "\(Plan.fmtMins(Double(dailyLimitLeft))) left today · all your apps together"
         case "blocktime":
             if let next = nextBlockStart { return "free till \(Addons.fmtClock(next))" }
-            return "free right now"
+            return "\(StartPlan.SESSION_MINS) min an unlock right now"
         default:
             if setting.mode != .limited { return "free right now" }
             let left = availOf(app)
