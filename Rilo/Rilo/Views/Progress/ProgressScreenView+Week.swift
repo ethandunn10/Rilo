@@ -51,6 +51,7 @@ struct ProgressWeekCard: View {
         let tallest = max(Double(state.appsGoalMins), bars.map(\.mins).max() ?? 0, 1)
         /* today is still running: only finished days count as good */
         let goodDays = bars.dropLast().filter { $0.real && $0.hit }.count
+        let finishedDays = bars.dropLast().filter(\.real).count
         let color = Self.barColor(theme.id)
         let ink2 = RC.ink2
 
@@ -76,7 +77,7 @@ struct ProgressWeekCard: View {
                 Text("this week · \(Plan.fmtMins(Double(state.appsGoalMins))) a day on your apps")
                     .font(.fredoka(18, 600))
                 Spacer(minLength: 4)
-                Text("\(goodDays) of \(max(1, bars.dropLast().filter(\.real).count)) under")
+                Text(finishedDays == 0 ? "first day" : "\(goodDays) of \(finishedDays) under")
                     .font(.fredoka(15, 600))
                     .foregroundStyle(ProgressScreenView.deepGreen)
             }

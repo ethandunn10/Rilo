@@ -867,6 +867,9 @@ enum FlowCheck {
            p3.opensWhy == "2h together is 8 opens of 15 min, so 4 each for your 2 apps.", p3.opensWhy)
         let p3b = StartPlan.make(goalHours: 3, apps: 3)
         ok("goal 3h, 3 apps → 3 opens each", p3b.opens == 3, "\(p3b)")
+        ok("goal 3h, 3 apps → 'about 3 each' (8 opens don't split evenly)",
+           p3b.opensWhy == "2h together is 8 opens of 15 min, so about 3 each for your 3 apps.", p3b.opensWhy)
+        ok("30m pool, 5 apps → every app gets at least 1", StartPlan.make(goalHours: 1, apps: 5).opensWhy.contains("at least 1"))
         let p1 = StartPlan.make(goalHours: 1, apps: 2)
         ok("goal 1h → 30m pool minimum, 1 open each", p1.dailyMins == 30 && p1.opens == 1, "\(p1)")
         ok("goal 1h → honest why (not 'about 1h')", !p1.why.contains("about 1h") && p1.why.contains("30m together"), p1.why)

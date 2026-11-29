@@ -25,14 +25,14 @@ struct DaySummaryView: View {
                     .webLineHeight(32, 1.15)
                     .multilineTextAlignment(.center)
 
-                Text("\(Plan.fmtMins(r.used)) used · \(Plan.fmtMins(r.goal)) goal")
-                    .accessibilityLabel("\(A11ySpeak.mins(r.used)) used, \(A11ySpeak.mins(r.goal)) goal")
+                Text("\(Plan.fmtMins(r.used)) of \(Plan.fmtMins(r.goal)) on your apps")
+                    .accessibilityLabel("\(A11ySpeak.mins(r.used)) of \(A11ySpeak.mins(r.goal)) on your apps")
                     .font(.inter(16, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)
 
                 HStack(spacing: 10) {
-                    stat(r.under > 0 ? Plan.fmtMins(r.under) : "0m", "under goal", color: Color(hex: "#1F6B2E"))
+                    stat(r.under > 0 ? Plan.fmtMins(r.under) : "0m", "under", color: Color(hex: "#1F6B2E"))
                     stat("\(r.xp >= 0 ? "+" : "")\(r.xp)", "xp",
                          color: r.xp >= 0 ? Color(hex: "#1F6B2E") : Color(hex: "#A33A2B"))
                     stat("\(r.streak)", "day streak", color: Color(hex: "#1F6B2E"))

@@ -31,7 +31,7 @@ struct ConnectionsView: View {
                     .font(.fredoka(28, 700))
                     .foregroundStyle(RC.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("rilo plans around what's really on. read-only, and it stays on your phone.")
+                Text("rilo plans around what's really on. he only changes something when you ask, and it all stays on your phone.")
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)

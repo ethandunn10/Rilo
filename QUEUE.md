@@ -352,8 +352,15 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
   Left as is (written down): bedtime/school toggles in strict mode are still instant (needs the pending-change system for schedules); moving a repeating item of your own moves every day it repeats on; dead code nobody can reach (old shield unlock path, old RiloReport-files copy, unused tour branch) left alone; two skins unlocked at once only celebrates the second.
   FlowCheck 307/307, SettingsCheck 27/27, SelfCheck all good. Shot: screenshots/queue/options-limits-daily.png.
 
-- [ ] Full bug hunt again
+- [!] Full bug hunt again
   done when: tapped through every screen on iPhone SE + 15 Pro (every button, sheet, field, tab), fixed anything broken, stuck, cut off, off-center, ugly or confusing. One-line list of fixes.
+  blocked: the iPhone SE and 15 Pro size simulators never finish booting on this Mac (tried SE again and the 17e: both hang, same as last night), so every screen was checked on the iPhone 17 only. SE size still needs a look on a real small phone.
+  done on the iPhone 17: all 24 main screens screenshotted (screenshots/queue/hunt/), plus every flow tapped through by FlowCheck (309 steps: onboarding, unlock, sessions, plan tab, check-ins, settings). Fixes:
+  - open limit card said "2h is only 8 opens… every app gets at least 1" for 3 apps → "about 3 each" (the min-1 line only when there really are fewer opens than apps)
+  - connect calendar still said "read-only" → "he only changes something when you ask"
+  - day summary said "2h 5m used · 2h 30m goal" (the apps' share, called the goal) → "2h 5m of 2h 30m on your apps"
+  - progress said "0 of 1 under" on day one → "first day"
+  - nothing else broken, cut off or stuck on the 17; the earlier fixes (keyboard, back buttons, tiles) all still hold.
 
 - [ ] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, the plan math with a 3h-goal example, what was fake and is now real, what needs Ethan's iPhone ([phone]), what got blocked and why, and the 3 most important things to test first.
