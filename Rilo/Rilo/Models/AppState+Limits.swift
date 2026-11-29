@@ -44,6 +44,7 @@ extension AppState {
         riloWhy = out.why
         riloLead = out.lead
         limitMode = "rilo"
+        keepPlanAfterRiloLimits()
         track("limits", "built from onboarding · allows \(out.check.allows)m")
     }
 
@@ -71,6 +72,7 @@ extension AppState {
         riloWhy = out.why
         riloLead = out.lead
         limitMode = "rilo"
+        keepPlanAfterRiloLimits()
         track("limits", "rilo built a plan · allows \(out.check.allows)m")
     }
 

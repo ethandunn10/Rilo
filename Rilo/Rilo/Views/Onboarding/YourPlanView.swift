@@ -28,7 +28,7 @@ struct YourPlanView: View {
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, 22)
                 /* the same cards as You ▸ your plan */
-                PlanCards { state.go(.limitsonboard) }
+                PlanCards(onEditOpens: { state.go(.limitsonboard) }, pickOnSwipe: true)
 
                 Spacer(minLength: 0)
                 pinned
@@ -43,6 +43,7 @@ struct YourPlanView: View {
 
     private var pinned: some View {
         Button {
+            /* the plan on screen is the plan that runs */
             if FeatureFlags.PAYMENTS { state.go(.paywall) } else { state.finishOnboardingFree() }
         } label: {
             Text(FeatureFlags.PAYMENTS ? "unlock my full plan" : "let's do it")

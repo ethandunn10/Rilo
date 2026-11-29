@@ -172,6 +172,114 @@ enum FlowCheck {
                })
         }
 
+        // MARK: the picked plan is the plan that runs (Nov 29 evening).
+        // Ethan picked the daily limit (3h) and Home showed open limit's
+        // "6 opens left · 15 min each": the plan cards only picked on a
+        // TAP, so swiping to a card and pressing go kept Rilo's default.
+        // Now the card on screen in onboarding is the plan (pickOnSwipe).
+        lines.append("— the picked plan is the plan that runs")
+        let pkApp = state.planApps.first ?? "tiktok"
+        func pkUnlock(_ app: String) async {
+            state.checkIn(app, via: "flowcheck"); await settle()
+            state.unlockTapped(); state.insteadStillNeed()
+            state.unlockReasonPicked(CheckInView.REASONS[0])
+            state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000)
+            await settle()
+        }
+        /* windows that never cover "now", so block time's outside-the-window
+           unlock is testable at any hour */
+        func pkWindowsAway() {
+            let n = state.nowMins
+            let f = (n + 120) % 1440, t = (n + 180) % 1440
+            state.bedtime = Bedtime(on: true, from: String(format: "%02d:%02d", f / 60, f % 60),
+                                    to: String(format: "%02d:%02d", t / 60, t % 60))
+            state.school.on = false
+        }
+        let pkBed = state.bedtime, pkSchool = state.school
+        for k in AppState.PLAN_KINDS {
+            /* the plan page, fresh: Rilo's pick goes on (onAppear), they
+               swipe to k (= picked), and onboarding rebuilds Rilo's opens
+               (back to about you and forward again) */
+            state.planRule = PlanRule()
+            state.day.used = [:]; state.day.opensUsed = [:]; state.day.lastSession = nil
+            state.opens = OpenCounts(date: state.dateKey)
+            RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+            state.bedtime.on = false; state.school.on = false
+            state.applyPlanRule(state.recommendedRule)
+            state.applyPlanRule(k)
+            state.buildPlanFor(state.rather)
+            state.saveNow()
+            ok("\(k): picked in onboarding → saved plan is \(k)",
+               state.planRule.kind == k && state.planRule.chosen && Storage.loadState().planRule.kind == k,
+               "now \(state.planRule.kind), saved \(Storage.loadState().planRule.kind)")
+            if k == "blocktime" { pkWindowsAway() }
+            let st = state.homeStatus(pkApp)
+            let limited = state.planApps.filter { state.settingOf($0).mode == .limited }
+            switch k {
+            case "daily":
+                ok("daily: Home says the pool, nothing about opens",
+                   st == "\(Plan.fmtMins(Double(state.planRule.dailyMins))) left today · all your apps together"
+                   && !st.contains("open") && limited.isEmpty, "\(st) · limited \(limited)")
+            case "opens":
+                ok("opens: Home says opens + 15 min each, no pool",
+                   st.contains("opens left · ") && !st.contains("left today") && limited.count == state.planApps.count, st)
+            default:
+                ok("block time: Home says 15 min an unlock + when it locks, no opens",
+                   st.hasPrefix("\(StartPlan.SESSION_MINS) min an unlock") && !st.contains("open") && limited.isEmpty, st)
+            }
+            let opens0 = state.opensTakenToday(pkApp)
+            await pkUnlock(pkApp)
+            let sess = state.session
+            switch k {
+            case "daily":
+                ok("daily: unlock → a POOL session (\(state.planRule.dailyMins)m), not 15 min",
+                   sess.kind == "daily" && sess.cap == Double(state.planRule.dailyMins) && sess.cap != 15, "\(sess.kind) \(sess.cap)")
+            case "opens":
+                ok("opens: unlock → a 15 min open", sess.kind == "open" && sess.cap == 15, "\(sess.kind) \(sess.cap)")
+            default:
+                ok("block time (outside the windows): unlock → 15 min, no opens counted",
+                   sess.kind == "free" && sess.cap == 15, "\(sess.kind) \(sess.cap)")
+            }
+            state.finishSession(pkApp, minutesUsed: 5); await settle()
+            if k != "opens" {
+                ok("\(k): no opens charged, no circles", state.day.opensUsed.values.allSatisfy { $0 == 0 }
+                   && state.availOf(pkApp) >= 0 && state.opensTakenToday(pkApp) >= opens0)
+            }
+            if k == "blocktime" {
+                let n = state.nowMins
+                let f = (n + 1440 - 30) % 1440, t = (n + 60) % 1440
+                state.bedtime = Bedtime(on: true, from: String(format: "%02d:%02d", f / 60, f % 60),
+                                        to: String(format: "%02d:%02d", t / 60, t % 60))
+                ok("block time (inside a window): locked, emergency pass only",
+                   state.lockOf(pkApp).locked && state.lockOf(pkApp).kind == "bedtime" && state.lockOf(pkApp).passable,
+                   "\(String(describing: state.lockOf(pkApp).kind))")
+            }
+        }
+        /* switching in You ▸ your plan, both ways: a full switch */
+        state.bedtime.on = false; state.school.on = false
+        state.applyPlanRule("opens")
+        await pkUnlock(pkApp)
+        ok("switch: an open is running", state.runningSession()?.kind == "open")
+        state.applyPlanRule("daily")
+        ok("opens → daily: the open's 15-min timer ends, no carry-on, pool on Home",
+           state.runningSession() == nil && state.day.lastSession == nil
+           && state.homeStatus(pkApp).hasSuffix("left today · all your apps together")
+           && state.planApps.allSatisfy { state.settingOf($0).mode != .limited })
+        await pkUnlock(pkApp)
+        ok("…and the next unlock is the pool", state.session.kind == "daily" && state.session.cap > 15, "\(state.session.cap)")
+        state.applyPlanRule("opens")
+        ok("daily → opens: the pool session ends, opens + 15 min each are back",
+           state.runningSession() == nil && state.homeStatus(pkApp).contains("opens left · 15 min each")
+           && state.planApps.allSatisfy { state.settingOf($0).mode == .limited }, state.homeStatus(pkApp))
+        state.applyPlanRule("blocktime"); pkWindowsAway()
+        ok("opens → block time: 15 min an unlock, no opens", state.homeStatus(pkApp).hasPrefix("15 min an unlock")
+           && state.sessionKind(pkApp) == "free")
+        state.applyPlanRule("daily")
+        ok("block time → daily: the pool", state.sessionKind(pkApp) == "daily" && state.homeStatus(pkApp).contains("left today"))
+        state.bedtime = pkBed; state.school = pkSchool
+        state.applyPlanRule(kind0)
+        state.goTo(.home); await settle()
+
         // MARK: the tour
         lines.append("— tour")
         state.handoffDone()

@@ -421,8 +421,11 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
 Whatever plan the user picks in onboarding is the plan that actually runs. Switching plans in settings fully switches (no leftover opens/timers from the old plan).
 
 ### Tasks
-- [ ] The picked plan is the plan that runs
+- [phone] The picked plan is the plan that runs
   done when: you found why Ethan picked total screen time (3h) but Home showed "6 opens left · 15 min each" and a 15-min timer, and fixed it. FlowCheck tests for EACH plan: pick it in onboarding -> saved plan type is correct -> Home shows the right thing (pool / opens / windows) -> unlock gives the right session (pool countdown / 15 min open / 15 min outside windows) -> nothing from the other plans shows. Also test switching plans in settings both ways. Mark [phone] for the shield parts.
+  WHY: on the onboarding plan page, swiping to a card only SHOWED it. Only a tap on the card picked it, and the card's "tap to pick" was cut off at the bottom. So you could swipe to daily limit, press "let's do it", and Rilo's default (open limit, 6 opens · 15 min) kept running.
+  FIX: in onboarding the card on screen IS the plan (swiping picks it). Rilo re-building his opens (going back in onboarding, the goal stepper) no longer turns a daily/block time plan back into opens. Switching plans fully switches: a running session from the old plan ends right away, no carry-on. Opens are always 15 min each (Rilo's plan used to make some 10 min).
+  TESTS: FlowCheck "the picked plan is the plan that runs": each of the 3 plans picked -> saved -> Home line -> unlock session -> nothing from the other plans, plus switching opens<->daily<->block time. 343 passed, 0 failed.
 
 - [ ] Total screen time plan works exactly like THE 3 PLANS #1
   done when: no opens/circles/15-min timer anywhere with this plan (Home, session bar, unlock screens, Live Activity, shield text, monitor). Session bar, Home and Live Activity all count down the same pool end date. Pool at 0 locks everything. FlowCheck tests.
@@ -441,6 +444,12 @@ Whatever plan the user picks in onboarding is the plan that actually runs. Switc
 
 - [ ] Agent audit: all data real, every option works
   done when: subagents (Agent tool) audited the whole app in parallel by area (onboarding, Home, plans/limits/sessions, unlock flow, Plan tab, Progress, skins, You/settings, what rilo knows, chat/check-in, Live Activity/widget, report extension). Every number, name, app, time and sentence comes from the user's real data or shows an honest empty state; every button/toggle/setting really does what it says. Fix what's wrong. One-line list per area under this task.
+
+- [ ] Home screen time card is labeled
+  done when: the big Home card (e.g. "4h 34m of 4h today") has a small label "total screen time" so it's clear it's the whole phone's screen time vs the goal, not the locked apps' pool. Fits on iPhone SE.
+
+- [ ] Live Activity looks like Rilo and says the right thing
+  done when: the lock screen Live Activity is no longer a yellow box saying "your app" with the panda half off the left edge and no timer. It must: use Rilo's cream background (set activityBackgroundTint explicitly + match in the view, never system yellow), dark green fredoka text, the panda fully inside the card on the left with padding, the REAL app name (e.g. "instagram", never "your app"; if the name can't be known, "your locked apps"), and the right countdown for the plan: total screen time -> pool left ("2h 41m left today"), opens -> this open's time left + opens left, block time -> session time left. Countdown uses the same end date as the app (Text(timerInterval:)), no "..." truncation. Dynamic Island compact/minimal/expanded match. Also check what shows inside the "Allow Live Activities?" preview (it renders the activity itself), it must look right there too. Mark [phone].
 
 - [ ] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, how each of the 3 plans works now (one line each), what needs Ethan's iPhone ([phone]), what got blocked and why, and the 3 most important things to test first.

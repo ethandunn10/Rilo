@@ -63,6 +63,16 @@ extension AppState {
             return
         }
         var rule = planRule
+        let switching = rule.chosen && rule.kind != kind
+        /* a full switch: nothing from the old plan carries on (its running
+           session ends now and is charged as it was; no carry-on open) */
+        if switching {
+            if let s = runningSession(), let app = s.app {
+                finishSession(app, minutesUsed: max(0, (JS.nowMs - s.startedAt) / 60_000), goHome: false)
+            }
+            day.lastSession = nil
+            savedNote = nil
+        }
         let apps = tracked.filter { settingOf($0).mode != .always && settingOf($0).mode != .blocked }
         if !rule.chosen {
             /* the first time: Rilo's start (StartPlan), not the 3 × 15 default */
@@ -190,6 +200,24 @@ extension AppState {
     func onPool(_ app: String) -> Bool {
         let m = settingOf(app).mode
         return planRule.kind == "daily" && m != .always && m != .blocked
+    }
+
+    /// Rilo just (re)built per-app opens (onboarding's answers, the goal
+    /// stepper): on daily limit / block time they're kept for a switch
+    /// back to open limit, never run (the picked plan is the plan)
+    /// The open limit is always 15 min an open (THE 3 PLANS #2), so
+    /// Rilo's opens keep his count per app but every open is 15 min.
+    func keepPlanAfterRiloLimits() {
+        for a in planApps where settingOf(a).mode == .limited && settingOf(a).minutes != StartPlan.SESSION_MINS {
+            var s = settingOf(a)
+            s.minutes = StartPlan.SESSION_MINS
+            applySetting(a, s)
+        }
+        guard planRule.chosen, planRule.kind != "opens" else { return }
+        var rule = planRule
+        for a in planApps where settingOf(a).mode == .limited { rule.opensSettings[a] = settingOf(a) }
+        planRule = rule
+        normalizePlanApps()
     }
 
     /// daily limit / block time: no app keeps per-open limits (they'd fight

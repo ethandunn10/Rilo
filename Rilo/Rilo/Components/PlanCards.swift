@@ -12,6 +12,11 @@ struct PlanCards: View {
     /// open limit's "edit": the per-app opens screen (where depends on
     /// where the cards are)
     var onEditOpens: () -> Void
+    /// onboarding: the card on screen IS the plan (swiping picks it), so
+    /// "let's do it" always runs the plan they were looking at. (Ethan
+    /// swiped to the daily limit, pressed go, and got open limit's
+    /// "6 opens left · 15 min each" because only a tap picked.)
+    var pickOnSwipe = false
 
     @State private var page: String = ""
     @State private var editing: String? = nil
@@ -25,6 +30,9 @@ struct PlanCards: View {
     var body: some View {
         carousel
             .onAppear { if page.isEmpty { page = state.planRule.kind } }
+            .onChange(of: page) { _, k in
+                if pickOnSwipe, !k.isEmpty, state.planRule.kind != k { state.applyPlanRule(k) }
+            }
             .sheet(item: Binding(get: { editing.map(EditSheet.init) }, set: { editing = $0?.id })) { e in
                 editSheet(e.id)
                     .keyboardSafe()
