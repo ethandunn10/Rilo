@@ -362,5 +362,50 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
   - progress said "0 of 1 under" on day one → "first day"
   - nothing else broken, cut off or stuck on the 17; the earlier fixes (keyboard, back buttons, tiles) all still hold.
 
-- [ ] Final check + report
+- [x] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, the plan math with a 3h-goal example, what was fake and is now real, what needs Ethan's iPhone ([phone]), what got blocked and why, and the 3 most important things to test first.
+  done: Debug + Release build, FlowCheck 309/309 (demo and real), SettingsCheck 27/27, SelfCheck all good. Report below.
+
+## Report Nov 29 (afternoon run)
+
+Branch: queue/1129-1313 (on top of this morning's queue/1129-1017). Nothing pushed. The app builds (Debug and Release), FlowCheck 309/309 in both demo and real Screen Time modes, SettingsCheck 27/27, SelfCheck all good.
+
+**The plan math (3h goal, 2 apps)**
+- Your goal is your TOTAL screen time: 3h. About 1h goes to texts, school and music, so the picked apps get **2h together**.
+- Daily limit: Instagram + YouTube share 2h. Every unlock counts that 2h down ("1h 32m left today"). Relock early and the rest stays. At 0 both lock; pass only.
+- Open limit: 2h = 8 opens of 15 min → **4 each** (3 apps → about 3 each).
+- Block time: locked 10:00pm–7:00am and school 8:00am–3:00pm (or the school hours in your calendar). Any other time each unlock is 15 min.
+- No more weekly step-down: the plan is the goal from day 1. Change the goal in You and the plan follows it.
+- Goal 1h → 30m for the apps (the minimum). Every plan card has a one-line "why".
+
+**What got fixed**
+- **Instagram had no block on the daily limit**: daily limit and block time used to leave apps open until the limit ran out, and the Screen Time monitor dropped shields at midnight and after bedtime/school. Now every picked app is shielded on every plan, all the time.
+- The plan page only shows the 3 cards and the button (no "you're at ~3h").
+- "move my aligners to 10" really moves it, also in Apple Calendar / Reminders. If iOS says no, it moves in Rilo and he says "your calendar still says 9:30pm". "Delete" never deletes anything in your calendar, it only takes it off Rilo's plan for today.
+- Strict mode really ends after the days you picked, and you can't get around it by switching plans.
+- Lots of small things from the audits: the focus block that never turned off, night check-in tasks that went nowhere, XP you could farm, wrong XP numbers on buttons, "delete all my data" that left your app picks behind.
+
+**What was fake and is now real**
+- Rilo's mood, the day's score, XP, the streak, the week bars and the widget compared your picked apps against your WHOLE goal, so almost every day counted as a win. They're now measured against what the apps really get (2h on a 3h goal).
+- At midnight the finished day was scored with the NEW day's first minutes. It's now scored with what iOS measured that day.
+- "Time I got back" made up a 5h baseline if you never answered. Now there's no number without your answer.
+- The saved share image showed different stats than the card on screen. They match now.
+- The night check-in's "tomorrow" card promised "apps locked for an hour" / "bedtime moves up" (nothing did that). Now it gives plain tips.
+- The full list is under the two audit tasks above.
+
+**Needs your iPhone ([phone])**
+- The daily limit's shared pool with the real shield and the Live Activity ("1:31:00 left today").
+- Every plan shielding right after "let's do it", and staying shielded overnight.
+- Moving a real Calendar event / Reminder from "tell rilo". This box only shows on phones with Apple Intelligence.
+
+**Blocked / your call**
+- **iPhone SE / 15 Pro sizes:** those simulators never finish booting on this Mac, so I checked everything on the iPhone 17 only.
+- **Calendar permission text** still says "never changes your events". It lives in the Xcode project, so it's a 1-minute change for you; the exact text is in nextsessions/OPEN-ASKS.md.
+- **"rilo's pick"** is open limit for everyone. Tell me if it should depend on their answers.
+- In strict mode, turning bedtime/school off is still instant.
+- Days you never open Rilo leave no gap in the week bars.
+
+**Test these 3 first**
+1. Pick the daily limit, then open Instagram. It should be shielded, and after the breathing the timer should say "left today". Then open YouTube and check it shows less time left (same pool).
+2. Leave Rilo closed overnight, then try Instagram at 7:30am. It must still be shielded.
+3. On the Plan tab, type "move <a calendar event> to 9". It should move in the Calendar app too.
