@@ -337,6 +337,20 @@ nonisolated enum RiloShared {
         set { write(HITS, newValue) }
     }
 
+    /// The shield knows the app's real name (Apple shows it there, and only
+    /// there). Save it as what that token is, the same "rilo.appMatches" list
+    /// AppMatch reads, so after the breathing Rilo can open the app directly
+    /// (instagram://) without the user naming it in You first. Never
+    /// overwrites a name the user picked. Stays on the phone (App Group).
+    static func learnAppName(_ name: String?, key: String?) {
+        guard let key, let raw = name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !raw.isEmpty, raw != "this app" else { return }
+        var m = (AppGroup.defaults.dictionary(forKey: "rilo.appMatches") as? [String: String]) ?? [:]
+        guard m[key] == nil else { return }
+        m[key] = raw
+        AppGroup.defaults.set(m, forKey: "rilo.appMatches")
+    }
+
     /// The shield for `key` is up: count it (once per look) and remember it
     /// so Rilo opens on it. Returns today's count for that app.
     @discardableResult

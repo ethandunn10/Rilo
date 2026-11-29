@@ -21,6 +21,7 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
 
     override func configuration(shielding application: Application) -> ShieldConfiguration {
         let key = application.token.map { RiloTokens.key(for: $0) }
+        RiloShared.learnAppName(application.localizedDisplayName, key: key)
         return make(name: application.localizedDisplayName ?? "this app", key: key)
     }
 
@@ -29,6 +30,8 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
         let appKey = application.token.map { RiloTokens.key(for: $0) }
         let catKey = category.token.map { RiloTokens.key(for: $0) }
         let key = appKey.flatMap { RiloShared.rules.apps[$0] != nil ? $0 : nil } ?? catKey
+        /* the app's own token, never the category's: the name is the app's */
+        RiloShared.learnAppName(application.localizedDisplayName, key: appKey)
         return make(name: application.localizedDisplayName ?? category.localizedDisplayName ?? "this app", key: key)
     }
 

@@ -45,20 +45,12 @@ nonisolated enum AppMatch {
     }
 
     private static let KEY = "rilo.appMatches"
-    nonisolated(unsafe) private static var cache: [String: String]? = nil
-
-    /// token key → known app id ("instagram") or a typed name ("duolingo")
+    /// token key → known app id ("instagram") or a typed name ("duolingo").
+    /// Read fresh every time (no cache): the shield extension adds names
+    /// here too (RiloShared.learnAppName) while Rilo is running.
     static var all: [String: String] {
-        get {
-            if let cache { return cache }
-            let read = (AppGroup.defaults.dictionary(forKey: KEY) as? [String: String]) ?? [:]
-            cache = read
-            return read
-        }
-        set {
-            cache = newValue
-            AppGroup.defaults.set(newValue, forKey: KEY)
-        }
+        get { (AppGroup.defaults.dictionary(forKey: KEY) as? [String: String]) ?? [:] }
+        set { AppGroup.defaults.set(newValue, forKey: KEY) }
     }
 
     /// what the user said this token is (nil → not matched yet)
