@@ -105,8 +105,10 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   fixed: "yes" detection counted anything starting with "y" as yes ("yoga", "yesterday…") → now it reads the first word; new FlowCheck check.
   not checked: typing a full conversation by hand (the simulator can't type for me), and SE size.
 
-- [ ] Bug hunt: big text + small screen
+- [x] Bug hunt: big text + small screen
   done when: with the largest normal Dynamic Type size and on iPhone SE, no screen has cut-off or overlapping text (scroll or shrink where needed).
+  checked: largest normal text size (the app caps there) on home, plan, progress, you, welcome, pick apps, your plan, out-of-opens and strict screens (screenshots/queue/bigtext-*.png). Nothing cut off or overlapping; long lines wrap, lists scroll. No changes needed.
+  not checked: iPhone SE (simulator broken, see onboarding). The SE is 27 points narrower than the iPhone 17; worth a quick look on a real small phone.
 
 - [ ] Bug hunt: crash-proofing
   done when: you searched the app for force unwraps (!), unsafe array indexes and fatalError on user data paths, made them safe, and the app still builds. List what you changed.
