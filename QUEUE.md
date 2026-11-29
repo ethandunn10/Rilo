@@ -244,5 +244,35 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
   - layouts: onboarding options centered (task 3).
   left alone: the Apple-style permission sheet copy ("Don't Allow", "Continue") copies Apple's real dialog on purpose. Shots: screenshots/queue/bughunt-creator.png, bughunt-suggestion.png
 
-- [ ] Final check + report
+- [x] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, what needs Ethan's iPhone to prove ([phone]), what got blocked and why, and the 3 most important things to test first.
+  did: the CLAUDE.md build passes, FlowCheck 290/290 (demo and real Screen Time), SettingsCheck 26/26, SelfCheck all good. Report below.
+
+## Report Nov 29 (day run)
+
+Branch: queue/1129-1017 (on top of last night's queue/1129-0109). Nothing pushed. All 11 tasks done. Every check passes: FlowCheck 290 of 290 in both Screen Time modes (20 new tests), SettingsCheck, SelfCheck.
+
+**What got fixed**
+- Keyboard: it can always go away now, on every screen. Tap anywhere outside the box, drag the page down, or hit send. The Plan box used to add a new line on "return" instead of sending, so the keyboard never closed. The check-in chat box had the same bug.
+- "tell rilo what to change": "move aligners to 10" now moves change aligners to 10:00pm. It finds the item by its words (not the first one on the list), picks the time that makes sense (evening stays evening), and asks "did you mean …?" with yes / no when it isn't sure. It only says what really changed. "add homework 7-8", "i have practice tuesdays 6-8pm" and "delete basketball" work too, and nonsense gets "i didn't get that".
+- Onboarding: every choice screen uses the hobby-tile look now (rounded, emoji, green when picked), centered. The estimate asks "what's your screen time right now?" with "a normal day, roughly".
+- Your plan: the numbers come from what you told Rilo. At ~3h he starts you at 2h 15m (about 25% less) and drops each week, and he says so in one line. The open limit adds up to the same time.
+- Ideas: cut 22 boring or chore ideas (tidy, pack your bag, sort pieces…) and added 18 fun, specific ones. If you said basketball, you get basketball ideas, not general sports ones. The full list is under that task.
+- Rilo stopped making things up: the break screen always said "ap bio homework is done", and chat said "i'll keep that in mind" when it saved nothing. Both fixed.
+- Consistency: every time reads "9:00pm" (the pickers said "09:00 PM"), creator mode is lowercase, and debug launch options can't do anything in Release builds.
+- No dead ends: the "when should i check in?" screen got a back button.
+
+**Needs your iPhone**
+- "tell rilo what to change" only shows on phones with Apple Intelligence. Try "move <something> to 10" on a real plan.
+- iPhone SE size: I made a brand-new SE simulator and it hangs like the old ones, so everything was checked on iPhone 17 only. Look at onboarding (the tiles) and the Plan tab on a small phone.
+- The keyboard closing (tap outside / drag down). The simulator here hides the on-screen keyboard, so I could only prove the typing cursor goes away.
+
+**Blocked / your call**
+- Calendar and reminders items: Rilo does NOT move them, because the calendar code promises "rilo never writes an event". He says "practice is from your calendar, change it in the calendar app" instead. If you want him to write to your calendar, say so.
+- Still open from last night: strict mode offers "borrow ½ an open", which AGENTS.md says strict shouldn't.
+
+**Test these 3 first**
+1. Plan tab: type "move <one of your items> to 10", hit send. The keyboard should close and the item should move to the right time.
+2. Do onboarding again (You ▸ start over): the estimate and follow-up tiles, then check that "here's what i'd do" uses your real hours.
+3. Tap Home's "do this instead" a few times: the ideas should be about YOUR hobby, no chores.
+
