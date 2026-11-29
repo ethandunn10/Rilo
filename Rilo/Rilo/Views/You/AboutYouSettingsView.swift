@@ -32,6 +32,7 @@ struct AboutYouSettingsView: View {
                     ChipPicker(about: $s.about)
 
                     scrollTimes
+                    sources
                     suggestions
                 }
                 .padding(20)
@@ -63,6 +64,44 @@ struct AboutYouSettingsView: View {
             }
         }
         .youCard(0.05, fill: Color.white.opacity(0.55))
+    }
+
+    /// where the Plan tab's items come from, each one switchable
+    private var sources: some View {
+        let cal = state.calendar.on && state.calendarService.hasAccess
+        let rem = state.remindersOn
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("schedule sources").font(.fredoka(17, 600))
+            source("calendar", "calendar", on: cal) {
+                var c = state.calendar; c.on = false; state.calendarSet(c)
+            }
+            source("checklist", "reminders", on: rem) { state.remindersOn = false }
+            Text("\(state.planItems.count) thing\(state.planItems.count == 1 ? "" : "s") you added yourself (edit them on the plan tab)")
+                .font(.fredoka(14, 500))
+                .foregroundStyle(RC.ink2)
+            if !cal || !rem {
+                Button("connect more") { dismiss(); state.go(.calendar) }
+                    .font(.fredoka(15, 700))
+                    .foregroundStyle(RC.greenDeep)
+                    .buttonStyle(.tap)
+            }
+        }
+        .youCard(0.08, fill: Color.white.opacity(0.55))
+    }
+
+    private func source(_ icon: String, _ name: String, on: Bool, stop: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(RC.greenDeep)
+                .frame(width: 26).accessibilityHidden(true)
+            Text("\(name): \(on ? "connected" : "not connected")").font(.fredoka(15, 600)).foregroundStyle(RC.ink)
+            Spacer()
+            if on {
+                Button("stop using") { stop(); state.followUpTick += 1 }
+                    .font(.fredoka(14, 700))
+                    .foregroundStyle(RC.ink)
+                    .buttonStyle(.tap)
+            }
+        }
     }
 
     private var suggestions: some View {

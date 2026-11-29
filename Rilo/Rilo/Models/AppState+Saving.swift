@@ -16,7 +16,6 @@ extension AppState {
             return saved.planChoice != nil ? .home : .welcome
         }
         /* the old Shortcuts / matching onboarding steps: on to the hours question */
-        if saved.planChoice == nil && (s == .matchapps || s == .automation) { return .hours }
         /* the old estimate / number / rather steps: on to the estimate */
         if saved.planChoice == nil && [.crunching, .yournumber, .realitycheck, .rather].contains(s) { return .hours }
         return Screen.onboarding.contains(s) ? s : .home
@@ -67,6 +66,7 @@ extension AppState {
         rather = d.rather
         numberBeat = d.numberBeat
         planRule = d.planRule
+        planItems = d.planItems
         riloWhy = d.riloWhy
         riloLead = d.riloLead
         pendingSkin = d.pendingSkin
@@ -109,11 +109,19 @@ extension AppState {
         if openFromRecentShield() { RiloNotifications.shared.cancelUnlockBackup() }
         /* the Live Activity (or anything else) opened Rilo mid-open */
         showRunningShieldSession()
+        /* reminders too */
+        reloadReminders()
         /* the calendar may have changed while away */
         reloadCalendar()
     }
 
     func appWentToBackground() {
+        /* "you're in" shows once: they went to the app, so coming back is
+           Home (with the session bar → the timer), never "you're in" again */
+        if screen == .checkin && unlockStep == .open {
+            setUnlockStep(.unlock, "left 'you're in'")
+            jump(to: .home)
+        }
         saveNow()
         rescheduleNotifications(force: true)
     }

@@ -34,9 +34,6 @@ struct RootView: View {
             if state.loosenAsk != nil { BypassGuiltOverlay().zIndex(50) }
             if state.showTour { MeetRiloTourOverlay(screen: state.screen).zIndex(60) }
             if state.handoff { RiloHandoffOverlay().zIndex(70) }
-            #if DEBUG
-            if DemoSeed.arguments.contains("-reportprobe") { ReportProbeView().zIndex(99) }
-            #endif
         }
     }
 
@@ -57,8 +54,6 @@ struct RootView: View {
         case .welcome: WelcomeView()
         case .name: NameView()
         case .pickapps: PickAppsView()
-        case .matchapps: MatchAppsView()
-        case .automation: AutomationSetupView()
         case .permission: PermissionView()
         /* screen time estimate → goal → about you (the old hours guess,
            "building your plan", your number, reality check and "rather"
@@ -96,7 +91,8 @@ struct RootView: View {
         case .you: YouView()
         case .nightcheckin: NightCheckInView()
         case .nighttime: NightTimeView()
-        case .calendar: CalendarConnectView()
+        case .calendar: ConnectionsView()
+        case .connect: ConnectionsView(onboarding: true)
         case .talkchat: TalkView()
         /* hidden tester stats */
         case .results: ResultsView()

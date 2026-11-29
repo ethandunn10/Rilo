@@ -97,13 +97,21 @@ struct TalkView: View {
 
     /* Rilo's line */
     private var bubbleView: some View {
-        ShrinkToFit {
-            Text(thinking ? "…" : bubble)
-                .accessibilityLabel(thinking ? "rilo is thinking" : bubble)
-                .font(.fredoka(22, 600))
-                .webLineHeight(22, 1.2)
-                .foregroundStyle(RC.ink)
-                .multilineTextAlignment(.center)
+        Group {
+            if thinking {
+                /* the on-device model is answering (it gives up at 20s and
+                   Rilo answers plainly, so this never hangs) */
+                RiloLoader(size: 36, text: "rilo's thinking…")
+            } else {
+                ShrinkToFit {
+                    Text(bubble)
+                        .accessibilityLabel(bubble)
+                        .font(.fredoka(22, 600))
+                        .webLineHeight(22, 1.2)
+                        .foregroundStyle(RC.ink)
+                        .multilineTextAlignment(.center)
+                }
+            }
         }
             .padding(.vertical, 14)
             .padding(.horizontal, 18)

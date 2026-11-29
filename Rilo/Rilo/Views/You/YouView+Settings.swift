@@ -75,46 +75,6 @@ extension YouView {
             /* real Screen Time (FeatureFlags.REAL_SCREEN_TIME): Apple's picker */
             if ScreenTime.isReal(state.screenTimeService) {
                 AppPickerView(maxApps: state.hasPro ? .max : Plan.FREE_MAX_APPS)
-                /* optional extras, not part of onboarding: names for the
-                   apps (Apple never tells Rilo them), the Shortcuts check-in,
-                   and what the Live Activity did last (for phone testing) */
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("advanced (optional)")
-                        .font(.inter(12, 700))
-                        .foregroundStyle(RC.ink2)
-                    HStack(spacing: 10) {
-                        Button { state.go(.automation) } label: {
-                            Text("extra strict setup").font(.fredoka(16, 600)).foregroundStyle(RC.greenDeep)
-                        }
-                        .buttonStyle(.tap)
-                    }
-                    .frame(minHeight: 44)
-                    /* phone-testing logs: Debug builds only */
-                    #if DEBUG
-                    ReportProbeLink()
-                    if let log = RiloShared.liveActivityLog {
-                        Text("live activity: \(log)")
-                            .font(.inter(12, 600))
-                            .foregroundStyle(RC.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    /* the unlock flow's last steps, for phone testing */
-                    let unlock = UnlockLog.lines.suffix(15)
-                    if !unlock.isEmpty {
-                        DisclosureGroup {
-                            Text(unlock.joined(separator: "\n"))
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(RC.ink2)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } label: {
-                            Text("unlock log").font(.inter(12, 700)).foregroundStyle(RC.ink2)
-                        }
-                        .tint(RC.ink2)
-                    }
-                    #endif
-                }
             } else {
                 AppPicker(apps: $s.apps, sheet: $appSheet, refused: $refused,
                           maxApps: state.hasPro ? .max : Plan.FREE_MAX_APPS,

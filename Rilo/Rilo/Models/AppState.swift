@@ -101,6 +101,10 @@ final class AppState {
     var numberBeat = 0 { didSet { scheduleSave() } }
     /// the plan screen's one blocking rule (AppState+Plan)
     var planRule = PlanRule() { didSet { scheduleSave() } }
+    /// the Plan tab's own items (AppState+Today)
+    var planItems: [PlanItem] = [] { didSet { scheduleSave() } }
+    /// today's reminders from the Reminders app (read-only, not saved)
+    var remindersToday: [TodayItem] = []
     /// the reason they gave on the check-in, for this session
     var promise: Checkin? = nil
     /// "you said quick check on messages, and you used the whole open"
@@ -210,6 +214,7 @@ final class AppState {
         rather = saved.rather
         numberBeat = saved.numberBeat
         planRule = saved.planRule
+        planItems = saved.planItems
         riloWhy = saved.riloWhy
         riloLead = saved.riloLead
         pendingSkin = saved.pendingSkin
@@ -233,7 +238,7 @@ final class AppState {
             introTourDone: introTourDone,
             calendar: calendar, night: night, demoClock: demoClock, drip: drip, strict: strict,
             screen: screen.rawValue, rather: rather, numberBeat: numberBeat,
-            riloWhy: riloWhy, riloLead: riloLead, pendingSkin: pendingSkin, memory: memory, planRule: planRule)
+            riloWhy: riloWhy, riloLead: riloLead, pendingSkin: pendingSkin, memory: memory, planRule: planRule, planItems: planItems)
     }
 
     private func scheduleSave() {

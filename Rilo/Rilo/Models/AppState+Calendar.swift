@@ -36,9 +36,7 @@ extension AppState {
         var next = calendar
         next.on = true
         next.which = "your calendars"
-        /* keep the extra read-only sources (notes, reminders...) they picked */
-        let extras = calendar.sources.filter { s in CalendarConnectView.SOURCES.contains { $0.id == s } }
-        next.sources = extras + grant.sources.filter { !extras.contains($0) }
+        next.sources = grant.sources
         calendarSet(next)
         calendarEvents = calendarService.loadWeek()
         return true

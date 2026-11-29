@@ -211,8 +211,6 @@ extension DeviceActivityEvent.Name {
     nonisolated static func riloDailyLimit(_ mins: Int) -> Self { Self("rilo.dailylimit.\(mins)") }
     /// the daily-limit rule's progress: `mins` used so far today
     nonisolated static func riloDailyUsed(_ mins: Int) -> Self { Self("rilo.dailyused.\(mins)") }
-    /// the Shortcuts safety net for one app (RiloTokens.guardedKey)
-    nonisolated static func riloGuard(_ key: String) -> Self { Self("rilo.guard.\(key)") }
 }
 
 extension RiloTokens {
@@ -256,9 +254,4 @@ extension RiloTokens {
         return nil
     }
 
-    /// the app key behind a safety-net event, if it is one
-    nonisolated static func guardedKey(_ event: DeviceActivityEvent.Name) -> String? {
-        let raw = event.rawValue
-        return raw.hasPrefix("rilo.guard.") ? String(raw.dropFirst("rilo.guard.".count)) : nil
-    }
 }

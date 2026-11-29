@@ -52,6 +52,7 @@ struct YouView: View {
                             /* the blocking rule, switchable (same cards as onboarding) */
                             YourPlanSettingsCard()
                             AboutYouSettingsRow()
+                            NotificationsRow()
                             limitsPart
                             Color.clear.frame(height: 0).id("bottom")
                         }

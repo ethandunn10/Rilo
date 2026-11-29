@@ -14,6 +14,10 @@ struct PermissionView: View {
     @State private var sheet = false
     @State private var denied = false
     @State private var asking = false
+    /// no answer from iOS after 20 seconds
+    @State private var slow = false
+    /// which ask is current (a retry replaces it)
+    @State private var tries = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var real: Bool { ScreenTime.isReal(state.screenTimeService) }
@@ -106,7 +110,21 @@ struct PermissionView: View {
 
     @ViewBuilder private var buttons: some View {
         VStack(spacing: 8) {
-            if denied {
+            if asking {
+                /* Apple's pop-up is on its way: Rilo waits with them */
+                RiloLoader(size: 44, text: slow ? "still waiting on your iphone…" : "asking your iphone…")
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 58)
+                if slow {
+                    outlineButton("try again") { asking = false; ask() }
+                }
+            } else if denied {
+                Text(real ? "screen time isn't on for rilo yet. it's how rilo locks your apps."
+                          : "no screen time yet.")
+                    .font(.fredoka(16, 600))
+                    .foregroundStyle(RC.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 bigButton("try again") {
                     state.permissionTriedAgain()
                     denied = false
@@ -116,11 +134,9 @@ struct PermissionView: View {
                 if !real {
                     outlineButton("keep going without it") { state.permissionSkip() }
                 } else {
-                    Text("if the prompt doesn't show, turn it on in settings \u{25B8} screen time.")
-                        .font(.inter(13, 600))
-                        .foregroundStyle(RC.ink2)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
+                    outlineButton("open settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
                 }
             } else {
                 bigButton("allow") { ask() }
@@ -138,11 +154,21 @@ struct PermissionView: View {
     private func ask() {
         if real {
             guard !asking else { return }
+            /* straight to Apple's pop-up: nothing else first */
             asking = true
+            slow = false
+            let attempt = UUID()
+            tries = attempt
             Task { @MainActor in
                 let ok = await state.permissionAllowReal()
+                guard tries == attempt else { return }
                 asking = false
                 if !ok { denied = true }
+            }
+            /* no answer in 20s: say so, offer to ask again */
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(20))
+                if tries == attempt && asking { slow = true }
             }
             return
         }

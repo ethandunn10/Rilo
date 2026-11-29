@@ -261,7 +261,7 @@ nonisolated enum RiloShared {
         if a.mode == "always" { return false }
         if a.mode == "blocked" { return true }
         if (rules.planRule ?? "opens") != "opens" { return false }
-        return a.automated != true
+        return true
     }
 
     // MARK: the daily goal (the app writes, the RiloReport extension reads)

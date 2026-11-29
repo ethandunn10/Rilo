@@ -52,8 +52,8 @@ enum FlowCheck {
         // welcome → name → screen time → notifications → pick apps →
         // estimate → goal → about you (hobbies, goals, scroll times) → plan
         lines.append("— onboarding")
-        ok("the order", Array(Screen.onboarding.prefix(9)) == [.welcome, .name, .permission, .notifyask, .pickapps,
-                                                               .hours, .goalpick, .aboutyou, .yourplan])
+        ok("the order", Array(Screen.onboarding.prefix(10)) == [.welcome, .name, .permission, .notifyask, .pickapps,
+                                                                .hours, .goalpick, .aboutyou, .connect, .yourplan])
         at("starts on welcome", .welcome)
         state.go(.name); await settle()
         at("welcome → name", .name)
@@ -99,7 +99,9 @@ enum FlowCheck {
         ok("suggestions only from their picks", (0..<4).allSatisfy { ideas.contains(Profile.quickInstead(state.about, nth: $0) ?? "") })
         ok("their own hobby gets a suggestion", ideas.contains("go do some fishing for 10 min?"))
         state.aboutDone(); await settle()
-        at("about you → plan", .yourplan)
+        at("about you → connect your calendar", .connect)
+        state.go(.yourplan); await settle()
+        at("calendar (skip) → plan", .yourplan)
         if !state.planRule.chosen { state.applyPlanRule(state.recommendedRule) }
         ok("plan: open limit by default, apps limited",
            state.planRule.kind == "opens" && state.tracked.allSatisfy { state.settingOf($0).mode == .limited })
@@ -648,6 +650,25 @@ enum FlowCheck {
         RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
         ok("week bar labels are real weekdays (today is the last bar)",
            ProgressWeekCard.dayIndex(6) == Addons.dayIndexOf(Date()))
+
+        /* round 7: the Plan tab shows only real things */
+        lines.append("— plan tab")
+        let items0 = state.planItems
+        state.planItems = []
+        ok("nothing made up: an empty day is empty", state.todayItems.filter { $0.source == .mine }.isEmpty)
+        state.addPlanItem(PlanItem(title: "homework", start: "19:00", date: state.dateKey))
+        state.addPlanItem(PlanItem(title: "practice", start: "18:00", end: "20:00", days: [state.weekdayKey]))
+        state.addPlanItem(PlanItem(title: "tomorrow thing", start: "10:00", date: "2000-01-01"))
+        let mine = state.todayItems.filter { $0.source == .mine }
+        ok("today: their items, in time order, repeating ones on their day",
+           mine.map(\.title) == ["practice", "homework"], "\(mine.map(\.title))")
+        state.applyPlanEdit(PlanEdit(reply: "ok", add: [PlanItem(title: "guitar", start: "16:00")],
+                                     remove: ["tomorrow thing"], move: [PlanEdit.Move(title: "homework", start: "17:30")]))
+        ok("tell rilo: added, moved, removed (their items only)",
+           state.planItems.contains { $0.title == "guitar" && $0.date == state.dateKey }
+           && state.planItems.first { $0.title == "homework" }?.start == "17:30"
+           && !state.planItems.contains { $0.title == "tomorrow thing" })
+        state.planItems = items0
 
         /* round 6: learning about them, all on the phone */
         lines.append("— learning")

@@ -161,6 +161,23 @@ nonisolated struct ScheduleRow: Codable, Equatable, Sendable {
     var note: String
 }
 
+/// Something on their plan that THEY added (the edit button) or told Rilo
+/// ("i have practice tuesdays 6-8"). `days` = the weekdays it repeats on
+/// ("mon"…"sun"); empty = just `date` (YYYY-MM-DD).
+nonisolated struct PlanItem: Codable, Equatable, Identifiable, Sendable {
+    var id = UUID().uuidString
+    var title: String
+    /// "HH:MM", 24-hour
+    var start: String
+    var end: String? = nil
+    var days: [String] = []
+    var date: String? = nil
+
+    func isOn(dateKey: String, weekday: String) -> Bool {
+        days.isEmpty ? date == dateKey : days.contains(weekday)
+    }
+}
+
 nonisolated struct SchedulePlan: Codable, Equatable, Sendable {
     /// 'rilo' | 'own'
     var mode = "rilo"

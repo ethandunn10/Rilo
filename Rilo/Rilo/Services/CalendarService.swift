@@ -24,6 +24,11 @@ protocol CalendarService: AnyObject {
     func requestAccess() async -> CalendarGrant?
     /// the next 7 days, from every calendar, starting today
     func loadWeek() -> [CalendarEvent]
+    /// Reminders (read-only): allowed?
+    var hasRemindersAccess: Bool { get }
+    func requestRemindersAccess() async -> Bool
+    /// the not-done reminders due today
+    func loadRemindersToday() async -> [TodayItem]
 }
 
 /// what an "allow" found
@@ -39,6 +44,9 @@ final class DemoCalendarService: CalendarService {
     var hasAccess: Bool { true }
     func requestAccess() async -> CalendarGrant? { CalendarGrant(sources: []) }
     func loadWeek() -> [CalendarEvent] { MockAI.DEMO_CALENDAR }
+    var hasRemindersAccess: Bool { false }
+    func requestRemindersAccess() async -> Bool { false }
+    func loadRemindersToday() async -> [TodayItem] { [] }
 }
 
 // MARK: - real (EventKit)
@@ -68,6 +76,31 @@ final class EventKitCalendarService: CalendarService {
             .filter { !$0.isAllDay && $0.startDate >= start }
             .sorted { $0.startDate < $1.startDate }
             .map { CalendarMapping.event(title: $0.title ?? "", start: $0.startDate, calendar: cal) }
+    }
+
+    var hasRemindersAccess: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
+
+    func requestRemindersAccess() async -> Bool {
+        do { return try await store.requestFullAccessToReminders() } catch { return false }
+    }
+
+    func loadRemindersToday() async -> [TodayItem] {
+        guard hasRemindersAccess else { return [] }
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: Date())
+        let end = cal.date(byAdding: .day, value: 1, to: start) ?? Date()
+        let pred = store.predicateForIncompleteReminders(withDueDateStarting: start, ending: end, calendars: nil)
+        let found: [EKReminder] = await withCheckedContinuation { cont in
+            store.fetchReminders(matching: pred) { cont.resume(returning: $0 ?? []) }
+        }
+        return found.compactMap { r in
+            let title = (r.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { return nil }
+            let due = r.dueDateComponents.flatMap { cal.date(from: $0) }
+            let hasTime = r.dueDateComponents?.hour != nil
+            return TodayItem(id: "rem-" + r.calendarItemIdentifier, title: title.lowercased(),
+                             start: hasTime ? due.map(TodayItem.hhmm) : nil, end: nil, source: .reminder)
+        }
     }
 
     /// the accounts behind the calendars, e.g. ["Gmail", "iCloud"]

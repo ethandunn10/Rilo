@@ -73,6 +73,8 @@ nonisolated struct SavedState: Codable, Equatable, Sendable {
     var memory: [RiloMemory] = []
     /// the plan screen's one rule (opens / daily / blocktime)
     var planRule = PlanRule()
+    /// the Plan tab's own items (added by them or told to Rilo)
+    var planItems: [PlanItem] = []
 }
 
 /// Field-by-field decoding: anything missing or unreadable takes its default.
@@ -106,7 +108,8 @@ nonisolated extension SavedState {
             strict: v(.strict, d.strict),
             screen: o(.screen), rather: v(.rather, d.rather), numberBeat: v(.numberBeat, d.numberBeat),
             riloWhy: v(.riloWhy, d.riloWhy), riloLead: v(.riloLead, d.riloLead),
-            pendingSkin: o(.pendingSkin), memory: v(.memory, d.memory), planRule: v(.planRule, d.planRule))
+            pendingSkin: o(.pendingSkin), memory: v(.memory, d.memory), planRule: v(.planRule, d.planRule),
+            planItems: v(.planItems, d.planItems))
     }
 }
 

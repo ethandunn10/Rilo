@@ -33,8 +33,6 @@ struct ContentView: View {
             RiloNotifications.shared.onOpen = { [state] screen in state.openFromNotification(screen) }
             /* the shield's "tap to unlock" notification, tapped */
             RiloNotifications.shared.onUnlock = { [state] key in state.unlockFromNotification(key) }
-            /* the Shortcuts automation's "Rilo check-in" */
-            CheckInRouter.shared.handler = { [state] name in state.checkInFromShortcut(name) }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {

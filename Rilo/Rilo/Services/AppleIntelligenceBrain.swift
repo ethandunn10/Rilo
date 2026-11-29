@@ -173,6 +173,58 @@ final class AppleIntelligenceBrain: RiloBrain {
     end with bedtime.
     """
 
+    // MARK: the Plan tab's "tell rilo what to change"
+
+    private static let PLAN_RULES = """
+    they tell you a change to their plan in their own words. turn it into changes.
+    add: things they have, with a start time (24-hour HH:MM), an end time if they said one (else empty),
+    and the weekdays it repeats on (mon tue wed thu fri sat sun) if they said a day or "every"; else no days (just today).
+    move: one of their own items to a new start time. remove: one of their own items, by its title.
+    only use what they actually said. never invent events, times or days. if a time is unclear, don't add it.
+    hobbies and goals: only ones they clearly said. reply: one short lowercase line saying what you changed.
+    """
+
+    func planEdit(_ text: String, today: [TodayItem], context: BrainContext) async -> PlanEdit? {
+        guard usesModel else { return nil }
+        if RiloSafety.isCrisis(text) { return PlanEdit(reply: RiloSafety.REPLY) }
+        let session = Self.session(Self.PLAN_RULES)
+        let list = today.map { "\($0.start ?? "any time") \($0.title) (\($0.source == .mine ? "theirs" : "from \($0.source.rawValue), can't change"))" }
+            .joined(separator: "\n")
+        let prompt = """
+        today is \(Date().formatted(.dateTime.weekday(.wide))). their plan today:
+        \(list.isEmpty ? "(nothing yet)" : list)
+
+        they said: "\(Self.cut(text, 400))"
+        """
+        do {
+            let out = try await Self.timed {
+                try await session.respond(to: prompt, generating: PlanOut.self,
+                                          options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 300)).content
+            }
+            let days = Set(Addons.SCHOOL_DAYS)
+            var edit = PlanEdit(reply: Self.clean(out.reply, max: 120))
+            for a in out.add.prefix(5) {
+                let title = Self.clean(a.title, max: 40)
+                guard !title.isEmpty, let s = Self.mins(a.start) else { continue }
+                let e = Self.mins(a.end).map { String(format: "%02d:%02d", $0 / 60, $0 % 60) }
+                edit.add.append(PlanItem(title: title, start: String(format: "%02d:%02d", s / 60, s % 60), end: e,
+                                         days: a.days.map { $0.lowercased() }.filter(days.contains)))
+            }
+            edit.remove = out.remove.prefix(5).map { Self.clean($0, max: 40) }.filter { !$0.isEmpty }
+            for m in out.move.prefix(5) {
+                guard let s = Self.mins(m.start) else { continue }
+                edit.move.append(PlanEdit.Move(title: Self.clean(m.title, max: 40),
+                                               start: String(format: "%02d:%02d", s / 60, s % 60)))
+            }
+            edit.hobbies = Self.words(out.hobbies)
+            edit.goals = Self.words(out.goals)
+            if edit.reply.isEmpty { edit.reply = "got it." }
+            return edit
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: helpers
 
     private static func session(_ rules: String) -> LanguageModelSession {
@@ -295,4 +347,40 @@ nonisolated struct DayRowOut {
     var title: String
     @Guide(description: "a few lowercase words, like 'apps locked for 45 min' or '20 min free scroll'")
     var note: String
+}
+
+@Generable
+nonisolated struct PlanOut {
+    @Guide(description: "one short lowercase line saying what changed, like 'added practice tuesdays 6–8.'")
+    var reply: String
+    @Guide(description: "new things on their plan, only ones they said", .maximumCount(5))
+    var add: [PlanAddOut]
+    @Guide(description: "titles of their own items to take off, only if they asked", .maximumCount(5))
+    var remove: [String]
+    @Guide(description: "their own items to move to a new time, only if they asked", .maximumCount(5))
+    var move: [PlanMoveOut]
+    @Guide(description: "hobbies they said they do, one or two lowercase words each. empty if none.", .maximumCount(3))
+    var hobbies: [String]
+    @Guide(description: "goals they said they have, a few lowercase words each. empty if none.", .maximumCount(3))
+    var goals: [String]
+}
+
+@Generable
+nonisolated struct PlanAddOut {
+    @Guide(description: "1 to 4 lowercase words, like 'practice' or 'bio homework'")
+    var title: String
+    @Guide(description: "start time, 24-hour HH:MM")
+    var start: String
+    @Guide(description: "end time, 24-hour HH:MM, or empty if they didn't say")
+    var end: String
+    @Guide(description: "weekdays it repeats on, from: mon tue wed thu fri sat sun. empty = just today", .maximumCount(7))
+    var days: [String]
+}
+
+@Generable
+nonisolated struct PlanMoveOut {
+    @Guide(description: "the title of one of their own items")
+    var title: String
+    @Guide(description: "the new start time, 24-hour HH:MM")
+    var start: String
 }

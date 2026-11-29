@@ -20,7 +20,6 @@ extension AppState {
         for app in tracked {
             let lock = lockOf(app)
             let mode = lock.setting.mode
-            let automated = Automation.isOn(app)
             /* the shield is up when the app asks "what for?" (every mode but
                always-allowed). With the user's Shortcuts automation doing the
                check-in, only when it's locked outright (no opens, blocked,
@@ -31,13 +30,13 @@ extension AppState {
                locks them (the limit ran out, a block window) */
             let byRule = planRule.kind == "opens" || lock.locked || mode == .blocked
             let shielded = onboarded && ScreenTimeRules.shields(mode)
-                && (!automated || lock.locked || mode == .blocked) && byRule
+                && byRule
             apps[app] = ScreenTimeRules.App(mode: mode,
                                             shielded: shielded,
                                             opensLeft: availOf(app),
                                             minutesPerOpen: lock.setting.minutes,
                                             lockKind: lock.locked ? lock.kind : nil,
-                                            automated: automated,
+                                            automated: false,
                                             opensPerDay: Double(lock.setting.opens))
         }
         let sched = schedule
@@ -101,10 +100,8 @@ extension AppState {
                                       minutes: m, startedAt: JS.nowMs - minutes * 60_000)
                 }
                 finishSession(app, minutesUsed: minutes, goHome: screen == .appopen)
-            case .automationMissing(let app):
-                Automation.turnOff(app)
-                track("automation", "missing for an app: back on the shield")
-                syncScreenTime(force: true)
+            case .automationMissing:
+                break
             case .shieldUnlocked(let app, let minutes, let at):
                 /* the shield's own "open" after its countdown: the shield is
                    down and iOS's timer runs. Rilo records the session (so

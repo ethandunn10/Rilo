@@ -22,6 +22,27 @@ protocol RiloBrain: AnyObject {
     func chat(_ message: String, history: [ChatLine], context: BrainContext) async -> ChatTurn
     func nightCheckIn(today: String, tomorrow: String, context: BrainContext) async -> NightResult
     func makeSchedule(context: BrainContext, answers: ScheduleAnswers?) async -> [ScheduleRow]
+    /// "i have practice tuesdays 6-8" / "move homework to 7" → changes to
+    /// their plan (and any hobbies / goals in it). nil = no on-device model
+    /// (the Plan tab then hides the box: edit by hand only).
+    func planEdit(_ text: String, today: [TodayItem], context: BrainContext) async -> PlanEdit?
+}
+
+/// what "tell rilo what to change" turned into
+nonisolated struct PlanEdit: Equatable, Sendable {
+    var reply: String
+    var add: [PlanItem] = []
+    /// titles of THEIR items to remove
+    var remove: [String] = []
+    /// (title of one of their items, new "HH:MM")
+    var move: [Move] = []
+    var hobbies: [String] = []
+    var goals: [String] = []
+
+    nonisolated struct Move: Equatable, Sendable {
+        var title: String
+        var start: String
+    }
 }
 
 /// one back-and-forth in the Talk chat
@@ -96,6 +117,9 @@ final class ScriptedBrain: RiloBrain {
     func makeSchedule(context: BrainContext, answers: ScheduleAnswers?) async -> [ScheduleRow] {
         Self.schedule(context, answers)
     }
+
+    /// no model: no guessing at what they meant (the box is hidden)
+    func planEdit(_ text: String, today: [TodayItem], context: BrainContext) async -> PlanEdit? { nil }
 
     /// "i like soccer" → "added soccer. i'll use that when you're bored."
     static func chat(_ message: String) -> ChatTurn {

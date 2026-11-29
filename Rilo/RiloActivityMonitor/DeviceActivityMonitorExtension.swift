@@ -48,7 +48,6 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             } else if a.lockKind == "noopens" || a.lockKind == "halfstranded" {
                 a.lockKind = nil
                 if let fresh = a.opensPerDay { a.opensLeft = fresh }
-                if a.automated == true { a.shielded = false }
             } else if a.lockKind == nil, let fresh = a.opensPerDay {
                 a.opensLeft = fresh
             }
@@ -89,14 +88,6 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             guard limit > 0, limit == RiloShared.dailyArmedLimit else { return }
             RiloShared.noteDailyLimitHit(limit)
             lockAll("dailylimit")
-            return
-        }
-        if activity == .riloDaily, let key = RiloTokens.guardedKey(event) {
-            if RiloShared.session?.app == key { return }
-            if (RiloShared.usageToday()[key] ?? 0) > 0 { return }
-            RiloShared.kicked.insert(key)
-            RiloShared.post(SharedEvent(kind: "automationMissing", app: key, at: RiloShared.nowMs))
-            reshield()
             return
         }
         guard activity == .riloSession, let (kind, key) = RiloTokens.sessionEvent(event) else { return }

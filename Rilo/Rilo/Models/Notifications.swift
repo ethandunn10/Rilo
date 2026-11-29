@@ -71,12 +71,12 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
     func install() { center.delegate = self }
 
     /// The system prompt, once. Whatever they answer, `then` runs after.
-    func askPermission(then: @escaping @MainActor () -> Void = {}) {
+    func askPermission(then: @escaping @MainActor (Bool) -> Void = { _ in }) {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             RiloShared.notificationsOn = granted
             Task { @MainActor in
                 track("notifications", granted ? "allowed" : "not allowed")
-                then()
+                then(granted)
             }
         }
     }
@@ -116,7 +116,7 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
     #if DEBUG
     /// `-notifynow`: the check-in reminder 5 seconds from now.
     func checkinIn5s() {
-        askPermission { [weak self] in
+        askPermission { [weak self] _ in
             guard let self else { return }
             self.center.removeAllPendingNotificationRequests()
             let content = UNMutableNotificationContent()

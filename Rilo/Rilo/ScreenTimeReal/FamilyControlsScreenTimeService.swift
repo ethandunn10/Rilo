@@ -25,8 +25,14 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
     private var lastWidget: WidgetSnapshot?
 
     init() {
-        startDailySchedule()
+        if allowed { startDailySchedule() }
     }
+
+    /// Screen Time is allowed. Until it is, Rilo doesn't touch iOS's Screen
+    /// Time services at all (shields, schedules): every call would fail,
+    /// and they queued up ahead of Apple's permission pop-up, which made
+    /// "allow" slow.
+    private var allowed: Bool { auth.authorizationStatus == .approved }
 
     // MARK: permission
 
@@ -49,7 +55,11 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         }
         /* a fresh install's launch-time schedule failed (no permission yet):
            start the midnight reset now that it's allowed */
-        if authorization == .approved { startDailySchedule() }
+        if authorization == .approved {
+            /* now it's allowed: everything held back goes on now */
+            startDailySchedule(force: true)
+            shieldNow()
+        }
         return authorization
     }
 
@@ -82,15 +92,13 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
             },
             strict: rules.strict, scheduleKind: rules.scheduleKind, scheduleUntil: rules.scheduleUntil,
             planRule: rules.planRule)
-        shieldNow()
         updateWidget(rules)
-        /* the Shortcuts apps changed: re-register the daily schedule with
-           their safety-net events */
-        let now = rules.apps.filter { $0.value.automated }.map(\.key).sorted()
+        /* no Screen Time yet: nothing to set on the phone (see `allowed`) */
+        guard allowed else { return }
+        shieldNow()
         /* the daily-limit rule: the total to watch for (0 = none) */
         let limit = rules.planRule == "daily" ? rules.dailyMins : 0
-        if now != guarded || limit != dailyLimit || RiloShared.dailyArmedVersion != RiloTokens.DAILY_EVENTS_VERSION {
-            guarded = now
+        if limit != dailyLimit || RiloShared.dailyArmedVersion != RiloTokens.DAILY_EVENTS_VERSION {
             dailyLimit = limit
             startDailySchedule(force: true)
         }
@@ -127,6 +135,7 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
     }
 
     private func shieldNow() {
+        guard allowed else { return }
         RiloTokens.applyShields(rules: RiloShared.rules, session: liveSession, store: store)
     }
 
@@ -176,21 +185,13 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
     /// midnight to midnight, repeating: the monitor's intervalDidStart is
     /// the daily reset even when Rilo isn't running
     private func startDailySchedule(force: Bool = false) {
+        guard allowed else { return }
         guard force || !activity.activities.contains(.riloDaily) else { return }
         let schedule = DeviceActivitySchedule(intervalStart: DateComponents(hour: 0, minute: 0),
                                               intervalEnd: DateComponents(hour: 23, minute: 59, second: 59),
                                               repeats: true)
-        /* the Shortcuts safety net: 2 minutes of an automated app in a day
-           (the monitor checks whether Rilo had a session behind it) */
         let sel = RiloTokens.selection
         var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
-        for key in guarded {
-            let apps: Set<ApplicationToken> = RiloTokens.appToken(key, in: sel).map { [$0] } ?? []
-            let cats: Set<ActivityCategoryToken> = RiloTokens.categoryToken(key, in: sel).map { [$0] } ?? []
-            if apps.isEmpty && cats.isEmpty { continue }
-            events[.riloGuard(key)] = DeviceActivityEvent(applications: apps, categories: cats, webDomains: [],
-                                                          threshold: DateComponents(minute: 2))
-        }
         /* the daily-limit rule: all the picked apps together, counted by iOS
            from midnight (today's use so far counts too) */
         if !sel.applicationTokens.isEmpty || !sel.categoryTokens.isEmpty {
@@ -216,8 +217,6 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         catch { track("screentime", "daily schedule failed: \(error.localizedDescription)") }
     }
 
-    /// the apps whose check-in is the Shortcuts automation right now
-    private var guarded: [String] = []
 
     func dayRolledOver(to dateKey: String) {
         RiloShared.session = nil

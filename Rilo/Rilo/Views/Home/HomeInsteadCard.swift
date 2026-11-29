@@ -22,6 +22,10 @@ struct HomeInsteadCard: View {
                 card(label: "BEFORE \(p.label.uppercased())",
                      title: idea,
                      note: "you usually reach for your apps \(p.label), mostly \"\(p.reason)\".")
+            } else if let idea, let next = state.nextTodayItem() {
+                /* something real is coming up: fit it in before */
+                card(label: "BEFORE \(next.title.uppercased()) AT \(Addons.fmtClock(next.start ?? "").uppercased())",
+                     title: idea, note: nil)
             } else if let idea {
                 card(label: "DO THIS INSTEAD", title: idea, note: nil)
             } else {

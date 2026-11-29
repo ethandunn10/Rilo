@@ -7,6 +7,8 @@ import SwiftUI
 struct NotifyAskView: View {
     @Environment(AppState.self) private var state
     @State private var asking = false
+    /// they said no (here or to iOS): Rilo says it's fine, once, and moves on
+    @State private var declined = false
 
     var body: some View {
         ZStack {
@@ -30,23 +32,46 @@ struct NotifyAskView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if declined {
+                    Text("no worries — you can turn them on later in settings.")
+                        .font(.fredoka(18, 600))
+                        .foregroundStyle(RC.ink)
+                        .multilineTextAlignment(.center)
+                        .frame(minHeight: 58)
+                        .transition(.opacity)
+                } else {
                 PillButton(title: "turn on notifications", fill: RC.greenDeep, textColor: .white) {
                     guard !asking else { return }
                     asking = true
                     if Track.muted { state.go(.pickapps); return }
-                    RiloNotifications.shared.askPermission { state.go(.pickapps) }
+                    RiloNotifications.shared.askPermission { granted in
+                        if granted { state.go(.pickapps) } else { decline() }
+                    }
                 }
-                Button { state.go(.pickapps) } label: {
+                }
+                Button { decline() } label: {
                     Text("not now")
                         .font(.fredoka(17, 600))
                         .foregroundStyle(RC.ink)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.tap)
+                .opacity(declined ? 0 : 1)
             }
             .padding(.top, WebLayout.top(56))
             .padding(.horizontal, 24)
             .padding(.bottom, WebLayout.bottom(34))
+        }
+    }
+
+    /// "no worries", then on (no second ask, no nagging)
+    private func decline() {
+        guard !declined else { return }
+        withAnimation(.easeOut(duration: 0.2)) { declined = true }
+        track("notifications", "not now")
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.6))
+            state.go(.pickapps)
         }
     }
 }

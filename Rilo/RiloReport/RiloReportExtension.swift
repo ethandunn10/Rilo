@@ -1,7 +1,7 @@
 import DeviceActivity
 import SwiftUI
 import CoreText
-import ExtensionFoundation
+import ExtensionKit
 import os
 
 /// what the extension does, in Console / Xcode (subsystem com.ethandunn.Rilo,
@@ -38,7 +38,6 @@ struct RiloReportExtension: DeviceActivityReportExtension {
     var body: some DeviceActivityReportScene {
         TotalTodayReport { TotalTodayView(today: $0) }
         WeekAverageReport { WeekAverageView(week: $0) }
-        ProbeReport { ProbeView(text: $0) }
         WeekHintReport { WeekHintView(week: $0) }
     }
 }
@@ -49,8 +48,6 @@ extension DeviceActivityReport.Context {
     static let weekAverage = Self("rilo.weekAverage")
     /// onboarding's one-line hint under "about how much screen time a day?"
     static let weekHint = Self("rilo.weekHint")
-    /// plain text, no custom fonts: proves the extension runs at all
-    static let probe = Self("rilo.probe")
 }
 
 // MARK: - reading iOS's numbers
@@ -145,32 +142,6 @@ struct WeekHintView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Look.card)
-    }
-}
-
-nonisolated struct ProbeReport: DeviceActivityReportScene {
-    let context: DeviceActivityReport.Context = .probe
-    let content: (String) -> ProbeView
-
-    func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> String {
-        reportLog.notice("probe: asked")
-        let start = Date()
-        let days = await Read.secondsByDay(data)
-        let mins = Int(days.values.reduce(0, +) / 60)
-        let ms = Int(Date().timeIntervalSince(start) * 1000)
-        reportLog.notice("probe: \(days.count, privacy: .public) days, \(mins, privacy: .public) min in \(ms, privacy: .public) ms")
-        return "report ok · \(days.count) day(s) · \(mins) min · \(ms) ms"
-    }
-}
-
-struct ProbeView: View {
-    let text: String
-    var body: some View {
-        Text(text)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.black)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.yellow)
     }
 }
 

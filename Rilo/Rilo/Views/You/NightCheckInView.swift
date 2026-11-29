@@ -90,6 +90,7 @@ struct NightCheckInView: View {
                     .multilineTextAlignment(.center)
             }
             if !done { form }
+            if thinking { RiloLoader(size: 40, text: "rilo's thinking…") }
             if done && !thinking { tomorrowCard }
             Spacer(minLength: 6)
             if done {

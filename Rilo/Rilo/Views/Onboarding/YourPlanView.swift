@@ -16,7 +16,7 @@ struct YourPlanView: View {
         ZStack {
             SkyView(hills: .low).ignoresSafeArea()
             VStack(spacing: 14) {
-                BackButton { state.goTo(.aboutyou, dir: .back) }
+                BackButton { state.goTo(.connect, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 22)
                 RiloView(skin: AppState.OG_SKIN, mood: "proud", size: 110, talks: true)

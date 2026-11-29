@@ -34,6 +34,12 @@ nonisolated final class ShieldActionExtension: ShieldActionDelegate {
         /* the hit is what Rilo opens on ("unlock it?" for this app) */
         RiloShared.recordShieldHit(key)
         nonisolated(unsafe) let finish = completionHandler
+        /* notifications off: nothing to send. The direct open doesn't need
+           them; with the flag off the shield says "open rilo to unlock" */
+        guard RiloShared.notificationsOn else {
+            completionHandler(RiloFlags.OPEN_RILO_DIRECT ? .openParentalControlsApp : .close)
+            return
+        }
         if RiloFlags.OPEN_RILO_DIRECT {
             /* straight into Rilo (public API, iOS 26.5+). The notification
                waits a moment as the backup: if Rilo opens, it cancels it

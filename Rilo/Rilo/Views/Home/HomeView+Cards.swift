@@ -136,7 +136,6 @@ enum RiloReportContext {
     /// the same names the extension answers to
     static let totalToday = DeviceActivityReport.Context("rilo.totalToday")
     static let weekAverage = DeviceActivityReport.Context("rilo.weekAverage")
-    static let probe = DeviceActivityReport.Context("rilo.probe")
     static let weekHint = DeviceActivityReport.Context("rilo.weekHint")
 
     /// the last 7 days (today included), all apps, this iPhone

@@ -1,179 +1,283 @@
 import SwiftUI
 
-/// Port of app/src/screens/Plan.jsx (exact port of designs/Plan.dc.html).
-/// The card's top half is PlanView+Card.swift, the day's rows and the
-/// docked "done" bar are PlanView+Rows.swift.
+/// The Plan tab: today, and ONLY real things on it. Their own items (added
+/// with "edit", or told to Rilo), today's events from the phone's
+/// calendars, and reminders due today. Nothing made up.
+///
+///   today            + a small "edit" (add / change / delete their items)
+///   the list         time, title, where it's from
+///   tell rilo…       "i have practice tuesdays 6-8", "move homework to 7":
+///                    Apple's on-device model turns it into changes. Only
+///                    shown when this phone has Apple Intelligence; nothing
+///                    leaves the phone.
 struct PlanView: View {
     @Environment(AppState.self) var state
+    @Environment(\.scenePhase) private var scenePhase
 
-    /// App.jsx always passes locked={false}: the plan is free. The blurred
-    /// pro overlay is still ported (PlanLockedOverlay) so the branch exists.
-    var locked = false
-
-    @State var editing = DemoSeed.flag("-planedit")
-    /// rilo asks a few things before he builds anything
-    @State var asking = DemoSeed.flag("-planask")
-    /// the on-device model is building the day
-    @State var building = false
-
-    // MARK: rows + actions (same rules as the web)
-
-    var schedule: SchedulePlan { state.schedulePlan }
-
-    /// their day: Rilo's build or their own. Nothing until one exists
-    /// (no sample day).
-    var rows: [ScheduleRow] { schedule.rows }
-
-    /// his brain builds the day: Apple's on-device model around everything
-    /// he knows, or MockAI.riloSchedule (RiloBrain)
-    func buildWithRilo(_ answers: ScheduleAnswers) {
-        asking = false
-        editing = false
-        building = state.brain.usesModel
-        let context = state.brainContext
-        Task { @MainActor in
-            let rows = await state.brain.makeSchedule(context: context, answers: answers)
-            state.schedulePlan = SchedulePlan(mode: "rilo", rows: rows)
-            building = false
-        }
-    }
-
-    /// "make your own" starts empty on purpose: nothing to delete first
-    func startOwn() {
-        state.schedulePlan = SchedulePlan(mode: "own", rows: [])
-        asking = false
-        editing = true
-    }
-
-    func editRow(_ i: Int, _ key: WritableKeyPath<ScheduleRow, String>, _ value: String) {
-        var next = rows
-        guard next.indices.contains(i) else { return }
-        next[i][keyPath: key] = value
-        state.schedulePlan = SchedulePlan(mode: "own", rows: next)
-    }
-
-    func removeRow(_ i: Int) {
-        var next = rows
-        guard next.indices.contains(i) else { return }
-        next.remove(at: i)
-        state.schedulePlan = SchedulePlan(mode: "own", rows: next)
-    }
-
-    func addRow() {
-        state.schedulePlan = SchedulePlan(mode: "own", rows: rows + [ScheduleRow(at: "8:00", title: "something", note: "")])
-    }
-
-    // MARK: body
+    @State private var editing = false
+    @State private var editingItem: PlanItem? = nil
+    @State private var tell = ""
+    @State private var thinking = false
+    @State private var reply: String? = nil
 
     var body: some View {
+        let _ = state.followUpTick
+        let items = state.todayItems
         ZStack(alignment: .bottom) {
             SkyView(hills: .low).ignoresSafeArea()
-
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     header
-                    card
+                    if items.isEmpty && !editing {
+                        Text("nothing planned yet. connect your calendar or tell rilo what's going on.")
+                            .font(.fredoka(17, 600))
+                            .foregroundStyle(RC.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(18)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .sticker(fill: RC.card, radius: 22, drop: 3)
+                    } else {
+                        list(items)
+                    }
+                    if state.brain.usesModel { tellBox }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, WebLayout.top(52))
-                /* while editing, clear the docked "done" bar as well as the tab bar */
-                .padding(.bottom, WebLayout.bottom(editing ? 206 : 128))
+                .padding(.bottom, WebLayout.bottom(140))
             }
-            .defaultScrollAnchor(DemoSeed.flag("-planbottom") ? .bottom : .top)
-            .tourScrollable()
             .foregroundStyle(RC.ink)
-
-            VStack(spacing: 0) {
-                /* docked above the tab bar, clear of everything it used to cover */
-                if editing { doneBar }
-                TabBar(active: "plan", skin: state.chosenRilo) { name in
-                    if let s = Screen(rawValue: name) { state.go(s) }
-                }
+            TabBar(active: "plan", skin: state.chosenRilo) { name in
+                if let s = Screen(rawValue: name) { state.go(s) }
             }
-
-            if locked { PlanLockedOverlay() }
         }
+        .sheet(item: $editingItem) { item in
+            PlanItemEditor(item: item, isNew: !state.planItems.contains { $0.id == item.id })
+                .presentationDetents([.medium, .large])
+        }
+        .onAppear { state.reloadCalendar(); state.reloadReminders() }
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text("today's plan")
-                        .accessibilityAddTraits(.isHeader)
-                        .font(.fredoka(30, 700))
-                    if FeatureFlags.PAYMENTS {
-                        Text("pro")
-                            .font(.fredoka(12, 600))
-                            .foregroundStyle(.white)
-                            .padding(.vertical, 3)
-                            .padding(.horizontal, 9)
-                            .background(Capsule().fill(RC.ink))
-                            .accessibilityLabel("rilo pro")
-                    }
-                }
-                Text(rows.isEmpty ? "nothing planned yet" : schedule.mode == "rilo" ? "made by rilo from your goals" : "your own plan")
-                    .font(.inter(14, 600))
+                Text("today")
+                    .font(.fredoka(30, 700))
+                    .accessibilityAddTraits(.isHeader)
+                Text(Date().formatted(.dateTime.weekday(.wide).month().day()).lowercased())
+                    .font(.fredoka(15, 600))
                     .foregroundStyle(RC.ink2)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            RiloView(skin: state.chosenRilo, mood: "proud", size: 74, talks: true)
+            Spacer()
+            Button(editing ? "done" : "edit") { withAnimation(.easeOut(duration: 0.2)) { editing.toggle() } }
+                .font(.fredoka(16, 700))
+                .foregroundStyle(RC.greenDeep)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(Capsule().fill(Color.white))
+                .overlay(Capsule().strokeBorder(RC.line, lineWidth: 1.5))
+                .buttonStyle(.tap)
         }
-        .rise(0, distance: 14, duration: 0.4)
     }
 
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            cardTop
-            dayRows
-            if rows.isEmpty {
-                Text(editing ? "empty. add your first thing below." : "nothing planned yet. ask rilo to build your day, or make your own.")
-                    .font(.inter(14, 600))
-                    .foregroundStyle(RC.ink3)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+    private func list(_ items: [TodayItem]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                row(item)
+                if item.id != items.last?.id || editing { Divider().overlay(RC.line.opacity(0.12)) }
+            }
+            if editing {
+                Button {
+                    editingItem = PlanItem(title: "", start: TodayItem.hhmm(Date().addingTimeInterval(3600)))
+                } label: {
+                    Label("add something", systemImage: "plus.circle.fill")
+                        .font(.fredoka(17, 600))
+                        .foregroundStyle(RC.greenDeep)
+                        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                }
+                .buttonStyle(.tap)
             }
         }
-        .padding(.vertical, 6 + 2)      // css border sits outside the padding
-        .padding(.horizontal, 16 + 2)
-        .sticker(fill: RC.card, radius: 26, drop: 4)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .sticker(fill: RC.card, radius: 22, drop: 3)
+    }
+
+    private func row(_ item: TodayItem) -> some View {
+        HStack(spacing: 12) {
+            Text(item.start.map { Addons.fmtClock($0) } ?? "today")
+                .font(.fredoka(15, 700))
+                .monospacedDigit()
+                .foregroundStyle(RC.ink2)
+                .frame(width: 70, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title)
+                    .font(.fredoka(18, 600))
+                    .foregroundStyle(RC.ink)
+                if let end = item.end {
+                    Text("till \(Addons.fmtClock(end))").font(.fredoka(13, 500)).foregroundStyle(RC.ink2)
+                }
+            }
+            Spacer(minLength: 6)
+            Image(systemName: Self.icon(item.source))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(RC.ink2)
+                .accessibilityLabel(Self.sourceName(item.source))
+            if editing && item.source == .mine {
+                Button { state.deletePlanItem(item.id) } label: {
+                    Image(systemName: "trash").font(.system(size: 15, weight: .semibold)).foregroundStyle(RC.ink)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.tap)
+                .accessibilityLabel("delete \(item.title)")
+            }
+        }
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard editing, item.source == .mine, let mine = state.planItems.first(where: { $0.id == item.id }) else { return }
+            editingItem = mine
+        }
+    }
+
+    static func icon(_ s: TodayItem.Source) -> String {
+        switch s {
+        case .mine: return "person.fill"
+        case .calendar: return "calendar"
+        case .reminder: return "checklist"
+        }
+    }
+
+    static func sourceName(_ s: TodayItem.Source) -> String {
+        switch s {
+        case .mine: return "added by you"
+        case .calendar: return "from your calendar"
+        case .reminder: return "from reminders"
+        }
+    }
+
+    // MARK: tell rilo what to change (on-device model only)
+
+    private var tellBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if thinking {
+                RiloLoader(size: 40, text: "rilo's on it…")
+            } else if let reply {
+                Text(reply)
+                    .font(.fredoka(16, 600))
+                    .foregroundStyle(RC.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                TextField("tell rilo what to change", text: $tell, axis: .vertical)
+                    .font(.fredoka(17, 600))
+                    .lineLimit(1...3)
+                    .submitLabel(.send)
+                    .onSubmit(send)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RC.line, lineWidth: 2))
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 46, height: 46)
+                        .background(Circle().fill(RC.greenDeep))
+                }
+                .buttonStyle(.tap)
+                .disabled(thinking || tell.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityLabel("send")
+            }
+            Text("e.g. \u{201C}i have practice tuesdays 6-8\u{201D} or \u{201C}move homework to 7\u{201D}. stays on your phone.")
+                .font(.fredoka(13, 500))
+                .foregroundStyle(RC.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 6)
+    }
+
+    private func send() {
+        let text = tell.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !thinking else { return }
+        thinking = true
+        reply = nil
+        let today = state.todayItems
+        let context = state.brainContext
+        Task { @MainActor in
+            /* the model gives up after 20s by itself (AppleIntelligenceBrain) */
+            if let edit = await state.brain.planEdit(text, today: today, context: context) {
+                reply = state.applyPlanEdit(edit)
+                tell = ""
+            } else {
+                reply = "couldn't get that one. try again, or use edit."
+            }
+            thinking = false
+        }
     }
 }
 
-/// today's plan is rilo pro: free sees it, blurred, with the way in
-struct PlanLockedOverlay: View {
+/// add or change one of their own items: title, start, optional end, and
+/// the weekdays it repeats on (none = today only)
+struct PlanItemEditor: View {
     @Environment(AppState.self) private var state
+    @Environment(\.dismiss) private var dismiss
+    @State var item: PlanItem
+    let isNew: Bool
+    @State private var hasEnd = false
+
+    private func date(_ hhmm: String) -> Date {
+        let m = Addons.toMins(hhmm)
+        return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+    }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
-            Color.white.opacity(0.45).ignoresSafeArea()
-            VStack(spacing: 8) {
-                RiloView(skin: "gold", mood: "coach", size: 140)
-                Text("today's plan")
-                    .accessibilityAddTraits(.isHeader)
-                    .font(.fredoka(26, 600))
-                    .foregroundStyle(RC.ink)
-                Text("your day, built around your goals")
-                    .font(.inter(15, 600))
-                    .foregroundStyle(RC.ink2)
-                Button { state.go(.upgrade) } label: {
-                    Text("try rilo pro free")
-                        .font(.fredoka(16, 600))
-                        .foregroundStyle(.white)
-                        .padding(.vertical, 9)
-                        .padding(.horizontal, 18)
-                        .background(Capsule().fill(RC.ink))
+        NavigationStack {
+            Form {
+                TextField("what is it?", text: $item.title)
+                DatePicker("starts", selection: Binding(get: { date(item.start) },
+                                                        set: { item.start = TodayItem.hhmm($0) }),
+                           displayedComponents: .hourAndMinute)
+                Toggle("ends", isOn: $hasEnd)
+                if hasEnd {
+                    DatePicker("ends at", selection: Binding(get: { date(item.end ?? item.start) },
+                                                             set: { item.end = TodayItem.hhmm($0) }),
+                               displayedComponents: .hourAndMinute)
                 }
-                .buttonStyle(.tap(0.94))
-                .padding(.top, 4)
+                Section("repeats on (none = just today)") {
+                    HStack {
+                        ForEach(Addons.SCHOOL_DAYS, id: \.self) { d in
+                            let on = item.days.contains(d)
+                            Button(String(d.prefix(2))) {
+                                if on { item.days.removeAll { $0 == d } } else { item.days.append(d) }
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.system(size: 14, weight: on ? .bold : .regular))
+                            .foregroundStyle(on ? RC.greenDeep : RC.ink2)
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                if !isNew {
+                    Button("delete", role: .destructive) { state.deletePlanItem(item.id); dismiss() }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            BackButton { state.go(.home, dir: .back) }
-                .padding(.top, 12)
-                .padding(.leading, 16)
+            .navigationTitle(isNew ? "add to today" : "change it")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("save") {
+                        var i = item
+                        i.title = i.title.trimmingCharacters(in: .whitespaces).lowercased()
+                        if !hasEnd { i.end = nil }
+                        if i.days.isEmpty { i.date = state.dateKey } else { i.date = nil }
+                        if isNew { state.addPlanItem(i) } else { state.updatePlanItem(i) }
+                        dismiss()
+                    }
+                    .disabled(item.title.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
         }
-        .accessibilityLabel("Rilo Pro plan")
+        .onAppear { hasEnd = item.end != nil }
     }
 }

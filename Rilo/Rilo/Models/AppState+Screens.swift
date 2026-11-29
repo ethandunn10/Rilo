@@ -11,11 +11,8 @@ extension AppState {
         go(.notifyask)
         /* Phase 8: the real Screen Time prompt (the demo just says yes) */
         requestScreenTimeAuth()
-        /* Phase 7: the one moment we ask for notifications — right after
-           they've said yes to Screen Time. The system prompt only. */
-        /* not while DemoSeed is setting up a -screen (Track.muted), so the
-           system prompt never covers seeded screens or screenshots */
-        if !Track.muted { RiloNotifications.shared.askPermission() }
+        /* notifications are asked on the next screen (NotifyAskView), with
+           Rilo's reason, and only there */
     }
 
     /// Real Screen Time: permission comes BEFORE picking apps (Apple's picker
@@ -69,7 +66,7 @@ extension AppState {
     /// the three "about you" questions are done: the plan
     func aboutDone() {
         track("about", "\(Profile.pickedHobbies(about).count) hobbies, \(Profile.pickedGoals(about).count) goals")
-        go(.yourplan)
+        go(.connect)
     }
 
     func hoursAnswered(_ hours: Double) {
