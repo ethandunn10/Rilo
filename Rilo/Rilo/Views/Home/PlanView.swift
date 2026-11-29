@@ -16,27 +16,13 @@ struct PlanView: View {
     /// the on-device model is building the day
     @State var building = false
 
-    /// the design's day, the fallback so the screen is never empty
-    static let ROWS: [(String, String, String)] = [
-        ("3:15", "chill + snack", "15 min free scroll allowed"),
-        ("3:45", "ap bio homework", "apps locked for 45 min"),
-        ("4:30", "shoot 50 free throws", "up next · +40 xp"),
-        ("5:15", "film 2 videos", "creator mode on"),
-        ("6:30", "dinner", "phone away"),
-        ("7:30", "ap gov review", "apps locked for 40 min"),
-        ("9:00", "free time", "30 min scroll allowed"),
-    ]
-
     // MARK: rows + actions (same rules as the web)
 
     var schedule: SchedulePlan { state.schedulePlan }
 
-    /// Rilo's version until they make their own
-    var rows: [ScheduleRow] {
-        let blank = schedule.mode == "own" && schedule.rows.isEmpty
-        if !schedule.rows.isEmpty { return schedule.rows }
-        return blank ? [] : Self.ROWS.map { ScheduleRow(at: $0.0, title: $0.1, note: $0.2) }
-    }
+    /// their day: Rilo's build or their own. Nothing until one exists
+    /// (no sample day).
+    var rows: [ScheduleRow] { schedule.rows }
 
     /// his brain builds the day: Apple's on-device model around everything
     /// he knows, or MockAI.riloSchedule (RiloBrain)
@@ -126,7 +112,7 @@ struct PlanView: View {
                             .accessibilityLabel("rilo pro")
                     }
                 }
-                Text("made by rilo from your goals")
+                Text(rows.isEmpty ? "nothing planned yet" : schedule.mode == "rilo" ? "made by rilo from your goals" : "your own plan")
                     .font(.inter(14, 600))
                     .foregroundStyle(RC.ink2)
             }
@@ -141,7 +127,7 @@ struct PlanView: View {
             cardTop
             dayRows
             if rows.isEmpty {
-                Text(editing ? "empty. add your first thing below." : "nothing here yet.")
+                Text(editing ? "empty. add your first thing below." : "nothing planned yet. ask rilo to build your day, or make your own.")
                     .font(.inter(14, 600))
                     .foregroundStyle(RC.ink3)
                     .multilineTextAlignment(.center)

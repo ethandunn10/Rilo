@@ -25,6 +25,13 @@ struct ProgressWeekCard: View {
 
     struct Bar { var mins: Double; var goal: Double; var hit: Bool; var real: Bool }
 
+    /// the bars end on today, so bar i is (6 - i) days ago: its real
+    /// weekday (monday-first index into DAY_LABELS)
+    static func dayIndex(_ i: Int, today: Date = Date()) -> Int {
+        let day = Calendar.current.date(byAdding: .day, value: i - 6, to: today) ?? today
+        return Addons.dayIndexOf(day)
+    }
+
     /// the last six finished days, with today tacked on the end; days they
     /// haven't lived yet are left empty rather than invented
     private var weekBars: [Bar] {
@@ -48,30 +55,6 @@ struct ProgressWeekCard: View {
         let ink2 = RC.ink2
 
         VStack(alignment: .leading, spacing: 10) {
-            /* time you got back (rilo-addons-test) */
-            HStack(spacing: 8) {
-                ForEach([("today", back.today), ("this week", back.week), ("all time", back.total)], id: \.0) { label, mins in
-                    VStack(spacing: 0) {
-                        Text(Plan.fmtMins(mins))
-                            .font(.fredoka(19, 700))
-                            .foregroundStyle(ProgressScreenView.deepGreen)
-                        Text(label)
-                            .font(.inter(11, 700))
-                            .foregroundStyle(ink2)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(A11ySpeak.mins(mins)) back \(label)")
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 6)
-                    .frame(maxWidth: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.6)))
-                }
-            }
-            .padding(.bottom, 2)
-
-            if !state.backSays.isEmpty {
-                note("you got back \(Plan.fmtMins(back.week)) this week. \(state.backSays).")
-            }
             if !kept.isEmpty {
                 let onTime = kept.filter { $0.over != true }.count
                 note("check-ins: \(onTime) of \(kept.count) stayed inside the time you asked for.")
@@ -93,7 +76,7 @@ struct ProgressWeekCard: View {
                 Text("week \(state.program.week) · \(Plan.fmtMins(Double(state.goalMins))) a day")
                     .font(.fredoka(18, 600))
                 Spacer(minLength: 4)
-                Text("\(Plan.fmtMins(back.week)) saved")
+                Text("\(goodDays) of 7 under")
                     .font(.fredoka(15, 600))
                     .foregroundStyle(ProgressScreenView.deepGreen)
             }
@@ -106,13 +89,13 @@ struct ProgressWeekCard: View {
                         WeekBar(good: b.real && b.hit, top: color.top, bottom: color.bottom,
                                 height: b.real ? max(4, (b.mins / tallest * 96).rounded()) : 3,
                                 delay: 0.2 + Double(i) * 0.07)
-                        Text(Self.DAY_LABELS[i])
+                        Text(Self.DAY_LABELS[Self.dayIndex(i)])
                             .font(.fredoka(13, 600))
                             .foregroundStyle(RC.ink3)
                     }
                     /* "monday, 1 hour 20 minutes, under your goal" */
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Self.DAY_NAMES[i])
+                    .accessibilityLabel(Self.DAY_NAMES[Self.dayIndex(i)])
                     .accessibilityValue(!b.real ? "no data yet"
                         : "\(A11ySpeak.mins(b.mins)), \(b.hit ? "under your goal" : "over your goal")")
                     .frame(maxWidth: .infinity)

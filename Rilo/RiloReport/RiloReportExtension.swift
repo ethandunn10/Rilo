@@ -1,19 +1,28 @@
 import DeviceActivity
 import SwiftUI
 import CoreText
+import ExtensionFoundation
 
 /// Target: RiloReport (Device Activity Report Extension),
 /// bundle ID com.ethandunn.Rilo.RiloReport.
 ///
-/// Home's "today" card, drawn by iOS from the phone's own Screen Time:
-/// TOTAL screen time today (every app, not just the locked ones) against
-/// the goal. Apple only lets this extension see the numbers; they never
-/// reach Rilo itself, and nothing leaves the phone.
+/// Rilo's real screen time, drawn by iOS from the phone's own Screen Time.
+/// Apple only lets this extension see the numbers: they never reach Rilo
+/// itself, so everything worked out from them is worked out (and drawn)
+/// here. Nothing leaves the phone.
+///
+///   rilo.totalToday     Home: TOTAL screen time today (every app) vs goal
+///   rilo.weekAverage    onboarding: the daily average over the last 7 days,
+///                       what that is in days a year and years of life, and
+///                       Rilo's suggestion (about half)
+///
+/// No data from iOS yet (new install, or iOS still collecting): "screen
+/// time loads in a few minutes", never a blank box.
 @main
 struct RiloReportExtension: DeviceActivityReportExtension {
     init() {
         /* Rilo's font, bundled in this target too */
-        for name in ["Fredoka-SemiBold", "Fredoka-Bold"] {
+        for name in ["Fredoka-Medium", "Fredoka-SemiBold", "Fredoka-Bold"] {
             if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
@@ -22,31 +31,107 @@ struct RiloReportExtension: DeviceActivityReportExtension {
 
     var body: some DeviceActivityReportScene {
         TotalTodayReport { TotalTodayView(today: $0) }
+        WeekAverageReport { WeekAverageView(week: $0) }
     }
 }
 
 extension DeviceActivityReport.Context {
-    /// the same name Home asks for (HomeView+Cards, RiloReportContext)
+    /// the same names Rilo asks for (RiloReportContext in HomeView+Cards)
     static let totalToday = Self("rilo.totalToday")
+    static let weekAverage = Self("rilo.weekAverage")
 }
 
-struct TotalToday {
-    var minutes: Double
+// MARK: - reading iOS's numbers
+// `nonisolated`: iOS calls these off the main thread. Tied to the main
+// actor (this target's default), the extension could stop before drawing,
+// which is a blank box on Home.
+
+nonisolated struct TotalToday: Sendable {
+    /// nil = iOS has no data for today yet
+    var minutes: Double?
     var goal: Double
 }
 
-struct TotalTodayReport: DeviceActivityReportScene {
+nonisolated struct WeekAverage: Sendable {
+    /// nil = iOS has no data yet
+    var dailyMinutes: Double?
+    var days: Int
+}
+
+nonisolated enum Read {
+    /// the goal Rilo saved in the App Group (RiloShared.goalMins)
+    static var goal: Double {
+        UserDefaults(suiteName: "group.com.ethandunn.Rilo")?.double(forKey: "rilo.goalMins") ?? 0
+    }
+
+    /// total seconds per calendar day across every segment iOS sent
+    static func secondsByDay(_ data: DeviceActivityResults<DeviceActivityData>) async -> [Date: TimeInterval] {
+        var out: [Date: TimeInterval] = [:]
+        let cal = Calendar.current
+        for await d in data {
+            for await segment in d.activitySegments {
+                let day = cal.startOfDay(for: segment.dateInterval.start)
+                out[day, default: 0] += segment.totalActivityDuration
+            }
+        }
+        return out
+    }
+}
+
+nonisolated struct TotalTodayReport: DeviceActivityReportScene {
     let context: DeviceActivityReport.Context = .totalToday
     let content: (TotalToday) -> TotalTodayView
 
     func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> TotalToday {
-        var seconds: TimeInterval = 0
-        for await d in data {
-            for await segment in d.activitySegments { seconds += segment.totalActivityDuration }
-        }
-        /* the goal Rilo saved in the App Group (RiloShared.goalMins) */
-        let goal = UserDefaults(suiteName: "group.com.ethandunn.Rilo")?.double(forKey: "rilo.goalMins") ?? 0
-        return TotalToday(minutes: seconds / 60, goal: goal)
+        let days = await Read.secondsByDay(data)
+        let total = days.values.reduce(0, +)
+        return TotalToday(minutes: days.isEmpty ? nil : total / 60, goal: Read.goal)
+    }
+}
+
+nonisolated struct WeekAverageReport: DeviceActivityReportScene {
+    let context: DeviceActivityReport.Context = .weekAverage
+    let content: (WeekAverage) -> WeekAverageView
+
+    func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> WeekAverage {
+        /* only days iOS has data for count (a phone set up 3 days ago
+           averages over 3 days, not 7) */
+        let days = await Read.secondsByDay(data).filter { $0.value > 0 }
+        guard !days.isEmpty else { return WeekAverage(dailyMinutes: nil, days: 0) }
+        return WeekAverage(dailyMinutes: days.values.reduce(0, +) / 60 / Double(days.count), days: days.count)
+    }
+}
+
+// MARK: - drawing them, in Rilo's look
+
+nonisolated enum Look {
+    static let ink = Color(red: 0x12 / 255, green: 0x30 / 255, blue: 0x1A / 255)
+    static let ink2 = Color(red: 0x52 / 255, green: 0x71 / 255, blue: 0x5A / 255)
+    static let card = Color(red: 0xFF / 255, green: 0xFB / 255, blue: 0xF1 / 255)
+    static let greenDeep = Color(red: 0x2E / 255, green: 0x8B / 255, blue: 0x3E / 255)
+    static let over = Color(red: 0xC2 / 255, green: 0x54 / 255, blue: 0x1F / 255)
+    static let overBar = Color(red: 0xD9 / 255, green: 0x64 / 255, blue: 0x3A / 255)
+
+    /// Plan.fmtMins: "45m", "2h", "2h 10m"
+    static func fmt(_ mins: Double) -> String {
+        let m = Int(mins.rounded())
+        if m < 60 { return "\(m)m" }
+        return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)m"
+    }
+
+    static func fredoka(_ size: CGFloat, _ weight: Int = 600) -> Font {
+        .custom(weight >= 700 ? "Fredoka-Bold" : weight >= 600 ? "Fredoka-SemiBold" : "Fredoka-Medium", size: size)
+    }
+}
+
+/// "screen time loads in a few minutes", instead of an empty box
+struct LoadingNote: View {
+    var body: some View {
+        Text("screen time loads in a few minutes")
+            .font(Look.fredoka(17, 600))
+            .foregroundStyle(Look.ink2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Look.card)
     }
 }
 
@@ -54,47 +139,78 @@ struct TotalTodayReport: DeviceActivityReportScene {
 struct TotalTodayView: View {
     let today: TotalToday
 
-    private static let ink = Color(red: 0x12 / 255, green: 0x30 / 255, blue: 0x1A / 255)
-    private static let ink2 = Color(red: 0x52 / 255, green: 0x71 / 255, blue: 0x5A / 255)
-    private static let greenDeep = Color(red: 0x2E / 255, green: 0x8B / 255, blue: 0x3E / 255)
-    private static let over = Color(red: 0xC2 / 255, green: 0x54 / 255, blue: 0x1F / 255)
-    private static let overBar = Color(red: 0xD9 / 255, green: 0x64 / 255, blue: 0x3A / 255)
+    var body: some View {
+        if let used = today.minutes {
+            let goal = today.goal
+            let isOver = goal > 0 && used > goal
+            let pct = goal > 0 ? min(1, used / goal) : 0
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(Look.fmt(used))
+                        .font(Look.fredoka(34, 700))
+                        .foregroundStyle(isOver ? Look.over : Look.ink)
+                    Text(goal > 0 ? "of \(Look.fmt(goal)) today" : "on your phone today")
+                        .font(Look.fredoka(15, 600))
+                        .foregroundStyle(Look.ink2)
+                }
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Look.ink.opacity(0.09))
+                        Capsule().fill(isOver ? Look.overBar : Look.greenDeep)
+                            .frame(width: g.size.width * pct)
+                    }
+                }
+                .frame(height: 8)
+                .clipShape(Capsule())
+                .padding(.top, 12)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Look.card)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(Look.fmt(used)) of \(Look.fmt(goal)) on your phone today")
+        } else {
+            LoadingNote()
+        }
+    }
+}
+
+/// Onboarding: their real daily average, what it adds up to, and Rilo's
+/// suggestion. All worked out here (Rilo itself can't see the number).
+struct WeekAverageView: View {
+    let week: WeekAverage
 
     var body: some View {
-        let used = today.minutes
-        let goal = today.goal
-        let isOver = goal > 0 && used > goal
-        let pct = goal > 0 ? min(1, used / goal) : 0
-
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(Self.fmt(used))
-                    .font(.custom("Fredoka-Bold", size: 34))
-                    .foregroundStyle(isOver ? Self.over : Self.ink)
-                Text(goal > 0 ? "of \(Self.fmt(goal)) today" : "today")
-                    .font(.custom("Fredoka-SemiBold", size: 15))
-                    .foregroundStyle(Self.ink2)
+        if let avg = week.dailyMinutes {
+            let daysAYear = Int((avg * 365 / (60 * 24)).rounded())
+            /* 16 waking hours a day, over the next 60 years */
+            let years = 60 * min(avg / 60, 16) / 16
+            let yearsText = (years * 2).rounded() / 2
+            let suggest = max(30, ((avg / 2) / 30).rounded() * 30)
+            VStack(spacing: 6) {
+                Text(week.days >= 7 ? "your daily average, last 7 days" : "your daily average, last \(week.days) day\(week.days == 1 ? "" : "s")")
+                    .font(Look.fredoka(16, 600))
+                    .foregroundStyle(Look.ink2)
+                Text(Look.fmt(avg))
+                    .font(Look.fredoka(54, 700))
+                    .foregroundStyle(Look.ink)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                Text("that's \(daysAYear) days a year. \(yearsText == yearsText.rounded() ? "\(Int(yearsText))" : String(format: "%.1f", yearsText)) years of your life at this rate.")
+                    .font(Look.fredoka(16, 600))
+                    .foregroundStyle(Look.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("rilo suggests about \(Look.fmt(suggest)).")
+                    .font(Look.fredoka(16, 700))
+                    .foregroundStyle(Look.greenDeep)
+                    .padding(.top, 4)
             }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Self.ink.opacity(0.09))
-                    Capsule().fill(isOver ? Self.overBar : Self.greenDeep)
-                        .frame(width: g.size.width * pct)
-                }
-            }
-            .frame(height: 8)
-            .clipShape(Capsule())
-            .padding(.top, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Look.card)
+            .accessibilityElement(children: .combine)
+        } else {
+            LoadingNote()
+                .multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Self.fmt(used)) of \(Self.fmt(goal)) on your phone today")
-    }
-
-    /// Plan.fmtMins: "45m", "2h", "2h 10m"
-    static func fmt(_ mins: Double) -> String {
-        let m = Int(mins.rounded())
-        if m < 60 { return "\(m)m" }
-        return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)m"
     }
 }

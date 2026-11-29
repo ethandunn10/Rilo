@@ -14,7 +14,7 @@ extension HomeView {
                 .frame(maxHeight: .infinity, alignment: .bottom)
 
             /* his line, top right */
-            Text(state.riloNote.isEmpty ? "\(Plan.fmtMins(state.back.today)) saved today." : state.riloNote)
+            Text(state.riloNote.isEmpty ? "\(Plan.fmtMins(state.usedTotalToday)) on your apps today." : state.riloNote)
                 .font(.inter(14, 700))
                 .webLineHeight(14, 1.4)
                 .foregroundStyle(RC.ink)

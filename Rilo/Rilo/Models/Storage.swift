@@ -129,19 +129,18 @@ nonisolated enum Storage {
     static var DEFAULT_STATE: SavedState {
         SavedState(
             name: "",
-            about: About(on: [
-                "basketball": true, "golf": true, "making videos": true,
-                "better grades": true, "grow my content": true,
-            ]),
+            /* nothing picked for them: hobbies, goals and the goal are theirs */
+            about: About(on: [:]),
             apps: PickedApps(),
-            time: TimeGoal(now: 4, goal: 2),
+            time: TimeGoal(now: 0, goal: 2),
             appSettings: [:],
             limitMode: "rilo",
             plan: "year",
             planChoice: nil,
             isPro: false,
-            xp: 320,
-            level: 2,
+            /* xp and levels are earned from zero */
+            xp: 0,
+            level: 1,
             chosenRilo: "original",
             theme: "grass",
             opens: OpenCounts(date: today()),

@@ -160,7 +160,7 @@ extension MockAI {
 
         let studyGoal = goals.first { JS.test("grade|school|college|read|code|learn", $0) }
         if wants("homework") || wants("study") {
-            add(clock(t), studyGoal.map { "work on \($0)" } ?? "homework", "apps locked for 45 min")
+            add(clock(t), studyGoal.map { "work on \($0)" } ?? "homework", "45 min, phone down")
             t += 75
         }
         if needs?.contains("practice") == true { add(clock(t), "practice", "phone stays in the bag"); t += 90 }
@@ -177,7 +177,7 @@ extension MockAI {
 
         let bed = (answers?.bed).flatMap { $0.isEmpty ? nil : $0 }
             ?? (bedtime?.from).flatMap { $0.isEmpty ? nil : $0 } ?? "22:30"
-        add(clock(hhmmMins(bed)), "bedtime", "rilo goes to sleep, apps lock")
+        add(clock(hhmmMins(bed)), "bedtime", "phone down for the night")
         return rows
     }
 
@@ -208,11 +208,11 @@ extension MockAI {
                 let i = DAY_ORDER.firstIndex(of: e.day) ?? -1
                 let before = DAY_ORDER[((i + 6) % 7 + 7) % 7]
                 out.append(CalendarPlanItem(day: before, from: "19:00", to: "21:00",
-                    why: "you've got \(e.title) \(DAY_NAME[e.day] ?? ""). i'll lock \(first) 7–9 \(DAY_NAME[before] ?? "").",
+                    why: "you've got \(e.title) \(DAY_NAME[e.day] ?? ""). heads up: maybe keep \(first) off 7–9 \(DAY_NAME[before] ?? "").",
                     kind: "test"))
             } else if e.kind == "practice" || e.kind == "work" {
                 out.append(CalendarPlanItem(day: e.day, from: e.at, to: "",
-                    why: "\(e.title) \(DAY_NAME[e.day] ?? ""). i'll keep that time free.", kind: e.kind))
+                    why: "\(e.title) \(DAY_NAME[e.day] ?? ""). plan around it.", kind: e.kind))
             }
         }
         return out
@@ -220,11 +220,11 @@ extension MockAI {
 
     // MARK: the nightly 30 seconds (DEMO ONLY: pattern matching, no model)
     private static let TASK_HINTS: [(re: String, title: String, note: String)] = [
-        ("test|quiz|exam|final", "study", "apps locked for an hour"),
-        ("homework|hw|essay|project|assignment", "homework", "apps locked for 45 min"),
+        ("test|quiz|exam|final", "study", "an hour, phone down"),
+        ("homework|hw|essay|project|assignment", "homework", "45 min, phone down"),
         ("practice|training|game|match|tryout", "practice", "phone stays in the bag"),
         ("\\bwork\\b|shift|\\bjob\\b", "work shift", "phone away"),
-        ("\\bgym\\b|\\blift|\\brun\\b|workout", "gym", "earns you xp"),
+        ("\\bgym\\b|\\blift|\\brun\\b|workout", "gym", "move your body"),
         ("guitar|piano|draw|read|paint|write", "your thing", "the one you keep skipping"),
         ("early|wake|morning", "early start", "bedtime moves up tonight"),
     ]

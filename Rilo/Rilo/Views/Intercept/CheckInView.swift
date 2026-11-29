@@ -53,7 +53,12 @@ struct CheckInView: View {
                 case .instead: page { insteadStep(app) }
                 case .reason: page { reasonStep(app) }
                 case .breathe: breatheStep(app)
-                case .open: page { openStep(app) }
+                case .open:
+                    page { openStep(app) }
+                        /* the curved arrow up to iOS's "◀ <app>" back link */
+                        .overlay(alignment: .topLeading) {
+                            if state.unlockFromApp { BackLinkArrow().allowsHitTesting(false) }
+                        }
                 }
             }
             .id(step)
@@ -218,20 +223,32 @@ struct CheckInView: View {
 
     // MARK: open
 
+    /// "you're in." The app is already unlocked and its timer running
+    /// (state.checkInOpen ran when the breathing ended). Came from the app
+    /// (the shield opened Rilo): iOS shows "◀ Instagram" in the top-left
+    /// corner, so point at it. Came from Rilo's Home: go open it.
     @ViewBuilder
     private func openStep(_ app: String) -> some View {
-        /* a typed name Rilo knows (instagram, youtube, …): Rilo opens it */
-        let launchable = state.canReopen(app)
-        RiloView(skin: state.chosenRilo, mood: "coach", size: 190, talks: true)
-        AppPill(app: app)
-        /* the name they typed, else "it": never Apple's label mid-sentence */
-        title(Apps.isHiddenName(app) && AppMatch.name(for: app) == nil
-              ? "go back to it now" : "go back to \(Apps.name(app)) now")
-        line("\(state.unlockMinutes(app)) min, then i lock it again.")
+        let mins = state.unlockMinutes(app)
+        RiloView(skin: state.chosenRilo, mood: "proud", size: 190, motion: .jump, talks: true)
+        title("you're in.")
+        if state.unlockFromApp {
+            line("tap")
+            HStack(spacing: 8) {
+                /* drawn, not the ◀ character (iOS turns that into a blue emoji) */
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 22, weight: .heavy))
+                    .foregroundStyle(RC.greenDeep)
+                    .accessibilityLabel("back")
+                AppPill(app: app)
+            }
+            line("up top to jump back. you've got \(mins) min.")
+        } else {
+            AppPill(app: app)
+            line("go open it now — you've got \(mins) min.")
+        }
         Color.clear.frame(height: 6)
-        PillButton(title: launchable ? "open \(Apps.name(app))" : "unlock it", fill: RC.greenDeep, textColor: .white,
-                   action: tap("open") { state.checkInOpen(app) })
-        textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app) })
+        textButton("back to home", action: tap("back to home") { state.go(.home, dir: .back) })
     }
 
     private func pickTyped() {
@@ -337,5 +354,37 @@ struct CheckInView: View {
         case "tired": return "tired scrolling never helps. keep it short."
         default: return "fair. \(minutes) min."
         }
+    }
+}
+
+/// a curved green arrow from the middle of the screen up to the top-left
+/// corner, where iOS shows "◀ Instagram" after an app opened Rilo
+private struct BackLinkArrow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        TimelineView(.animation(paused: reduce)) { ctx in
+            let p = Motion.phase(ctx.date.timeIntervalSinceReferenceDate, period: 1.2)
+            let k = reduce ? 0 : Motion.keyframes([(0, 0), (0.5, 1), (1, 0)], p, ease: Motion.easeInOut)
+            Canvas { g, size in
+                let tip = CGPoint(x: 26, y: 8)
+                var line = Path()
+                line.move(to: CGPoint(x: size.width - 10, y: size.height - 10))
+                line.addQuadCurve(to: tip, control: CGPoint(x: size.width * 0.15, y: size.height * 0.95))
+                g.stroke(line, with: .color(RC.greenDeep), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                var head = Path()
+                head.move(to: CGPoint(x: tip.x - 10, y: tip.y + 16))
+                head.addLine(to: tip)
+                head.addLine(to: CGPoint(x: tip.x + 16, y: tip.y + 8))
+                g.stroke(head, with: .color(RC.greenDeep),
+                         style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            }
+            .offset(x: -4 * k, y: -5 * k)
+        }
+        .frame(width: 150, height: 170)
+        /* just under the status bar, where the back link sits */
+        .padding(.top, 6)
+        .padding(.leading, 8)
+        .accessibilityHidden(true)
     }
 }

@@ -12,7 +12,9 @@ struct PickAppsView: View {
     var body: some View {
         @Bindable var s = state
         /* nothing is pre-checked, so there's nothing to turn on until they pick */
-        let picked = !Apps.pickedApps(state.apps).isEmpty
+        /* real Screen Time: Apple's saved selection counts too (it's restored
+           after a restart before anything changes in the picker) */
+        let picked = !Apps.pickedApps(state.apps).isEmpty || (real && !RiloTokens.keys().isEmpty)
 
         ZStack {
             SkyView(hills: .low)

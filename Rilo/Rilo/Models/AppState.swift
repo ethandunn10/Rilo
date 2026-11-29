@@ -135,6 +135,14 @@ final class AppState {
     /// this unlock is the emergency pass (a locked app: 60s breathing,
     /// PASS_MINUTES, no opens spent)
     var unlockIsPass = false
+    /// this unlock started from the shield opening Rilo, so iOS shows the
+    /// app's "◀ back" link in the top-left corner ("you're in" points at it)
+    var unlockFromApp = false
+    /// while the "you're in" screen shows, a new session doesn't switch to
+    /// the timer screen
+    @ObservationIgnored var holdSessionScreen = false
+    /// the minutes the open that just started got
+    var openMinutes = 0
     var breatheWait: Int = Limits.WAIT_NORMAL
     var breatheStartedAt: Double = 0
     /// the session (by its start) already charged (AppState+Sessions)

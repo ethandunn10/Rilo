@@ -26,13 +26,15 @@ struct RiloProvider: TimelineProvider {
         completion(Timeline(entries: [RiloEntry(date: Date(), snap: current())], policy: .after(midnight)))
     }
 
-    /// A snapshot from yesterday means nothing's been used today yet:
-    /// Addons.moodForUsage(used: 0) is "proud" / "under your goal".
+    /// Only what Rilo really wrote. Nothing yet: "open rilo to set up".
+    /// A snapshot from yesterday: its opens-left are yesterday's, so they
+    /// aren't shown, and Rilo says it's a new day instead of guessing.
     private func current() -> WidgetSnapshot {
-        guard var snap = RiloShared.widget else { return .placeholder }
+        guard var snap = RiloShared.widget else { return .notSetUp }
         if snap.dateKey != RiloShared.todayKey() {
-            snap.mood = "proud"
-            snap.note = "under your goal. keep it there."
+            snap.mood = "coach"
+            snap.note = "new day. open rilo to see where you're at."
+            snap.limitedApps = 0
         }
         return snap
     }

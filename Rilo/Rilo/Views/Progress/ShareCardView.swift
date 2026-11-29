@@ -36,10 +36,10 @@ struct ShareCardView: View {
                         Text("rilo")
                             .font(.inter(13, 700))
                             .foregroundStyle(RC.ink2)
-                        Text("time i got back")
+                        Text("days under my goal")
                             .font(.fredoka(22, 700))
                             .padding(.top, 6)
-                        Text(Plan.fmtMins(back.week))
+                        Text("\(state.daysUnderGoalThisWeek) of 7")
                             .font(.fredoka(44, 700))
                             .foregroundStyle(ProgressScreenView.deepGreen)
                             .frame(height: 44)   // line-height: 1
@@ -57,7 +57,7 @@ struct ShareCardView: View {
                     VStack(spacing: 0) {
                         Text("\(state.streak) day streak")
                             .font(.fredoka(20, 700))
-                        Text("level \(state.level) · \(Plan.fmtMins(back.total)) back in total")
+                        Text("level \(state.level) · \(state.daysUnderGoalTotal) days under my goal")
                             .font(.inter(13, 600))
                             .foregroundStyle(RC.ink2)
                             .padding(.top, 2)

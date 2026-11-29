@@ -23,7 +23,10 @@ enum UnlockWalk {
         var fail = 0
         for (n, want) in [5, 15, 30, 60].enumerated() {
             state.goTo(.home); await pause(1)
-            state.checkIn(app, via: "walk \(n + 1)"); await pause(1.2)
+            state.checkIn(app, via: "walk \(n + 1)")
+            /* -walkfromapp: as if the shield opened Rilo (the "◀ app" arrow) */
+            if DemoSeed.arguments.contains("-walkfromapp") { state.unlockFromApp = true }
+            await pause(1.2)
             state.unlockTapped(); await pause(1.2)
             state.insteadStillNeed(); await pause(1.2)
             state.unlockReasonPicked(CheckInView.REASONS[n % 4]); await pause(1)
@@ -32,9 +35,8 @@ enum UnlockWalk {
             /* the screen's own timer ends the breathing */
             await pause(Double(state.breatheWait) + 1)
             if state.unlockStep != .open { fail += 1; say("FAIL open \(n + 1): after breathing on \(state.unlockStep)") }
-            await pause(1)
-            state.checkInOpen(app); await pause(1.5)
-            if state.screen != .appopen { fail += 1; say("FAIL open \(n + 1): not on the session screen (\(state.screen))") }
+            if state.session.app != app || state.session.startedAt <= 0 { fail += 1; say("FAIL open \(n + 1): no session started") }
+            await pause(1.5)
             state.finishSession(app, minutesUsed: 1); await pause(1)
         }
         /* every walk shows every step's screen, in order */
@@ -42,7 +44,7 @@ enum UnlockWalk {
             guard let r = l.range(of: "shown ") else { return nil }
             return String(l[r.upperBound...])
         }
-        let walk = ["unlock", "instead", "reason", "breathe", "open"]
+        let walk = ["unlock", "instead", "reason", "breathe", "open"]  /* open = "you're in" */
         let expected = Array(repeating: walk, count: 4).flatMap { $0 }
         let seen = shown.filter { walk.contains($0) }
         if seen != expected { fail += 1; say("FAIL screens shown: \(seen.joined(separator: " "))") }

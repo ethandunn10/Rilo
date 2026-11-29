@@ -83,17 +83,14 @@ extension YouView {
                         .font(.inter(12, 700))
                         .foregroundStyle(RC.ink2)
                     HStack(spacing: 10) {
-                        Button { state.go(.matchapps) } label: {
-                            Text("name my apps").font(.fredoka(16, 600)).foregroundStyle(RC.greenDeep)
-                        }
-                        .buttonStyle(.tap)
-                        Spacer(minLength: 0)
                         Button { state.go(.automation) } label: {
                             Text("extra strict setup").font(.fredoka(16, 600)).foregroundStyle(RC.greenDeep)
                         }
                         .buttonStyle(.tap)
                     }
                     .frame(minHeight: 44)
+                    /* phone-testing logs: Debug builds only */
+                    #if DEBUG
                     if let log = RiloShared.liveActivityLog {
                         Text("live activity: \(log)")
                             .font(.inter(12, 600))
@@ -115,6 +112,7 @@ extension YouView {
                         }
                         .tint(RC.ink2)
                     }
+                    #endif
                 }
             } else {
                 AppPicker(apps: $s.apps, sheet: $appSheet, refused: $refused,

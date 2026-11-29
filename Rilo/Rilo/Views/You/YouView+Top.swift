@@ -53,7 +53,7 @@ extension YouView {
     private var stats: some View {
         HStack(alignment: .top, spacing: 10) {
             YouStat(value: "\(state.streak)", label: "day streak")
-            YouStat(value: Self.fmtSaved(state.stats.savedMinutes), label: "time saved")
+            YouStat(value: "\(state.daysUnderGoalTotal)", label: "days under your goal")
             YouStat(value: "\(state.stats.saidNo)", label: "times you said no")
         }
         .fixedSize(horizontal: false, vertical: true)

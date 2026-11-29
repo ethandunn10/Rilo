@@ -15,7 +15,14 @@ extension HomeView {
     /// the number). Without it, the locked-apps card below.
     @ViewBuilder var scoreCard: some View {
         if state.realScreenTime && RiloReportContext.installed {
-            DeviceActivityReport(RiloReportContext.totalToday, filter: RiloReportContext.today)
+            ZStack(alignment: .leading) {
+                /* behind the report: if iOS hasn't drawn it yet, this shows
+                   instead of an empty box (the report covers it when it's in) */
+                Text("screen time loads in a few minutes")
+                    .font(.fredoka(17, 600))
+                    .foregroundStyle(RC.ink2)
+                DeviceActivityReport(RiloReportContext.totalToday, filter: RiloReportContext.today)
+            }
                 .frame(height: 64)
                 .homeCard()
                 .tourTarget("score", radius: 22)
@@ -154,8 +161,19 @@ extension HomeView {
 
 /// Home's link to the RiloReport extension (RiloReport-files/)
 enum RiloReportContext {
-    /// the same name the extension answers to
+    /// the same names the extension answers to
     static let totalToday = DeviceActivityReport.Context("rilo.totalToday")
+    static let weekAverage = DeviceActivityReport.Context("rilo.weekAverage")
+
+    /// the last 7 days (today included), all apps, this iPhone
+    static var lastWeek: DeviceActivityFilter {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let start = cal.date(byAdding: .day, value: -6, to: today) ?? today
+        let end = cal.date(byAdding: .day, value: 1, to: today) ?? Date()
+        return DeviceActivityFilter(segment: .daily(during: DateInterval(start: start, end: end)),
+                                    users: .all, devices: .init([.iPhone]))
+    }
 
     /// today, all apps, this iPhone
     static var today: DeviceActivityFilter {

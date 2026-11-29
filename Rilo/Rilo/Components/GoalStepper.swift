@@ -51,7 +51,7 @@ struct GoalStepper: View {
                         .accessibilityLabel("\(label), \(Self.spokenHours(time.goal))")
                     stepButton("+", a11y: "add 30 minutes") {
                         var t = time
-                        t.goal = min(min(time.now, Self.MAX), time.goal + 0.5)
+                        t.goal = min(time.now > 0 ? min(time.now, Self.MAX) : Self.MAX, time.goal + 0.5)
                         setTime(t)
                     }
                 }

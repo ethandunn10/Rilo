@@ -12,28 +12,26 @@ import Foundation
 nonisolated struct KnownApp: Equatable, Sendable, Identifiable {
     var id: String
     var name: String
-    /// URL schemes to try, in order, to open the app. Empty → none known.
-    var schemes: [String]
 }
 
 nonisolated enum AppMatch {
     /// the one-tap list in the matching step, most common first
     static let KNOWN: [KnownApp] = [
-        KnownApp(id: "instagram", name: "instagram", schemes: ["instagram://"]),
-        KnownApp(id: "tiktok", name: "tiktok", schemes: ["snssdk1233://", "tiktok://"]),
-        KnownApp(id: "youtube", name: "youtube", schemes: ["youtube://"]),
-        KnownApp(id: "snapchat", name: "snapchat", schemes: ["snapchat://"]),
-        KnownApp(id: "x", name: "x", schemes: ["twitter://", "x://"]),
-        KnownApp(id: "reddit", name: "reddit", schemes: ["reddit://"]),
-        KnownApp(id: "facebook", name: "facebook", schemes: ["fb://"]),
-        KnownApp(id: "threads", name: "threads", schemes: ["barcelona://"]),
-        KnownApp(id: "pinterest", name: "pinterest", schemes: ["pinterest://"]),
-        KnownApp(id: "discord", name: "discord", schemes: ["discord://"]),
-        KnownApp(id: "twitch", name: "twitch", schemes: ["twitch://"]),
-        KnownApp(id: "netflix", name: "netflix", schemes: ["nflx://"]),
-        KnownApp(id: "whatsapp", name: "whatsapp", schemes: ["whatsapp://"]),
-        KnownApp(id: "roblox", name: "roblox", schemes: ["roblox://"]),
-        KnownApp(id: "spotify", name: "spotify", schemes: ["spotify://"]),
+        KnownApp(id: "instagram", name: "instagram"),
+        KnownApp(id: "tiktok", name: "tiktok"),
+        KnownApp(id: "youtube", name: "youtube"),
+        KnownApp(id: "snapchat", name: "snapchat"),
+        KnownApp(id: "x", name: "x"),
+        KnownApp(id: "reddit", name: "reddit"),
+        KnownApp(id: "facebook", name: "facebook"),
+        KnownApp(id: "threads", name: "threads"),
+        KnownApp(id: "pinterest", name: "pinterest"),
+        KnownApp(id: "discord", name: "discord"),
+        KnownApp(id: "twitch", name: "twitch"),
+        KnownApp(id: "netflix", name: "netflix"),
+        KnownApp(id: "whatsapp", name: "whatsapp"),
+        KnownApp(id: "roblox", name: "roblox"),
+        KnownApp(id: "spotify", name: "spotify"),
     ]
 
     /// other things people type for the same app
@@ -83,9 +81,4 @@ nonisolated enum AppMatch {
         return keys.first { Self.name(for: $0) == n } ?? keys.first { $0 == n }
     }
 
-    /// candidate URLs to open the app, in order (none for typed names
-    /// Rilo doesn't know, or apps with no URL scheme)
-    static func urls(for name: String?) -> [URL] {
-        (known(name)?.schemes ?? []).compactMap(URL.init(string:))
-    }
 }

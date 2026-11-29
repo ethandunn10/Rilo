@@ -37,26 +37,26 @@ nonisolated enum Profile {
 
     /// (bubble, task, meta)
     private static let SUGGESTIONS: [String: (String, String, String)] = [
-        "basketball": ("bored? perfect time for those free throws. {app} will still be here.", "shoot 50 free throws", "about 20 min · +40 xp"),
-        "soccer": ("bored? perfect time to go take some shots. {app} will still be here.", "take 50 shots on goal", "about 25 min · +40 xp"),
-        "football": ("bored? perfect time to go throw some routes. {app} will still be here.", "throw some routes", "about 30 min · +40 xp"),
-        "golf": ("bored? perfect time to work on your swing. {app} will still be here.", "hit a bucket of balls", "about 30 min · +40 xp"),
-        "gym": ("bored? perfect time to get a session in. {app} will still be here.", "go get your session in", "about 45 min · +40 xp"),
-        "running": ("bored? perfect time to get a couple miles in. {app} will still be here.", "run a couple miles", "about 25 min · +40 xp"),
-        "skating": ("bored? perfect time to go land that trick. {app} will still be here.", "go land that trick", "about 30 min · +40 xp"),
-        "swimming": ("bored? perfect time to swim some laps. {app} will still be here.", "swim 20 laps", "about 30 min · +40 xp"),
-        "gaming": ("bored? play something you actually choose. the feed picks for you.", "play an actual game", "about 30 min · +40 xp"),
-        "making videos": ("bored? perfect time to film something. {app} will still be here.", "film 2 videos", "about 30 min · +40 xp"),
-        "photography": ("bored? perfect time to go shoot something. {app} will still be here.", "go shoot 20 frames", "about 30 min · +40 xp"),
-        "drawing": ("bored? perfect time to fill a page. {app} will still be here.", "fill one page", "about 25 min · +40 xp"),
-        "music": ("bored? perfect time to practice. {app} will still be here.", "practice for 20 minutes", "about 20 min · +40 xp"),
-        "guitar": ("bored? perfect time to run your scales. {app} will still be here.", "run your scales", "about 20 min · +40 xp"),
-        "piano": ("bored? perfect time to run your scales. {app} will still be here.", "run your scales", "about 20 min · +40 xp"),
-        "reading": ("bored? perfect time for those 20 pages. {app} will still be here.", "read 20 pages", "about 25 min · +40 xp"),
-        "writing": ("bored? perfect time to get some words down. {app} will still be here.", "write 300 words", "about 25 min · +40 xp"),
-        "coding": ("bored? perfect time to ship something small. {app} will still be here.", "ship one small thing", "about 30 min · +40 xp"),
-        "cooking": ("bored? perfect time to cook something real. {app} will still be here.", "cook something real", "about 30 min · +40 xp"),
-        "hanging with friends": ("bored? text someone and actually go do something. the feed can wait.", "text someone, go outside", "about an hour · +40 xp"),
+        "basketball": ("bored? perfect time for those free throws. {app} will still be here.", "shoot 50 free throws", "about 20 min · +10 xp"),
+        "soccer": ("bored? perfect time to go take some shots. {app} will still be here.", "take 50 shots on goal", "about 25 min · +10 xp"),
+        "football": ("bored? perfect time to go throw some routes. {app} will still be here.", "throw some routes", "about 30 min · +10 xp"),
+        "golf": ("bored? perfect time to work on your swing. {app} will still be here.", "hit a bucket of balls", "about 30 min · +10 xp"),
+        "gym": ("bored? perfect time to get a session in. {app} will still be here.", "go get your session in", "about 45 min · +10 xp"),
+        "running": ("bored? perfect time to get a couple miles in. {app} will still be here.", "run a couple miles", "about 25 min · +10 xp"),
+        "skating": ("bored? perfect time to go land that trick. {app} will still be here.", "go land that trick", "about 30 min · +10 xp"),
+        "swimming": ("bored? perfect time to swim some laps. {app} will still be here.", "swim 20 laps", "about 30 min · +10 xp"),
+        "gaming": ("bored? play something you actually choose. the feed picks for you.", "play an actual game", "about 30 min · +10 xp"),
+        "making videos": ("bored? perfect time to film something. {app} will still be here.", "film 2 videos", "about 30 min · +10 xp"),
+        "photography": ("bored? perfect time to go shoot something. {app} will still be here.", "go shoot 20 frames", "about 30 min · +10 xp"),
+        "drawing": ("bored? perfect time to fill a page. {app} will still be here.", "fill one page", "about 25 min · +10 xp"),
+        "music": ("bored? perfect time to practice. {app} will still be here.", "practice for 20 minutes", "about 20 min · +10 xp"),
+        "guitar": ("bored? perfect time to run your scales. {app} will still be here.", "run your scales", "about 20 min · +10 xp"),
+        "piano": ("bored? perfect time to run your scales. {app} will still be here.", "run your scales", "about 20 min · +10 xp"),
+        "reading": ("bored? perfect time for those 20 pages. {app} will still be here.", "read 20 pages", "about 25 min · +10 xp"),
+        "writing": ("bored? perfect time to get some words down. {app} will still be here.", "write 300 words", "about 25 min · +10 xp"),
+        "coding": ("bored? perfect time to ship something small. {app} will still be here.", "ship one small thing", "about 30 min · +10 xp"),
+        "cooking": ("bored? perfect time to cook something real. {app} will still be here.", "cook something real", "about 30 min · +10 xp"),
+        "hanging with friends": ("bored? text someone and actually go do something. the feed can wait.", "text someone, go outside", "about an hour · +10 xp"),
     ]
 
     /// first hobby they left switched on, in the order shown
@@ -77,14 +77,14 @@ nonisolated enum Profile {
         guard let hobby else {
             return Suggestion(hobby: nil,
                               bubble: fill("bored? anything beats the feed right now. {app} will still be here."),
-                              task: "get outside for 20 min", meta: "about 20 min · +40 xp")
+                              task: "get outside for 20 min", meta: "about 20 min · +10 xp")
         }
         if let known = SUGGESTIONS[hobby] {
             return Suggestion(hobby: hobby, bubble: fill(known.0), task: known.1, meta: known.2)
         }
         return Suggestion(hobby: hobby,
                           bubble: fill("bored? perfect time for \(hobby). {app} will still be here."),
-                          task: "20 minutes of \(hobby)", meta: "about 20 min · +40 xp")
+                          task: "20 minutes of \(hobby)", meta: "about 20 min · +10 xp")
     }
 
     /// The check-in's one "do this instead", short enough to just go do:

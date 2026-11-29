@@ -64,6 +64,8 @@ extension AppState {
         setUnlockStep(.unlock, "checkIn via \(via)")
         unlockReason = nil
         unlockIsPass = false
+        /* the shield opened Rilo a moment ago: iOS shows "◀ <app>" */
+        unlockFromApp = via == "shield" && JS.nowMs - RiloShared.directOpenAt < 10_000
         banner = false
         track("checkin", "via \(via)")
         /* straight there: no slide to wait out (a slide in progress would
@@ -165,6 +167,8 @@ extension AppState {
             return
         }
         setUnlockStep(.open, "breathed \(breatheWait)s")
+        /* done: unlock it and start the timer now ("you're in") */
+        checkInOpen(currentApp)
     }
 
     /// they left during the breathing: it starts over, from home
@@ -175,15 +179,18 @@ extension AppState {
         go(.home, dir: .back)
     }
 
-    /// The open screen's button: one open (the app's minutes, or 5 for
-    /// "5 more"), the session screen, and the app itself when its typed
-    /// name is one Rilo can open (AppMatch.KNOWN).
+    /// The end of the unlock flow, right when the breathing is done: one
+    /// open (the app's minutes, or 5 for "5 more"; or the emergency pass),
+    /// the shield comes off and the timer starts. Rilo stays on "you're
+    /// in" (no jump to the timer screen); they switch back to the app.
     func checkInOpen(_ app: String) {
         guard unlockStep == .open, let reason = unlockReason else {
             UnlockLog.add("open tap ignored on \(unlockStep)")
             return
         }
         let minutes: Double
+        holdSessionScreen = true
+        defer { holdSessionScreen = false }
         if unlockIsPass {
             /* the pass: PASS_MINUTES, no opens spent, costs xp */
             minutes = Limits.PASS_MINUTES
@@ -194,19 +201,15 @@ extension AppState {
             countOpen(app)
             startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
         }
-        setUnlockStep(.unlock, "opened \(Int(minutes)) min\(unlockIsPass ? " (pass)" : "")")
+        openMinutes = Int(minutes)
+        UnlockLog.add("unlocked \(Int(minutes)) min\(unlockIsPass ? " (pass)" : ""), timer started")
         unlockReason = nil
         unlockIsPass = false
-        /* a typed name Rilo knows: open the app for them (its URL scheme,
-           a public API). Otherwise they go back to it themselves. */
-        if canReopen(app) {
-            UnlockLog.add("launching \(Apps.name(app))")
-            reopenApp(app)
-        }
     }
 
-    /// minutes this open will get (the open screen's "10 min, then...")
+    /// minutes this open got ("you've got 10 min")
     func unlockMinutes(_ app: String) -> Int {
+        if unlockStep == .open && openMinutes > 0 { return openMinutes }
         if unlockIsPass { return Int(Limits.PASS_MINUTES) }
         let full = settingOf(app).minutes
         return unlockReason?.id == "5more" ? min(5, full) : full

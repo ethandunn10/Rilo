@@ -228,6 +228,11 @@ extension RiloTokens {
         return raw.hasPrefix("rilo.dailyused.") ? Int(raw.dropFirst("rilo.dailyused.".count)) : nil
     }
 
+    /// progress marks run every 15 minutes up to this (8 hours)
+    nonisolated static let PROGRESS_UP_TO = 480
+    /// bump when the daily events change, so phones register the new set
+    nonisolated static let DAILY_EVENTS_VERSION = 2
+
     /// the 15-minute progress marks under a daily limit
     nonisolated static func dailyProgressMarks(_ limit: Int) -> [Int] {
         guard limit > 15 else { return [] }

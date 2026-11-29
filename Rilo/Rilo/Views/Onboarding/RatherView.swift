@@ -33,7 +33,7 @@ struct RatherView: View {
         VStack(alignment: .leading, spacing: 12) {
             Dots(active: 2)
 
-            BackButton { state.goTo(.realitycheck, dir: .back) }
+            BackButton { state.goTo(state.realScreenTime ? .hours : .realitycheck, dir: .back) }
 
             HStack(spacing: 10) {
                 RiloView(skin: AppState.OG_SKIN, mood: "curious", size: 92, talks: true)

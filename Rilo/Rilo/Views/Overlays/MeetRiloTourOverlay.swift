@@ -28,7 +28,7 @@ struct MeetRiloTourOverlay: View {
     /// shielded with a few opens a day and Rilo's countdown each time.
     static let STEPS: [Step] = [
         Step(screen: .home, target: "home-apps",
-             title: "these are your apps. you get a few opens a day. when an app's locked, just open rilo.", mood: "coach"),
+             title: "these are your apps, and what's left on each. when one's locked, just open rilo.", mood: "coach"),
         Step(screen: .home, target: "next", title: "and something to do instead of scrolling.", mood: "proud"),
         Step(screen: .home, target: "home-talk", title: "tap me any time to talk.", mood: "wave"),
         Step(screen: .progress, target: "progress-level", title: "every day under your goal earns xp.", mood: "proud"),

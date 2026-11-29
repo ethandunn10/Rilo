@@ -92,11 +92,7 @@ struct AutomationSetupView: View {
                 }
                 .padding(.horizontal, -4)
 
-                if let next = waiting.first, state.canReopen(next) {
-                    PillButton(title: "test it: open \(Apps.name(next))", fill: RC.greenDeep, textColor: .white) {
-                        state.reopenApp(next)
-                    }
-                } else if !waiting.isEmpty {
+                if !waiting.isEmpty {
                     Text("to test, open \(Apps.name(waiting[0])) from your home screen.")
                         .font(.inter(14, 600))
                         .foregroundStyle(RC.ink2)

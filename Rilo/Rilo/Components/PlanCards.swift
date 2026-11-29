@@ -1,0 +1,225 @@
+import SwiftUI
+
+/// The three blocking rules as swipeable cards, the same on onboarding's
+/// plan screen and You ▸ your plan:
+///   daily limit   X hours a day in total on the picked apps
+///   open limit    X opens a day, Y min each
+///   block time    locked during school hours / after 10pm
+/// Tapping a card switches the rule (AppState.applyPlanRule, which changes
+/// the real blocking); "edit" changes its numbers.
+struct PlanCards: View {
+    @Environment(AppState.self) private var state
+    /// open limit's "edit": the per-app opens screen (where depends on
+    /// where the cards are)
+    var onEditOpens: () -> Void
+
+    @State private var page: String = ""
+    @State private var editing: String? = nil
+
+    static let CARDS: [(kind: String, icon: String, title: String)] = [
+        ("daily", "hourglass", "daily limit"),
+        ("opens", "hand.tap.fill", "open limit"),
+        ("blocktime", "moon.zzz.fill", "block time"),
+    ]
+
+    var body: some View {
+        carousel
+            .onAppear { if page.isEmpty { page = state.planRule.kind } }
+            .sheet(item: Binding(get: { editing.map(EditSheet.init) }, set: { editing = $0?.id })) { e in
+                editSheet(e.id)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+    }
+
+    // MARK: the three cards: the next ones peek in at the sides, ‹ › and
+    // the dots move between them, and a line says there's more
+
+    /// how much of the cards either side shows
+    static let PEEK: CGFloat = 34
+
+    private var carousel: some View {
+        let kinds = Self.CARDS.map(\.kind)
+        let i = kinds.firstIndex(of: page) ?? 0
+        return VStack(spacing: 10) {
+            ZStack {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(Self.CARDS, id: \.kind) { c in
+                            card(c.kind, icon: c.icon, title: c.title)
+                                .containerRelativeFrame(.horizontal)
+                                .id(c.kind)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .contentMargins(.horizontal, Self.PEEK + 8, for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: Binding(get: { page.isEmpty ? nil : page },
+                                            set: { if let k = $0 { page = k } }))
+                .frame(height: 300)
+
+                /* ‹ › over the peeking edges */
+                HStack {
+                    chevron("chevron.left", enabled: i > 0, label: "previous plan") { move(-1) }
+                    Spacer()
+                    chevron("chevron.right", enabled: i < kinds.count - 1, label: "next plan") { move(1) }
+                }
+                .padding(.horizontal, 4)
+            }
+
+            HStack(spacing: 10) {
+                ForEach(kinds, id: \.self) { k in
+                    Circle()
+                        .fill(k == page ? RC.ink : RC.ink.opacity(0.28))
+                        .frame(width: 11, height: 11)
+                        .onTapGesture { withAnimation { page = k } }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("plan \(i + 1) of \(kinds.count)")
+            Text("swipe to see other plans")
+                .font(.fredoka(15, 600))
+                .foregroundStyle(RC.ink2)
+        }
+    }
+
+    private func move(_ by: Int) {
+        let kinds = Self.CARDS.map(\.kind)
+        let i = (kinds.firstIndex(of: page) ?? 0) + by
+        guard kinds.indices.contains(i) else { return }
+        withAnimation(.easeOut(duration: 0.3)) { page = kinds[i] }
+    }
+
+    private func chevron(_ symbol: String, enabled: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(RC.ink)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.white))
+                .overlay(Circle().strokeBorder(RC.line, lineWidth: 2))
+        }
+        .buttonStyle(.tap)
+        .opacity(enabled ? 1 : 0)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: one rule
+
+    private func card(_ kind: String, icon: String, title: String) -> some View {
+        let on = state.planRule.kind == kind
+        let pick = state.recommendedRule == kind
+        return Button { state.applyPlanRule(kind) } label: {
+            VStack(spacing: 12) {
+                Text("rilo's pick")
+                    .font(.fredoka(13, 700))
+                    .foregroundStyle(.white)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 10)
+                    .background(Capsule().fill(RC.greenDeep))
+                    .opacity(pick ? 1 : 0)
+                    .accessibilityHidden(!pick)
+                Image(systemName: icon)
+                    .font(.system(size: 46, weight: .semibold))
+                    .foregroundStyle(on ? RC.greenDeep : RC.ink)
+                    .frame(height: 60)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.fredoka(26, 700))
+                    .foregroundStyle(RC.ink)
+                Text(state.planLine(kind))
+                    .font(.fredoka(17, 600))
+                    .foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                HStack {
+                    Text(on ? "✓ on" : "tap to pick")
+                        .font(.fredoka(16, 700))
+                        .foregroundStyle(on ? RC.greenDeep : RC.ink2)
+                    Spacer()
+                    Button { edit(kind) } label: {
+                        Text("edit")
+                            .font(.fredoka(16, 600))
+                            .foregroundStyle(RC.ink)
+                            .underline()
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.tap)
+                    .accessibilityLabel("edit \(title)")
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(RC.card))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(on ? RC.greenDeep : RC.line, lineWidth: on ? 3 : 2))
+        }
+        .buttonStyle(.tap(0.97))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func edit(_ kind: String) {
+        if state.planRule.kind != kind { state.applyPlanRule(kind) }
+        /* open limit: the per-app opens screen that's already there */
+        if kind == "opens" { onEditOpens(); return }
+        editing = kind
+    }
+
+    // MARK: edits
+
+    private struct EditSheet: Identifiable { let id: String }
+
+    @ViewBuilder
+    private func editSheet(_ kind: String) -> some View {
+        @Bindable var st = state
+        ZStack {
+            RC.card.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 16) {
+                Text(kind == "daily" ? "daily limit" : "block time")
+                    .font(.fredoka(26, 700))
+                    .foregroundStyle(RC.ink)
+                if kind == "daily" {
+                    Text("all your picked apps together, each day.")
+                        .font(.fredoka(17, 600))
+                        .foregroundStyle(RC.ink2)
+                    HStack(spacing: 18) {
+                        stepper("−") { state.setDailyLimit(state.planRule.dailyMins - 15) }
+                        Text(Plan.fmtMins(Double(state.planRule.dailyMins)))
+                            .font(.fredoka(40, 700))
+                            .monospacedDigit()
+                            .foregroundStyle(RC.ink)
+                            .frame(maxWidth: .infinity)
+                        stepper("+") { state.setDailyLimit(state.planRule.dailyMins + 15) }
+                    }
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        ScheduleCard(bedtime: $st.bedtime, school: $st.school, focus: $st.focus)
+                    }
+                }
+                Spacer(minLength: 0)
+                PillButton(title: "done", fill: RC.greenDeep, textColor: .white) {
+                    state.syncScreenTime(force: true)
+                    editing = nil
+                }
+            }
+            .padding(24)
+        }
+    }
+
+    private func stepper(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.fredoka(30, 700))
+                .foregroundStyle(RC.ink)
+                .frame(width: 58, height: 58)
+                .background(Circle().fill(Color.white))
+                .overlay(Circle().strokeBorder(RC.line, lineWidth: 2))
+        }
+        .buttonStyle(.tap)
+        .accessibilityLabel(label == "+" ? "15 minutes more" : "15 minutes less")
+    }
+
+}

@@ -31,7 +31,9 @@ struct ProgressScreenView: View {
                     ProgressWeekCard()
                         .rise(0.12, distance: 14, duration: 0.4)
 
-                    if let breakdown = state.breakdown {
+                    /* per-app minutes are only a guess split evenly (Rilo
+                       can't read real per-app time), so real mode shows none */
+                    if !state.realScreenTime, let breakdown = state.breakdown {
                         breakdownCard(breakdown)
                             .rise(0.15, distance: 14, duration: 0.4)
                     }
@@ -128,7 +130,7 @@ struct ProgressScreenView: View {
         HStack(alignment: .top, spacing: 10) {
             Stat(value: "\(state.streak)", label: "day streak")
             Stat(value: "\(state.stats.saidNo)", label: "times you said no")
-            Stat(value: Plan.fmtMins(Double(state.check.allows)), label: "your limits allow a day")
+            Stat(value: "\(state.daysUnderGoalTotal)", label: "days under your goal")
         }
         .fixedSize(horizontal: false, vertical: true)
     }

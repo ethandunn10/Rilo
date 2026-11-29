@@ -32,7 +32,7 @@ struct DaySummaryView: View {
                     .multilineTextAlignment(.center)
 
                 HStack(spacing: 10) {
-                    stat(r.under > 0 ? Plan.fmtMins(r.under) : "0m", "saved", color: Color(hex: "#1F6B2E"))
+                    stat(r.under > 0 ? Plan.fmtMins(r.under) : "0m", "under goal", color: Color(hex: "#1F6B2E"))
                     stat("\(r.xp >= 0 ? "+" : "")\(r.xp)", "xp",
                          color: r.xp >= 0 ? Color(hex: "#1F6B2E") : Color(hex: "#A33A2B"))
                     stat("\(r.streak)", "day streak", color: Color(hex: "#1F6B2E"))

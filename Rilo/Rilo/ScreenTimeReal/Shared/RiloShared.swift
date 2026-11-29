@@ -89,8 +89,13 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     var limitedApps: Int
     var updatedAt: Double
 
+    /// the widget gallery's preview only (iOS shows it while choosing a widget)
     static let placeholder = WidgetSnapshot(dateKey: "", mood: "proud", note: "under your goal. keep it there.",
                                             skin: "original", opensLeft: 3, limitedApps: 1, updatedAt: 0)
+
+    /// on the home screen before Rilo has written anything real
+    static let notSetUp = WidgetSnapshot(dateKey: "", mood: "coach", note: "open rilo to set up.",
+                                         skin: "original", opensLeft: 0, limitedApps: 0, updatedAt: 0)
 }
 
 /// Switches the shield extensions need too (FeatureFlags is app-only).
@@ -238,6 +243,12 @@ nonisolated enum RiloShared {
     /// Rilo opening again doesn't register them again: every new
     /// registration mid-day makes iOS count the day over from midnight,
     /// and that is when a stale "reached" could fire.
+    /// which set of daily events is registered (RiloTokens.DAILY_EVENTS_VERSION)
+    static var dailyArmedVersion: Int {
+        get { AppGroup.defaults.integer(forKey: "rilo.dailyArmedVersion") }
+        set { AppGroup.defaults.set(newValue, forKey: "rilo.dailyArmedVersion") }
+    }
+
     static var dailyArmedLimit: Int {
         get { AppGroup.defaults.integer(forKey: "rilo.dailyArmedLimit") }
         set { AppGroup.defaults.set(newValue, forKey: "rilo.dailyArmedLimit") }
@@ -282,6 +293,16 @@ nonisolated enum RiloShared {
     static var notificationsOn: Bool {
         get { AppGroup.defaults.bool(forKey: NOTIFY) }
         set { AppGroup.defaults.set(newValue, forKey: NOTIFY) }
+    }
+
+    // MARK: the shield opening Rilo (ShieldAction writes, the app reads)
+
+    /// when the shield's "open rilo" last opened Rilo itself (ms since
+    /// 1970). Rilo arriving within a few seconds of it came from the app,
+    /// so iOS shows "◀ Instagram" in the corner.
+    static var directOpenAt: Double {
+        get { AppGroup.defaults.double(forKey: "rilo.directOpenAt") }
+        set { AppGroup.defaults.set(newValue, forKey: "rilo.directOpenAt") }
     }
 
     // MARK: shield hits (both shield extensions write, the app reads)

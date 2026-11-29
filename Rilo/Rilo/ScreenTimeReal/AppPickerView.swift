@@ -49,6 +49,13 @@ struct AppPickerView: View {
         .sticker(fill: .white, radius: 22)
         .familyActivityPicker(isPresented: $picking, selection: $selection)
         .onChange(of: selection) { _, next in save(next) }
+        /* a selection restored after a restart: Rilo's copy of the picks
+           follows it straight away (it used to wait for a change, so
+           "continue" stayed off with Instagram already picked) */
+        .onAppear {
+            let keys = RiloTokens.keys(selection)
+            if !keys.isEmpty && Set(Apps.pickedApps(state.apps)) != Set(keys) { save(selection) }
+        }
     }
 
     private func save(_ next: FamilyActivitySelection) {

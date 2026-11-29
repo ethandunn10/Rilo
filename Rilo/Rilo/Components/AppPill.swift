@@ -13,31 +13,38 @@ struct AppPill: View {
 
     static let HEIGHT: CGFloat = 56
     static let ICON: CGFloat = 32
-    /// the name's box: room for a long name, never the whole screen
-    static let NAME_MAX: CGFloat = 220
 
     var body: some View {
+        /* Apple's label (a real Screen Time pick) can't tell SwiftUI how
+           wide its text is: asked for its natural width it says almost
+           nothing, which cut "Instagram" to "Ir". So it gets all the room
+           there is (the screen minus margins) and never truncates. A name
+           Rilo knows itself hugs its text. */
+        let apple = Apps.isHiddenName(app)
         HStack(spacing: 10) {
             AppLogo(label: app, size: Self.ICON, radius: 9)
                 .frame(width: Self.ICON, height: Self.ICON)
-            AppName(app: app)
-                .font(.fredoka(19, 600))
-                .foregroundStyle(RC.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                /* the name's own width, up to NAME_MAX (fixedSize asks for its
-                   natural size, the frame caps it), and one line tall */
-                .frame(maxWidth: Self.NAME_MAX, alignment: .leading)
-                .fixedSize()
-                .frame(height: 26)
-                .clipped()
+            if apple {
+                AppName(app: app)
+                    .font(.fredoka(19, 600))
+                    .foregroundStyle(RC.ink)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 26)
+            } else {
+                AppName(app: app)
+                    .font(.fredoka(19, 600))
+                    .foregroundStyle(RC.ink)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .padding(.leading, 12)
         .padding(.trailing, 20)
         .frame(height: Self.HEIGHT)
         .background(Capsule().fill(Color.white))
         .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
-        /* centered, and never wider than the screen minus its margins */
+        /* centered, never wider than the screen minus its margins */
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }

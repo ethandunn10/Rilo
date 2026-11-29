@@ -89,7 +89,7 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         let now = rules.apps.filter { $0.value.automated }.map(\.key).sorted()
         /* the daily-limit rule: the total to watch for (0 = none) */
         let limit = rules.planRule == "daily" ? rules.dailyMins : 0
-        if now != guarded || limit != dailyLimit {
+        if now != guarded || limit != dailyLimit || RiloShared.dailyArmedVersion != RiloTokens.DAILY_EVENTS_VERSION {
             guarded = now
             dailyLimit = limit
             startDailySchedule(force: true)
@@ -193,15 +193,17 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         }
         /* the daily-limit rule: all the picked apps together, counted by iOS
            from midnight (today's use so far counts too) */
-        if dailyLimit > 0, !sel.applicationTokens.isEmpty || !sel.categoryTokens.isEmpty {
+        if !sel.applicationTokens.isEmpty || !sel.categoryTokens.isEmpty {
             func event(_ mins: Int) -> DeviceActivityEvent {
                 DeviceActivityEvent(applications: sel.applicationTokens, categories: sel.categoryTokens,
                                     webDomains: [], threshold: DateComponents(hour: mins / 60, minute: mins % 60),
                                     includesPastActivity: true)
             }
-            events[.riloDailyLimit(dailyLimit)] = event(dailyLimit)
-            /* progress, so Home can say "45m left" (Rilo can't read usage) */
-            for m in RiloTokens.dailyProgressMarks(dailyLimit) { events[.riloDailyUsed(m)] = event(m) }
+            /* the real time on the picked apps today, every 15 minutes, with
+               any rule (Rilo can't read usage; iOS tells the monitor as each
+               mark passes). Home, Rilo's mood, streaks and "left" use it. */
+            for m in RiloTokens.dailyProgressMarks(RiloTokens.PROGRESS_UP_TO + 1) { events[.riloDailyUsed(m)] = event(m) }
+            if dailyLimit > 0 { events[.riloDailyLimit(dailyLimit)] = event(dailyLimit) }
         }
         /* a new limit starts a clean count: iOS re-sends everything from
            midnight for the new events */
@@ -209,6 +211,7 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
             RiloShared.dailyUse = RiloShared.DailyUse(date: RiloShared.todayKey())
         }
         RiloShared.dailyArmedLimit = max(0, dailyLimit)
+        RiloShared.dailyArmedVersion = RiloTokens.DAILY_EVENTS_VERSION
         do { try activity.startMonitoring(.riloDaily, during: schedule, events: events) }
         catch { track("screentime", "daily schedule failed: \(error.localizedDescription)") }
     }

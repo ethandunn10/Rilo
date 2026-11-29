@@ -9,6 +9,9 @@ struct RiloApp: App {
         /* before launch finishes, so a tapped reminder that opened the app
            still reaches it */
         RiloNotifications.shared.install()
+        /* the old "demo screen time" switch (the demo button, now gone):
+           a phone that had it on goes back to real Screen Time */
+        UserDefaults.standard.removeObject(forKey: "rilo.debug.demoScreenTime")
     }
 
     var body: some Scene {

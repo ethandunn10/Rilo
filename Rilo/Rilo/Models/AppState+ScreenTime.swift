@@ -47,8 +47,10 @@ extension AppState {
                                mood: riloMood, note: riloNote, skin: chosenRilo,
                                planRule: planRule.kind,
                                dailyMins: planRule.kind == "daily" ? planRule.dailyMins : 0,
-                               blocks: planRule.kind == "blocktime"
-                                   ? ScreenTimeRules.blockWindows(bedtime: bedtime, school: school) : [])
+                               /* bedtime / school mode lock at their times with
+                                   ANY rule (iOS runs them as schedules, with
+                                   Rilo closed and after a restart) */
+                               blocks: onboarded ? ScreenTimeRules.blockWindows(bedtime: bedtime, school: school) : [])
     }
 
     /// Hand the service the rules when they've changed (after every save).
@@ -72,7 +74,8 @@ extension AppState {
         if let app = s.app {
             screenTimeService.startSession(ScreenTimeSession(app: app, minutes: s.cap, kind: s.kind, startedAt: s.startedAt))
         }
-        goToSoon(.appopen)
+        /* the unlock flow's "you're in" stays up; otherwise the timer screen */
+        if !holdSessionScreen { goToSoon(.appopen) }
     }
 
     /// true when Rilo is really blocking (not the DEBUG demo)
@@ -152,26 +155,5 @@ extension AppState {
             let answer = await service.requestAuthorization()
             if answer == .denied { self?.screenTime = false; track("screentime", "denied by ios") }
         }
-    }
-}
-
-// MARK: - back into the real app
-
-extension AppState {
-    /// is there a URL to send them straight back into this app?
-    func canReopen(_ app: String) -> Bool { !AppMatch.urls(for: AppMatch.name(for: app)).isEmpty }
-
-    /// Open the real app (its URL scheme). Tries each known scheme in turn;
-    /// apps with none just stay on Rilo's session screen, which says to
-    /// open it from the home screen.
-    func reopenApp(_ app: String) {
-        let urls = AppMatch.urls(for: AppMatch.name(for: app))
-        func attempt(_ i: Int) {
-            guard i < urls.count else { track("session", "no url worked for \(Apps.name(app))"); return }
-            UIApplication.shared.open(urls[i]) { ok in
-                if !ok { Task { @MainActor in attempt(i + 1) } }
-            }
-        }
-        attempt(0)
     }
 }

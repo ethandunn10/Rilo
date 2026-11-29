@@ -27,9 +27,21 @@ extension AppState {
     func pctFor(_ app: String) -> Int? { breakdownApp(app)?.pct }
     func shareFor(_ app: String) -> Double { breakdownApp(app)?.share ?? 0 }
 
-    /// The daily total: everything except the always-allowed apps.
+    /// days in the last 7 that came in under their goal (measured use)
+    var daysUnderGoalThisWeek: Int { history.suffix(7).filter(\.hit).count }
+    /// every day so far that came in under their goal
+    var daysUnderGoalTotal: Int { history.filter(\.hit).count }
+
+    /// Today's time on the picked apps (everything but always-allowed).
+    /// Two real sources: the opens Rilo timed itself, and what iOS measured
+    /// across the picked apps (DeviceActivity, every 15 minutes, written by
+    /// the monitor into RiloShared.dailyUse), so time spent in an app with
+    /// no shield (daily limit / block time) counts too. The bigger one.
     var usedTotalToday: Double {
-        day.used.reduce(0) { n, kv in Limits.countsTowardDay(appSettings, kv.key) ? n + kv.value : n }
+        let timed = day.used.reduce(0) { n, kv in Limits.countsTowardDay(appSettings, kv.key) ? n + kv.value : n }
+        guard realScreenTime else { return timed }
+        let u = RiloShared.dailyUse
+        return max(timed, u.date == dateKey ? Double(u.usedMins) : 0)
     }
 
     // MARK: the clock, the windows, the mood
@@ -102,7 +114,10 @@ extension AppState {
     // MARK: the plan check + per-app state
 
     var check: PlanCheck {
-        Limits.planCheck(appSettings: appSettings, tracked: tracked, typicalFor: typicalFor, goalMins: goalMins)
+        /* real Screen Time: only real caps count (an app with no limit isn't
+           given a guessed number of minutes) */
+        Limits.planCheck(appSettings: appSettings, tracked: tracked,
+                         typicalFor: realScreenTime ? { _ in 0 } : typicalFor, goalMins: goalMins)
     }
 
     func settingOf(_ app: String) -> AppSetting { Limits.settingFor(appSettings, app) }
@@ -136,7 +151,9 @@ extension AppState {
 
     var stepApp: String? {
         if !step.app.isEmpty && tracked.contains(step.app) { return step.app }
-        return Limits.stepDownTargetFor(appSettings: appSettings, tracked: tracked, shareFor: shareFor)
+        /* real Screen Time: the app they really open most, not a guessed share */
+        return Limits.stepDownTargetFor(appSettings: appSettings, tracked: tracked,
+                                        shareFor: realScreenTime ? { Double(self.opensTakenToday($0)) } : shareFor)
     }
     var stepProposal: StepDown? { stepApp.flatMap { Limits.stepDownFor(settingOf($0)) } }
     var stepFinished: Bool { step.done || Limits.stepDownDone(check: check, history: history) }
@@ -193,7 +210,6 @@ extension AppState {
     var showBanner: Bool { banner && screen == .shield }
     var showTour: Bool { !introTourDone && !handoff && Screen.tourScreens.contains(screen) }
     /// the web renders Results on its own, with no demo panel
-    var showDemoPanel: Bool { FeatureFlags.SHOW_DEMO_PANEL && screen != .appopen && screen != .results }
     /// paywall vs upgrade: where "next" goes
     var paywallNext: Screen { screen == .paywall ? .home : (cameFrom ?? .home) }
 }

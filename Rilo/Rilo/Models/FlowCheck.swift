@@ -525,10 +525,12 @@ enum FlowCheck {
         state.checkInOpen(shieldApp)
         ok("can't open mid-breath", state.unlockStep == .breathe && state.opensTakenToday(shieldApp) == 0)
         state.breatheFinished(now: state.breatheStartedAt + Double(state.breatheWait) * 1000)
-        ok("breathing done → the open screen", state.unlockStep == .open)
-        state.checkInOpen(shieldApp); await settle()
-        ok("unlock it → one open, the session screen", state.screen == .appopen && state.opensTakenToday(shieldApp) == 1
-           && state.session.cap == 10, "cap \(state.session.cap)")
+        await settle()
+        ok("breathing done → unlocked, timer running, 'you're in' stays up",
+           state.unlockStep == .open && state.screen == .checkin && state.opensTakenToday(shieldApp) == 1
+           && state.session.app == shieldApp && state.session.startedAt > 0 && state.session.cap == 10,
+           "step \(state.unlockStep) cap \(state.session.cap)")
+        ok("you're in: 10 min", state.unlockMinutes(shieldApp) == 10)
         state.finishSession(shieldApp, minutesUsed: 2); await settle()
         state.goTo(.home); await settle()
         /* leaving mid-breath starts over */
@@ -587,11 +589,11 @@ enum FlowCheck {
         ok("pass → 60s breathing", state.unlockStep == .breathe && state.breatheWait == 60)
         state.breatheFinished(now: state.breatheStartedAt + 59_000)
         ok("pass breathing can't end early", state.unlockStep == .breathe)
-        state.breatheFinished(now: state.breatheStartedAt + 60_000)
-        ok("pass → open screen, 5 min", state.unlockStep == .open && state.unlockMinutes(ruleApp) == Int(Limits.PASS_MINUTES))
         let opens0 = state.opensTakenToday(ruleApp)
-        state.checkInOpen(ruleApp); await settle()
-        ok("pass used: a 5 min session, no open spent, none left", state.screen == .appopen && state.session.kind == "pass"
+        state.breatheFinished(now: state.breatheStartedAt + 60_000)
+        await settle()
+        ok("pass → you're in, 5 min", state.unlockStep == .open && state.unlockMinutes(ruleApp) == Int(Limits.PASS_MINUTES))
+        ok("pass used: a 5 min session, no open spent, none left", state.session.kind == "pass"
            && state.opensTakenToday(ruleApp) == opens0 && state.passesLeft == 0)
         state.finishSession(ruleApp, minutesUsed: 1); await settle()
         state.checkIn(ruleApp, via: "flowcheck"); await settle()
@@ -625,26 +627,51 @@ enum FlowCheck {
            || state.screenTimeRules.apps[ruleApp]?.shielded == false)
         state.applyPlanRule("opens")
         ok("back to open limit → the same opens as before", state.settingOf(ruleApp) == AppSetting(mode: .limited, opens: 4, minutes: 15)
-           && state.screenTimeRules.apps[ruleApp]?.shielded == true && state.screenTimeRules.blocks.isEmpty,
+           && state.screenTimeRules.apps[ruleApp]?.shielded == true,
            "\(state.settingOf(ruleApp)) shielded \(String(describing: state.screenTimeRules.apps[ruleApp]?.shielded)) blocks \(state.screenTimeRules.blocks.count) lock \(String(describing: state.lockOf(ruleApp).kind))")
+        /* bedtime / school mode are real schedules with ANY rule */
+        state.bedtime = Bedtime(on: true, from: "22:00", to: "07:00")
+        state.school = School(on: true)
+        for kind in ["opens", "daily"] {
+            state.applyPlanRule(kind)
+            let w = state.screenTimeRules.blocks
+            ok("\(kind) rule: bedtime + school windows go to iOS", w.contains { $0.id == "bedtime.pm" && $0.from == 22 * 60 }
+               && w.contains { $0.id == "bedtime.am" && $0.to == 7 * 60 }
+               && w.filter { $0.kind == "school" }.count == 5 && w.filter { $0.kind == "school" }.allSatisfy { $0.weekday != nil })
+        }
+        ok("bedtime at 11pm locks (bedtime), 3pm doesn't", Addons.lockReason(bedtime: state.bedtime, school: nil, focus: nil,
+            nowMins: 23 * 60, dayIndex: 0).kind == "bedtime"
+            && !Addons.lockReason(bedtime: state.bedtime, school: nil, focus: nil, nowMins: 15 * 60, dayIndex: 0).locked)
+        ok("school 10am monday locks, saturday doesn't", Addons.lockReason(bedtime: nil, school: state.school, focus: nil,
+            nowMins: 10 * 60, dayIndex: 0).kind == "school"
+            && !Addons.lockReason(bedtime: nil, school: state.school, focus: nil, nowMins: 10 * 60, dayIndex: 5).locked)
+        state.bedtime.on = false; state.school.on = false
+        ok("modes off → no windows", state.screenTimeRules.blocks.isEmpty)
+        state.applyPlanRule("opens")
         state.bedtime = bed0; state.school = school0
         state.planRule = PlanRule()
         ok("windows never cross midnight", ScreenTimeRules.blockWindows(bedtime: Bedtime(on: true, from: "22:00", to: "07:00"),
             school: School()).allSatisfy { $0.from < $0.to })
 
-        /* opening the app after an unlock: typed name → URL scheme, and the
-           scheme is declared in Info.plist (LSApplicationQueriesSchemes) */
-        let declared = Set((Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String]) ?? [])
-        for name in ["instagram", "youtube", "tiktok", "snapchat", "x", "twitter", "reddit", "facebook",
-                     "pinterest", "discord", "twitch", "netflix", "spotify"] {
-            let urls = AppMatch.urls(for: name)
-            ok("\(name) opens by URL scheme, declared in Info.plist",
-               !urls.isEmpty && urls.allSatisfy { declared.contains($0.scheme ?? "") },
-               urls.map(\.absoluteString).joined(separator: " "))
-        }
-        ok("instagram → instagram://", AppMatch.urls(for: "Instagram ").first?.absoluteString == "instagram://")
-        ok("youtube → youtube://", AppMatch.urls(for: "youtube").first?.absoluteString == "youtube://")
-        ok("a name rilo doesn't know → no launch (\"go back to it now\")", AppMatch.urls(for: "my bank").isEmpty)
+        ok("no app-name matching or URL schemes left", Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") == nil)
+
+        /* round 5: everything real */
+        let fresh = Storage.DEFAULT_STATE
+        ok("a new install: 0 xp, level 1, no hobbies or goals picked for them",
+           fresh.xp == 0 && fresh.level == 1 && fresh.about.on.isEmpty && fresh.time.now == 0)
+        ok("rilo's pick is open limit for everyone", state.recommendedRule == "opens")
+        let screen0 = state.screen
+        state.goalPicked(1.5); await settle()
+        ok("the goal is the one they picked (no halving)", state.time.goal == 1.5 && state.goalMins == 90
+           && RiloShared.goalMins == 90 && state.screen == .rather)
+        state.goTo(screen0); await settle()
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        RiloShared.noteDailyUsed(45)
+        ok("used today takes iOS's measured minutes in real mode only",
+           state.realScreenTime ? state.usedTotalToday >= 45 : true)
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        ok("week bar labels are real weekdays (today is the last bar)",
+           ProgressWeekCard.dayIndex(6) == Addons.dayIndexOf(Date()))
 
         /* the reality check */
         ok("reality check: 4h a day → 15 years", RealityCheckView.fmtYears(RealityCheckView.years(hoursPerDay: 4)) == "15")

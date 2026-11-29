@@ -38,6 +38,7 @@ nonisolated final class ShieldActionExtension: ShieldActionDelegate {
             /* straight into Rilo (public API, iOS 26.5+). The notification
                waits a moment as the backup: if Rilo opens, it cancels it
                (RiloNotifications.cancelUnlockBackup) before it shows. */
+            RiloShared.directOpenAt = RiloShared.nowMs
             notify(key, after: Self.BACKUP_DELAY) { finish(.openParentalControlsApp) }
         } else {
             /* notification only, right away; the app closes */

@@ -46,6 +46,18 @@ extension AppState {
 
     /// "about how many hours a day are you on your phone?" → the baseline
     /// for your number, your plan, the starting goal and the per-app split
+    /// Real Screen Time: the goal THEY picked on GoalPickView (their real
+    /// average is shown there by the RiloReport extension; Rilo can't read
+    /// it, so nothing here is worked out from a guess). The "your number"
+    /// and reality-check screens were built from the old hours guess; their
+    /// real versions are on GoalPickView, so it goes on to "rather".
+    func goalPicked(_ hours: Double) {
+        time = TimeGoal(now: 0, goal: hours)
+        track("goal", "picked \(GoalStepper.fmtHours(hours))")
+        RiloShared.goalMins = hours * 60
+        go(.rather)
+    }
+
     func hoursAnswered(_ hours: Double) {
         time = TimeGoal(now: hours, goal: time.goal)
         track("hours", GoalStepper.fmtHours(hours))

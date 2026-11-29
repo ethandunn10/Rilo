@@ -16,14 +16,9 @@ import Foundation
 extension AppState {
     static let PLAN_KINDS = ["daily", "opens", "blocktime"]
 
-    /// Rilo's pick from their answers: lots of phone → one total to aim
-    /// at; sleep or school goals → lock the hours; otherwise opens.
-    var recommendedRule: String {
-        let goals = Set(Profile.GOALS.filter { about.on[$0] == true })
-        if goals.contains("sleep more") || goals.contains("better grades") { return "blocktime" }
-        if time.now >= 5 { return "daily" }
-        return "opens"
-    }
+    /// Rilo's pick on the plan cards: open limit, for everyone (the user
+    /// can switch any time, here or in You ▸ your plan)
+    var recommendedRule: String { "opens" }
 
     /// a starting daily limit: half what they said goes to the picked
     /// apps, in 15-minute steps, between 30 minutes and 4 hours

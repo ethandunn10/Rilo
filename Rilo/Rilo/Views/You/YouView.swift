@@ -49,6 +49,8 @@ struct YouView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             topPart
                             settingsPart
+                            /* the blocking rule, switchable (same cards as onboarding) */
+                            YourPlanSettingsCard()
                             limitsPart
                             Color.clear.frame(height: 0).id("bottom")
                         }

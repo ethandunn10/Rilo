@@ -26,9 +26,6 @@ struct RootView: View {
             if state.showBanner { BannerOverlay().zIndex(40) }
             if state.loosenAsk != nil { BypassGuiltOverlay().zIndex(50) }
             if state.showTour { MeetRiloTourOverlay(screen: state.screen).zIndex(60) }
-            #if DEBUG
-            if state.showDemoPanel { DemoPanelOverlay().zIndex(61) }
-            #endif
             if state.handoff { RiloHandoffOverlay().zIndex(70) }
         }
     }
@@ -54,7 +51,8 @@ struct RootView: View {
         case .automation: AutomationSetupView()
         case .permission: PermissionView()
         case .notifyask: NotifyAskView()
-        case .hours: HoursView()
+        /* real Screen Time: their real average + they pick the goal */
+        case .hours: if state.realScreenTime { GoalPickView() } else { HoursView() }
         case .crunching: CrunchingView()
         case .rather: RatherView()
         case .yournumber: YourNumberView()
