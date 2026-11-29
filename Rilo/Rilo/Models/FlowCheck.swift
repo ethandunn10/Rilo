@@ -778,7 +778,7 @@ enum FlowCheck {
         ok("block time: free outside the windows", state.schedule.locked
            || state.screenTimeRules.apps[ruleApp]?.shielded == false)
         state.applyPlanRule("opens")
-        ok("back to open limit → the same opens as before", state.settingOf(ruleApp) == AppSetting(mode: .limited, opens: 4, minutes: 15)
+        ok("back to open limit → the same opens as before", state.settingOf(ruleApp) == state.suggestedOpens
            && state.screenTimeRules.apps[ruleApp]?.shielded == true,
            "\(state.settingOf(ruleApp)) shielded \(String(describing: state.screenTimeRules.apps[ruleApp]?.shielded)) blocks \(state.screenTimeRules.blocks.count) lock \(String(describing: state.lockOf(ruleApp).kind))")
         /* bedtime / school mode are real schedules with ANY rule */
@@ -812,23 +812,26 @@ enum FlowCheck {
         ok("a new install: 0 xp, level 1, no hobbies or goals picked for them",
            fresh.xp == 0 && fresh.level == 1 && fresh.about.on.isEmpty && fresh.time.now == 0)
         ok("rilo's pick is open limit for everyone", state.recommendedRule == "opens")
-        /* the plan starts from THEIR numbers: ~25% under now, never under the goal */
-        let p1 = StartPlan.make(nowHours: 1.5, goalHours: 1, apps: 3)
-        ok("under 2h (1h 30m), goal 1h → starts at 1h 15m", p1.dailyMins == 75 && p1.why == "you're at ~1h 30m. we'll start at 1h 15m and drop each week.", p1.why)
-        let p3 = StartPlan.make(nowHours: 3, goalHours: 1.5, apps: 3)
-        ok("~3h, goal 1h 30m → starts at 2h 15m (not a flat 2h), 'drop each week'",
-           p3.dailyMins == 135 && p3.why == "you're at ~3h. we'll start at 2h 15m and drop each week.", p3.why)
-        ok("~3h, 3 apps → open limit adds up to about 2h 15m (4-5 × 10 min each)",
-           p3.minutesEach == 10 && (4...5).contains(Int(p3.opens)))
-        let p6 = StartPlan.make(nowHours: 5, goalHours: 2, apps: 2)
-        ok("4-6h (5h), goal 2h → starts at 3h 45m", p6.dailyMins == 225 && p6.minutesEach == 15, "\(p6)")
-        let p8 = StartPlan.make(nowHours: 9, goalHours: 3, apps: 4)
-        ok("8h+ → starts at 6h 45m, still above the 3h goal", p8.dailyMins == 405 && p8.opens <= 10, "\(p8)")
-        let pg = StartPlan.make(nowHours: 1.5, goalHours: 1.5, apps: 1)
-        ok("goal already at where they are → starts at the goal, says so",
-           pg.dailyMins == 90 && pg.why.contains("start right there"), pg.why)
+        /* THE PLAN RULES: goal minus 1h for the locked apps together, no step-down */
+        let p3 = StartPlan.make(goalHours: 3, apps: 2)
+        ok("goal 3h, 2 apps → daily limit 2h together, 4 opens each × 15 min",
+           p3.dailyMins == 120 && p3.opens == 4 && p3.minutesEach == 15, "\(p3)")
+        ok("goal 3h → the why-line says so",
+           p3.why == "your goal is 3h. about 1h goes to texts, school and music, so your locked apps get 2h together.", p3.why)
+        ok("goal 3h, 2 apps → the opens why-line adds up",
+           p3.opensWhy == "2h together is 8 opens of 15 min, so 4 each for your 2 apps.", p3.opensWhy)
+        let p3b = StartPlan.make(goalHours: 3, apps: 3)
+        ok("goal 3h, 3 apps → 3 opens each", p3b.opens == 3, "\(p3b)")
+        let p1 = StartPlan.make(goalHours: 1, apps: 2)
+        ok("goal 1h → 30m pool minimum, 1 open each", p1.dailyMins == 30 && p1.opens == 1, "\(p1)")
+        ok("goal 1h → honest why (not 'about 1h')", !p1.why.contains("about 1h") && p1.why.contains("30m together"), p1.why)
+        let p6 = StartPlan.make(goalHours: 6, apps: 3)
+        ok("goal 6h, 3 apps → 5h pool, 7 opens each", p6.dailyMins == 300 && p6.opens == 7, "\(p6)")
+        ok("no step-down anywhere", !FeatureFlags.STEP_DOWN && state.stepPhase == nil
+           && !p3.why.contains("week") && !p6.why.contains("drop"))
+        ok("every plan card has a why-line", AppState.PLAN_KINDS.allSatisfy { !state.planWhy($0).isEmpty })
         let time0 = state.time, rule0 = state.planRule
-        state.time = TimeGoal(now: 3, goal: 1.5)
+        state.time = TimeGoal(now: 3, goal: 3)
         state.planRule = PlanRule()
         state.applyPlanRule("opens")
         let firstApp = state.tracked.first { state.settingOf($0).mode == .limited }

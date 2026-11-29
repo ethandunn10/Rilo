@@ -110,43 +110,54 @@ nonisolated enum Plan {
     }
 }
 
-/// Where Rilo starts them (the plan screen's numbers), from what they told
-/// him in onboarding: their screen time now, their goal and how many apps
-/// they picked. A real step down from where they are (about 25% less, in
-/// 15-minute steps, never under the goal), then the weekly step-down takes
-/// them toward the goal. Every plan card uses these numbers.
+/// THE PLAN RULES (Ethan, Nov 29): no gradual step-down, the plan is the
+/// goal from day 1. The goal is TOTAL screen time, but Rilo only locks the
+/// picked apps, and texts, school and music still count. So the picked
+/// apps SHARE the goal minus 1h (never under 30m): a 3h goal gives the
+/// locked apps 2h together.
+///   daily limit  that pool, shared by every picked app
+///   open limit   15 min an open; opens per app = pool / 15 / apps (min 1)
+///   block time   locked at bedtime and school; 15 min an unlock otherwise
+/// Every plan card uses these numbers.
 nonisolated struct StartPlan: Equatable, Sendable {
-    /// where they are now / the goal / where they start, in minutes
-    var nowMins: Int
+    /// what's left for everything Rilo can't lock (texts, school, music)
+    static let OTHER_MINS = 60
+    static let MIN_POOL = 30
+    /// one open / one unlock, on every plan
+    static let SESSION_MINS = 15
+
     var goalMins: Int
+    /// the picked apps' time together, a day
     var dailyMins: Int
     /// open limit: per picked app
     var opens: Double
     var minutesEach: Int
-    /// one short line: "you're at ~3h. we'll start at 2h 15m and drop each week."
-    var why: String
+    var apps: Int
 
-    static func make(nowHours: Double, goalHours: Double, apps: Int) -> StartPlan {
-        let now = max(0, Int((nowHours * 60).rounded()))
+    static func make(goalHours: Double, apps: Int) -> StartPlan {
         let goal = max(15, Int((goalHours * 60).rounded()))
-        let round15 = { (m: Double) in Int((m / 15).rounded()) * 15 }
-        var start = round15(Double(now) * 0.75)
-        if now == 0 { start = max(goal, 60) }
-        start = max(goal, min(8 * 60, start))
-        /* the open limit adds up to about the same time */
+        let pool = max(MIN_POOL, goal - OTHER_MINS)
         let n = max(1, apps)
-        let perApp = Double(start) / Double(n)
-        let each = perApp >= 60 ? 15 : 10
-        let opens = min(10, max(1, (perApp / Double(each)).rounded()))
-        let nowText = now == 0 ? "" : "you're at ~\(Plan.fmtMins(Double(now))). "
-        let why: String
-        if now == 0 {
-            why = "we'll start at \(Plan.fmtMins(Double(start))) and go from there."
-        } else if start <= goal {
-            why = nowText + "your goal is \(Plan.fmtMins(Double(goal))), so we'll start right there."
-        } else {
-            why = nowText + "we'll start at \(Plan.fmtMins(Double(start))) and drop each week."
+        let opens = min(Limits.MAX_OPENS, max(1, (Double(pool) / Double(SESSION_MINS) / Double(n)).rounded()))
+        return StartPlan(goalMins: goal, dailyMins: pool, opens: opens, minutesEach: SESSION_MINS, apps: n)
+    }
+
+    /// "your goal is 3h. about 1h goes to texts, school and music, so your
+    /// locked apps get 2h together."
+    var why: String {
+        let g = Plan.fmtMins(Double(goalMins)), p = Plan.fmtMins(Double(dailyMins))
+        let rest = goalMins - dailyMins
+        if rest == StartPlan.OTHER_MINS {
+            return "your goal is \(g). about 1h goes to texts, school and music, so your locked apps get \(p) together."
         }
-        return StartPlan(nowMins: now, goalMins: goal, dailyMins: start, opens: opens, minutesEach: each, why: why)
+        return "your goal is \(g). texts, school and music count too, so your locked apps get \(p) together."
+    }
+
+    /// "2h together is 8 opens of 15 min, so 4 each for your 2 apps."
+    var opensWhy: String {
+        let total = dailyMins / minutesEach
+        let o = Limits.fmtOpens(opens)
+        if apps == 1 { return "\(Plan.fmtMins(Double(dailyMins))) is \(total) opens of \(minutesEach) min for your app." }
+        return "\(Plan.fmtMins(Double(dailyMins))) together is \(total) opens of \(minutesEach) min, so \(o) each for your \(apps) apps."
     }
 }

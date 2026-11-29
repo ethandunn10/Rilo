@@ -316,7 +316,6 @@ struct StrictBundleTable: View {
     private static let BUNDLE: [(what: String, normal: String, strict: String)] = [
         ("opens", "count in halves", "every session costs a whole one"),
         ("loosening a limit", "instant", "takes 24 hours"),
-        ("the weekly step-down", "he asks first", "happens by itself"),
         ("borrowing from tomorrow", "available", "off"),
         ("the wait before an app opens", "about \(Limits.WAIT_NORMAL) seconds", "about \(Limits.WAIT_STRICT) seconds"),
     ]

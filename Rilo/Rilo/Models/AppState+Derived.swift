@@ -186,7 +186,7 @@ extension AppState {
 
     /// a day ahead of the new week, a preview; at the turn, the offer
     var stepPhase: String? {
-        if stepFinished || stepProposal == nil { return nil }
+        if !FeatureFlags.STEP_DOWN || stepFinished || stepProposal == nil { return nil }
         if step.status == "offered" && step.week == program.week { return "offered" }
         return program.daysDone >= 6 ? "preview" : nil
     }

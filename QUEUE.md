@@ -290,8 +290,9 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
 - Onboarding plan page: show ONLY the 3 plan cards with their real numbers. NO current screen time estimate on this page (it's on Home already).
 
 ### Tasks
-- [ ] Plan math follows THE PLAN RULES
+- [x] Plan math follows THE PLAN RULES
   done when: Plans/Limits code follows every rule above. FlowCheck tests: goal 3h with 2 apps -> daily limit 2h together, opens 4 each; goal 1h -> 30m pool minimum; goal 6h with 3 apps; no step-down anywhere. Every plan card shows its why-line. Screenshot the 3 plan cards for a 3h goal.
+  done: pool = goal − 1h (min 30m); opens = pool/15/apps (min 1, max 12 = the editor's cap); 15 min each. Goal 3h/2 apps → 2h, 4 each; 1h → 30m, 1 each; 6h/3 apps → 5h, 7 each. Weekly step-down switched off (FeatureFlags.STEP_DOWN = false: no Home card, no paywall perk, no strict-table row). Block time preset is 10:00pm-7:00am + school 8:00am-3:00pm (or a weekday "school" event from the calendar). Each card has a why-line. Shots: screenshots/queue/plan-math*.png. FlowCheck 293/293.
 
 - [ ] Daily limit plan works end to end
   done when: with the daily limit plan, Instagram and YouTube are shielded right away; unlocking shows breathing then opens the app; the session bar, Home card and Live Activity show the POOL left ("1h 32m left today"), never "15 min"; using YouTube eats the same pool as Instagram; pool at 0 locks both; emergency pass works. Mark [phone] for what only the real shield can prove.

@@ -20,18 +20,33 @@ extension AppState {
     /// can switch any time, here or in You ▸ your plan)
     var recommendedRule: String { "opens" }
 
-    /// where Rilo starts them: from their estimate, goal and picked apps
+    /// THE PLAN RULES' numbers, from their goal and picked apps (StartPlan)
     var startPlan: StartPlan {
-        StartPlan.make(nowHours: time.now, goalHours: time.goal, apps: tracked.count)
+        StartPlan.make(goalHours: time.goal, apps: max(1, planApps.count))
     }
 
-    /// a starting daily limit (StartPlan: about 25% under where they are)
+    /// the picked apps a plan locks (not always-allowed or fully blocked)
+    var planApps: [String] {
+        tracked.filter { settingOf($0).mode != .always && settingOf($0).mode != .blocked }
+    }
+
+    /// the daily limit: the picked apps' pool (goal minus 1h, min 30m)
     var suggestedDailyMins: Int { startPlan.dailyMins }
 
-    /// a starting open limit per app that adds up to the same time
+    /// the open limit per app: pool / 15 / apps, 15 min each
     var suggestedOpens: AppSetting {
         let p = startPlan
         return AppSetting(mode: .limited, opens: p.opens, minutes: p.minutesEach)
+    }
+
+    /// school hours from the calendar: a weekday event called "school"
+    /// (otherwise the 8:00am-3:00pm default)
+    var calendarSchoolHours: (from: String, to: String)? {
+        guard let e = calendarWeek.first(where: {
+            $0.title.lowercased().contains("school") && $0.end != nil
+                && !["sat", "sun"].contains(String($0.day.lowercased().prefix(3)))
+        }), let end = e.end else { return nil }
+        return (e.at, end)
     }
 
     /// Turn a rule on. Switching away from opens keeps the per-app opens,
@@ -64,9 +79,13 @@ extension AppState {
             var b = bedtime
             b.on = true
             b.from = "22:00"
+            b.to = "07:00"
             bedtime = b
             var sc = school
             sc.on = true
+            let cal = calendarSchoolHours
+            sc.from = cal?.from ?? "08:00"
+            sc.to = cal?.to ?? "15:00"
             school = sc
         }
         track("plan", "rule: \(kind)")
@@ -134,21 +153,30 @@ extension AppState {
         return String(format: "%02d:%02d", next / 60, next % 60)
     }
 
-    /// one line for each rule's card
+    /// one line for each rule's card: what it does, with the real numbers
     func planLine(_ kind: String) -> String {
         switch kind {
         case "daily":
-            return "\(Plan.fmtMins(Double(planRule.dailyMins))) a day on your picked apps. then they lock till tomorrow."
+            return "\(Plan.fmtMins(Double(planRule.dailyMins))) a day for your picked apps together. then they lock till tomorrow."
         case "blocktime":
             var parts: [String] = []
-            if school.on { parts.append("school hours") }
-            if bedtime.on { parts.append("after \(Addons.fmtClock(bedtime.from))") }
+            if bedtime.on { parts.append("\(Addons.fmtClock(bedtime.from))-\(Addons.fmtClock(bedtime.to))") }
+            if school.on { parts.append("school \(Addons.fmtClock(school.from))-\(Addons.fmtClock(school.to))") }
             return parts.isEmpty ? "pick the hours your apps stay locked."
-                : "your apps lock during \(parts.joined(separator: " and "))."
+                : "locked \(parts.joined(separator: " and "))."
         default:
             let s = tracked.compactMap { planRule.opensSettings[$0] ?? (settingOf($0).mode == .limited ? settingOf($0) : nil) }.first
                 ?? suggestedOpens
-            return "\(Limits.fmtOpens(s.opens)) opens a day, \(s.minutes) min each. rilo checks in every time."
+            return "\(Limits.fmtOpens(s.opens)) opens a day per app, \(s.minutes) min each."
+        }
+    }
+
+    /// the why under each card, one line
+    func planWhy(_ kind: String) -> String {
+        switch kind {
+        case "daily": return startPlan.why
+        case "opens": return startPlan.opensWhy
+        default: return "any other time, every unlock is \(StartPlan.SESSION_MINS) min, as many times as you need."
         }
     }
 }

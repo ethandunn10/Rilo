@@ -27,14 +27,6 @@ struct YourPlanView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, 22)
-                /* why these numbers, in one line (StartPlan) */
-                Text(state.startPlan.why)
-                    .font(.fredoka(16, 600))
-                    .foregroundStyle(RC.ink2)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 28)
-
                 /* the same cards as You ▸ your plan */
                 PlanCards { state.go(.limitsonboard) }
 

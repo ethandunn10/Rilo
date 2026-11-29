@@ -47,6 +47,10 @@ nonisolated enum FeatureFlags {
     /// row, the buddies screen, its tour step and the paywall perk are gone.
     static let BUDDIES = false
 
+    /// The weekly step-down. OFF (THE PLAN RULES, Nov 29): the plan goes
+    /// straight to the goal from day 1, nothing tightens by itself.
+    static let STEP_DOWN = false
+
     #if DEBUG
     /// DEBUG only. true → every Pro feature, skin and theme is open for
     /// everyone, and the trial button lets you in even with no App Store

@@ -46,6 +46,7 @@ import Foundation
 ///   -calendaron [-calsources a,b] / -calsheet <which>   calendar connected
 ///                    (with those sources) / with that system sheet up
 ///   -goalhours <h>   the daily goal set to h hours
+///   -planrule <kind> that plan picked (daily | opens | blocktime)
 ///   -nightcustom     nighttime on "another time" with the field open
 ///   -scrollbottom    progress scrolled to the end (also Home)
 ///   -picksel <skin> / -pickscroll   pickrilo previewing that skin / with
@@ -427,6 +428,8 @@ enum DemoSeed {
         if let p = arg("-plan") { state.plan = p }
         /* -goalhours <h>: the daily goal moved (You's goal stepper) */
         if let g = arg("-goalhours"), let h = Double(g) { state.time.goal = h }
+        /* -planrule daily|opens|blocktime: that plan picked (cards open on it) */
+        if let r = arg("-planrule") { state.applyPlanRule(r) }
         /* -calendaron [-calsources Notes,Reminders]: the demo calendar connected */
         if arguments.contains("-calendaron") {
             state.calendar = CalendarLink(on: true, which: "Demo Calendar",

@@ -149,6 +149,7 @@ extension AppState {
     /// Offered at the start of each new week. In strict mode it just happens.
     /// `finished` is stepFinished as it was when the day/week ended.
     func offerStepDown(_ week: Int, finished: Bool? = nil) {
+        guard FeatureFlags.STEP_DOWN else { return }
         let stepFinished = finished ?? self.stepFinished
         let target = Limits.stepDownTargetFor(appSettings: appSettings, tracked: tracked, shareFor: shareFor)
         guard let target, !stepFinished else {

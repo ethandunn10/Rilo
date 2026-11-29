@@ -58,7 +58,7 @@ struct PlanCards: View {
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: Binding(get: { page.isEmpty ? nil : page },
                                             set: { if let k = $0 { page = k } }))
-                .frame(height: 300)
+                .frame(height: 340)
 
                 /* ‹ › over the peeking edges */
                 HStack {
@@ -113,7 +113,7 @@ struct PlanCards: View {
         let on = state.planRule.kind == kind
         let pick = state.recommendedRule == kind
         return Button { state.applyPlanRule(kind) } label: {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 Text("rilo's pick")
                     .font(.fredoka(13, 700))
                     .foregroundStyle(.white)
@@ -132,6 +132,12 @@ struct PlanCards: View {
                     .foregroundStyle(RC.ink)
                 Text(state.planLine(kind))
                     .font(.fredoka(17, 600))
+                    .foregroundStyle(RC.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                /* why these numbers (THE PLAN RULES), one line */
+                Text(state.planWhy(kind))
+                    .font(.inter(13, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
