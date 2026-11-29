@@ -433,8 +433,9 @@ Whatever plan the user picks in onboarding is the plan that actually runs. Switc
   DECIDED: optional per-app caps were NOT added (they're optional and off by default; adding them is a new feature). Written down for later.
   TESTS: FlowCheck "plan rules" + new checks (one end date, no opens/15 min anywhere, pool at 0 locks every app). 344 passed. Needs the phone: the shield staying up and the Live Activity countdown.
 
-- [ ] Opens plan and block time plan each work on their own
+- [phone] Opens plan and block time plan each work on their own
   done when: opens plan = opens + circles + 15 min sessions + half-open rules; block time = fully locked inside windows (emergency pass only), 15 min sessions outside. FlowCheck tests for each.
+  RESULT: both already worked once task 1's fixes were in; no app code changed here. New FlowCheck sections "opens plan on its own" (opens + circles on Home, 15 min open, relock by half = ½ open, past half = 1, none left = locked with pass only) and "block time plan on its own" (10:00pm-7:00am + school presets, the card shows the real times, 3 unlocks in a row are each 15 min with no opens counted, inside a window "unlock" does nothing, the shield is up and only the pass gets in). 356 passed. Needs the phone: the real bedtime/school shield.
 
 - [ ] Plan cards fit on screen
   done when: on the onboarding plan page, the total screen time card is no longer cut off at the top/bottom. Shorten its text (title + one short line + the number) so all 3 cards are the same size and fully visible on iPhone SE and 15 Pro.

@@ -276,6 +276,63 @@ enum FlowCheck {
            && state.sessionKind(pkApp) == "free")
         state.applyPlanRule("daily")
         ok("block time → daily: the pool", state.sessionKind(pkApp) == "daily" && state.homeStatus(pkApp).contains("left today"))
+        /* OPENS on its own (THE 3 PLANS #2): opens + circles + 15 min
+           sessions + the half-open rules, through the real unlock flow */
+        lines.append("— opens plan on its own")
+        state.bedtime.on = false; state.school.on = false
+        state.applyPlanRule("opens")
+        state.day.opensUsed = [:]; state.day.lastSession = nil; state.day.borrowed = nil
+        state.opens = OpenCounts(date: state.dateKey)
+        let opTotal = state.totalOpensFor(pkApp)
+        ok("opens: X opens a day, 15 min each, circles on Home",
+           opTotal >= 1 && state.settingOf(pkApp).minutes == 15
+           && state.homeStatus(pkApp) == "\(Limits.fmtOpens(opTotal)) \(opTotal == 1 ? "open" : "opens") left · 15 min each"
+           && Limits.circlesFor(opTotal, 0).count == Int(opTotal.rounded(.up)), state.homeStatus(pkApp))
+        await pkUnlock(pkApp)
+        ok("opens: an unlock is one 15 min open", state.session.kind == "open" && state.session.cap == 15)
+        state.finishSession(pkApp, minutesUsed: 6); await settle()
+        ok("opens: relock by half (6 of 15) = ½ an open", state.opensUsedFor(pkApp) == 0.5, "\(state.opensUsedFor(pkApp))")
+        state.day.lastSession = nil
+        await pkUnlock(pkApp)
+        state.finishSession(pkApp, minutesUsed: 12); await settle()
+        ok("opens: past half (12 of 15) = 1 open", state.opensUsedFor(pkApp) == 1.5, "\(state.opensUsedFor(pkApp))")
+        state.day.opensUsed[pkApp] = opTotal
+        state.day.lastSession = nil
+        ok("opens: none left → locked till midnight, pass only", state.lockOf(pkApp).locked && state.lockOf(pkApp).passable
+           && state.homeStatus(pkApp) == "no opens left today", state.homeStatus(pkApp))
+        state.day.opensUsed = [:]
+
+        /* BLOCK TIME on its own (THE 3 PLANS #3): locked inside the
+           windows (pass only), 15 min unlocks outside, as many as needed */
+        lines.append("— block time plan on its own")
+        state.applyPlanRule("blocktime")
+        ok("block time: the presets, bedtime 10:00pm-7:00am and school on weekdays",
+           state.bedtime.on && state.bedtime.from == "22:00" && state.bedtime.to == "07:00" && state.school.on,
+           "\(state.bedtime) \(state.school)")
+        ok("block time: the card shows the real times", state.planLine("blocktime").contains("10:00pm-7:00am"), state.planLine("blocktime"))
+        pkWindowsAway()
+        var btCaps: [Double] = []
+        for _ in 0..<3 {
+            await pkUnlock(pkApp)
+            btCaps.append(state.session.kind == "free" ? state.session.cap : -1)
+            state.finishSession(pkApp, minutesUsed: 15); await settle()
+        }
+        ok("block time outside the windows: 15 min an unlock, again and again", btCaps == [15, 15, 15], "\(btCaps)")
+        ok("block time: no opens counted", (state.day.opensUsed[pkApp] ?? 0) == 0)
+        let bn = state.nowMins
+        let bf = (bn + 1440 - 30) % 1440, bt = (bn + 60) % 1440
+        state.bedtime = Bedtime(on: true, from: String(format: "%02d:%02d", bf / 60, bf % 60),
+                                to: String(format: "%02d:%02d", bt / 60, bt % 60))
+        state.day.passes = 0
+        state.checkIn(pkApp, via: "flowcheck"); await settle()
+        state.unlockTapped()
+        ok("block time inside a window: 'unlock' does nothing", state.unlockStep == .unlock)
+        ok("…the shield is up for iOS too", state.screenTimeRules.apps[pkApp]?.shielded == true
+           && state.screenTimeRules.blocks.contains { $0.kind == "bedtime" })
+        state.passTapped()
+        ok("…only the emergency pass gets in", state.unlockStep == .reason && state.unlockIsPass)
+        state.checkInNeverMind(pkApp, win: false); await settle()
+
         state.bedtime = pkBed; state.school = pkSchool
         state.applyPlanRule(kind0)
         state.goTo(.home); await settle()
