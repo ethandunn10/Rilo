@@ -59,7 +59,7 @@ nonisolated struct ChatLine: Equatable, Sendable {
 nonisolated struct ChatTurn: Equatable, Sendable {
     var reply: String
     var mood = "proud"
-    /// short facts worth remembering ("plays soccer on tuesdays")
+    /// short facts they said, in their words ("soccer: on a team")
     var learned: [String] = []
     var hobbiesToAdd: [String] = []
     var goalsToAdd: [String] = []

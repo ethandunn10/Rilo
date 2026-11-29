@@ -97,10 +97,10 @@ struct CheckInView: View {
             stuckPart(app, lock)
         } else {
             title("unlock it?")
-            if setting.mode == .limited {
+            if setting.mode == .limited && !state.onPool(app) {
                 Opens(total: state.totalOpensFor(app), used: lock.used ?? 0,
                       minutes: setting.minutes, size: 18, align: .center)
-            } else if setting.mode == .free {
+            } else if setting.mode == .free || state.onPool(app) {
                 /* daily limit: the shared pool left; block time: 15 min */
                 Text(state.homeStatus(app))
                     .font(.fredoka(18, 600))

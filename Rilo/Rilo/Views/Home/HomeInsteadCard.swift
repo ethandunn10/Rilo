@@ -11,12 +11,17 @@ import SwiftUI
 struct HomeInsteadCard: View {
     @Environment(AppState.self) private var state
     @State private var typed = ""
+    /// the idea they just took: "nice, go do it 💪" for a moment, then the
+    /// card moves on to the next one
+    @State private var justTook: String? = nil
 
     var body: some View {
         let _ = state.followUpTick
         let idea = Profile.quickInstead(state.about)
         Group {
-            if let f = state.followUpDue() {
+            if let t = justTook {
+                card(label: "DO THIS INSTEAD", title: t, note: "nice, go do it 💪")
+            } else if let f = state.followUpDue() {
                 followUp(f.text)
             } else if let p = state.patternDue(), let idea {
                 card(label: "BEFORE \(p.label.uppercased())",
@@ -38,8 +43,16 @@ struct HomeInsteadCard: View {
     /// tapping the idea takes it: "did you do it?" comes later (it used to
     /// just open the Plan tab and record nothing)
     private func card(label: String, title: String, note: String?) -> some View {
-        let taken = { _ = state.followUpTick; return SuggestFeedback.pending?.text == title }()
-        return Button { if !taken { state.suggestionAccepted(title) } } label: {
+        let taken = justTook == title
+        return Button {
+            guard !taken else { return }
+            justTook = title
+            state.suggestionAccepted(title)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.8))
+                withAnimation(.easeOut(duration: 0.25)) { justTook = nil }
+            }
+        } label: {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(label)
@@ -51,7 +64,7 @@ struct HomeInsteadCard: View {
                         .foregroundStyle(RC.ink)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let note = taken ? "on it. i'll ask how it went later." : note {
+                    if let note {
                         Text(note)
                             .font(.fredoka(14, 500))
                             .foregroundStyle(RC.ink2)
@@ -59,10 +72,12 @@ struct HomeInsteadCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: taken ? "checkmark.circle.fill" : "hand.thumbsup.fill")
+                if !taken {
+                    Image(systemName: "hand.thumbsup.fill")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(Color(hex: "#1F6B2E"))
                     .accessibilityHidden(true)
+                }
             }
         }
         .buttonStyle(.tap)

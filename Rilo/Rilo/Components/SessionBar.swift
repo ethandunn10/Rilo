@@ -6,6 +6,13 @@ import SwiftUI
 struct SessionBar: View {
     @Environment(AppState.self) private var state
 
+    /// 5382 → "1:29:42", 542 → "9:02"
+    static func hms(_ secs: Double) -> String {
+        let t = Int(secs.rounded(.up))
+        return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+                         : String(format: "%d:%02d", t / 60, t % 60)
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let now = ctx.date.timeIntervalSince1970 * 1000
@@ -32,8 +39,9 @@ struct SessionBar: View {
                                     .frame(maxWidth: 130, alignment: .leading)
                                     .frame(height: 22)
                             }
-                            Text(s.kind == "daily" ? "· \(Plan.fmtMins((left / 60).rounded(.up))) left today"
-                                 : "· \(RealSessionView.clock(left)) left")
+                            /* the same end date as the Live Activity and Home:
+                               "· 1:29:42 left today" (pool) / "· 8:42 left" */
+                            Text(s.kind == "daily" ? "· \(Self.hms(left)) left today" : "· \(RealSessionView.clock(left)) left")
                                 .font(.fredoka(16, 700))
                                 .monospacedDigit()
                                 .foregroundStyle(RC.greenDeep)

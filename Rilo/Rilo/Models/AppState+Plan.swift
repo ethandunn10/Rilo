@@ -160,15 +160,48 @@ extension AppState {
 
     /// minutes of the shared pool left today
     var dailyLimitLeft: Int {
-        max(0, planRule.dailyMins - Int(dailyPoolUsed.rounded()))
+        let left = max(0, planRule.dailyMins - Int(dailyPoolUsed.rounded()))
+        /* a pool session running: its end date IS the pool's end (the
+           session bar, Home and the Live Activity all count to it) */
+        if let end = dailySessionEnd {
+            return min(left, max(0, Int(((end - JS.nowMs) / 60_000).rounded(.up))))
+        }
+        return left
+    }
+
+    /// ms the running daily-pool session ends, if one is running
+    var dailySessionEnd: Double? {
+        guard let s = runningSession(), s.kind == "daily" else { return nil }
+        return s.startedAt + s.cap * 60_000
     }
 
     /// one unlock's length on a Free (plan) app: what's left of the pool
     /// on the daily limit, 15 min on block time
     func planOpenMinutes(_ app: String) -> Double {
         let s = settingOf(app)
-        if s.mode == .free && planRule.kind == "daily" { return Double(dailyLimitLeft) }
+        if onPool(app) { return Double(dailyLimitLeft) }
+        if planRule.kind == "blocktime" && s.mode != .blocked && s.mode != .always { return Double(StartPlan.SESSION_MINS) }
         return Double(s.minutes)
+    }
+
+    /// on the daily limit, this app runs on the shared pool. Decided by the
+    /// PLAN, not the app's own setting (an app left "limited" from an
+    /// older plan used to get a 15-min open instead of the pool)
+    func onPool(_ app: String) -> Bool {
+        let m = settingOf(app).mode
+        return planRule.kind == "daily" && m != .always && m != .blocked
+    }
+
+    /// daily limit / block time: no app keeps per-open limits (they'd fight
+    /// the plan). Runs on launch and whenever Rilo comes back.
+    func normalizePlanApps() {
+        guard planRule.chosen, planRule.kind != "opens" else { return }
+        for a in tracked where settingOf(a).mode == .limited {
+            var s = settingOf(a)
+            s.mode = .free
+            s.minutes = StartPlan.SESSION_MINS
+            applySetting(a, s)
+        }
     }
 
     /// Home's one line under an app: what's left, or until when it's locked

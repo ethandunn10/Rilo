@@ -109,8 +109,14 @@ extension HomeView {
                     if setting.mode == .limited && state.planRule.kind == "opens" {
                         Opens(total: total, used: used, minutes: setting.minutes, size: 11, note: false)
                     }
-                    /* plain status for the plan's rule: what's left, or until when */
-                    rowNote(state.homeStatus(label))
+                    /* plain status for the plan's rule: what's left, or until when.
+                       a pool session running: the live countdown to the SAME
+                       end date as the session bar and the Live Activity */
+                    if state.onPool(label), let end = state.dailySessionEnd, !locked {
+                        PoolCountdown(end: end)
+                    } else {
+                        rowNote(state.homeStatus(label))
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -127,6 +133,24 @@ extension HomeView {
         Text(text)
             .font(.inter(12, 600))
             .foregroundStyle(Color(hex: "#52715A"))
+    }
+}
+
+/// "1:29:42 left today · all your apps together", ticking (iOS draws it)
+struct PoolCountdown: View {
+    let end: Double
+    var body: some View {
+        let endDate = Date(timeIntervalSince1970: end / 1000)
+        HStack(spacing: 0) {
+            Text(timerInterval: Date()...max(Date(), endDate), countsDown: true)
+                .monospacedDigit()
+                .fixedSize()
+            Text(" left today · all your apps together")
+        }
+        .font(.inter(12, 600))
+        .foregroundStyle(Color(hex: "#52715A"))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 }
 

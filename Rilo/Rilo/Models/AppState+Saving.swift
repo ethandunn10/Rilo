@@ -95,6 +95,7 @@ extension AppState {
 
     func appBecameActive() {
         rollOverIfNeeded()
+        normalizePlanApps()
         rescheduleNotifications(force: true)
         RiloNotifications.shared.refreshAllowed()
         /* Phase 8: shields match the rules, then whatever happened while away.

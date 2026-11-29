@@ -22,14 +22,14 @@ struct TalkView: View {
     /* roughly how long one of his lines takes to land */
     static func speakMs(_ line: String) -> Int { min(1600, 450 + line.count * 16) }
 
-    static let ASK = "what's new? tell me a hobby, a goal, anything."
-    static let AFTER_CHECKIN = "anything else on your mind?"
-    static let NUDGE = "try me. a hobby, a goal, anything."
-    static let PLACEHOLDER = "tell rilo anything…"
-    /* tappable answers: four hobbies and three goals */
-    static let QUICK = Array(Profile.HOBBIES.prefix(4)) + Array(Profile.GOALS.prefix(3))
+    static let ASK = ChatQuestions.OPENER.text
+    static let PLACEHOLDER = "type your answer…"
 
     @State var bubble = TalkView.ASK
+    /// the question on screen (its chips are the only quick answers)
+    @State var question = ChatQuestions.OPENER
+    /// the follow-ups still to ask about what they said
+    @State var pending: [ChatQ] = []
     @State var mood = "curious"
     @State var speaking = true
     @State var thinking = false
@@ -146,7 +146,8 @@ struct TalkView: View {
     private func appear() {
         /* after today's 🌙 check-in, chat picks up from it */
         if bubble == Self.ASK && UserDefaults.standard.string(forKey: "rilo.dailyQ") == state.dateKey {
-            bubble = Self.AFTER_CHECKIN
+            question = ChatQuestions.AFTER_CHECKIN
+            bubble = question.text
         }
         /* settles the opening line once, on mount */
         later(1100) { speaking = false }
@@ -169,6 +170,8 @@ struct TalkView: View {
     // MARK: answering
 
     func choose(_ label: String) {
+        /* an answer to a follow-up: one tap answers it */
+        if question.saveAs != nil { answer(label, asTyped: true); return }
         if let i = picked.firstIndex(of: label) { picked.remove(at: i) } else { picked.append(label) }
     }
 
@@ -185,12 +188,13 @@ struct TalkView: View {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         /* one at a time: wait for his answer */
         guard !text.isEmpty, !thinking else { return }
+        let asked = question
 
-        /* "maybe" isn't an answer — ask again, but only once */
-        if !asTyped && Listen.isNonAnswer(text) && !nudged {
+        /* "idk" to "what are you into?": the same question, easier, once */
+        if asked.saveAs == nil && Listen.isNonAnswer(text) && !nudged {
             nudged = true
-            draft = ""
-            riloSays(Self.NUDGE, "coach")
+            draft = ""; picked = []
+            ask(ChatQuestions.NUDGE, lead: nil, mood: "coach")
             return
         }
 
@@ -199,31 +203,59 @@ struct TalkView: View {
         picked = []
         track("talk", "chat")
 
-        /* his brain: Apple's on-device model, or the scripted one (RiloBrain) */
+        if RiloSafety.isCrisis(text) {
+            thinking = false
+            riloSays(RiloSafety.REPLY, "coach")
+            return
+        }
+
         let context = state.brainContext
         let history = Array(chat.suffix(6))
-        let usedModel = state.brain.usesModel
-        let ask = Task { @MainActor in
-            let turn = await state.brain.chat(text, history: history, context: context)
-            guard !Task.isCancelled else { return }
-            state.learn(turn)
-            chat.append(ChatLine(you: text, rilo: turn.reply))
+        let task = Task { @MainActor in
+            /* their answer to a follow-up, saved in THEIR words */
+            var learned = ChatQuestions.fact(asked, answer: text).map { [$0] } ?? []
+            var hobbies = Listen.hobbiesIn(text)
+            var goals = Listen.goalsIn(text)
+            var lead: String? = nil
+            /* free text Rilo can't place: the on-device model may find a
+               hobby or goal in it, and give a short reaction. Anything it
+               adds that they didn't say is thrown out. */
+            if asked.saveAs == nil && hobbies.isEmpty && goals.isEmpty {
+                let turn = await state.brain.chat(text, history: history, context: context)
+                guard !Task.isCancelled else { return }
+                hobbies = turn.hobbiesToAdd.filter { h in ChatQuestions.onlyWhatTheySaid([h], message: text).count == 1 }
+                goals = turn.goalsToAdd.filter { g in ChatQuestions.onlyWhatTheySaid([g], message: text).count == 1 }
+                learned += ChatQuestions.onlyWhatTheySaid(turn.learned, message: text)
+                lead = ChatQuestions.cleanReaction(turn.reply, message: text)
+            }
+            state.learn(ChatTurn(reply: "", mood: "proud", learned: learned, hobbiesToAdd: hobbies, goalsToAdd: goals))
+
+            /* what to ask next: follow-ups about the NEW thing they said,
+               else the rest of the current ones, else "what else?" */
+            if asked.saveAs == nil, let h = hobbies.first {
+                pending = ChatQuestions.chain(h)
+                lead = "nice, \(h)."
+            } else if asked.saveAs == nil, let g = goals.first {
+                pending = [ChatQuestions.forGoal(g)]
+                lead = lead ?? "love that."
+            }
+            let next = pending.isEmpty ? ChatQuestions.MORE : pending.removeFirst()
+            if next == ChatQuestions.MORE { lead = asked.saveAs != nil ? "got it." : lead }
+            chat.append(ChatLine(you: text, rilo: next.text))
             if chat.count > 6 { chat.removeFirst(chat.count - 6) }
             later(220) {
                 thinking = false
-                riloSays(turn.reply, turn.mood)
-                /* he asked them something: leave the question up */
-                if usedModel && turn.reply.contains("?") { return }
-                later(min(1500, 550 + turn.reply.count * 14)) {
-                    #if DEBUG
-                    /* screenshots: keep his reply on screen */
-                    if DemoSeed.flag("-talkreply") { return }
-                    #endif
-                    riloSays("anything else? or tap done.", "coach")
-                }
+                ask(next, lead: next == ChatQuestions.MORE && lead == nil ? nil : (lead ?? "nice."), mood: "proud")
             }
         }
-        timers.append(ask)
+        timers.append(task)
+    }
+
+    /// Rilo says it: a short reaction, then the ONE question
+    func ask(_ q: ChatQ, lead: String?, mood: String) {
+        question = q
+        let line = [lead, q.text].compactMap { $0 }.joined(separator: " ")
+        riloSays(q == ChatQuestions.MORE && lead == nil ? q.text : line, mood)
     }
 
     // MARK: voice (only when SpeechInput is available)

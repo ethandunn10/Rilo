@@ -6,14 +6,16 @@ import SwiftUI
 extension TalkView {
     var composer: some View {
         VStack(spacing: 9) {
-            /* tap instead of type, wherever that's possible */
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(Self.QUICK, id: \.self) { label in
-                        TalkChip(label: label, on: picked.contains(label)) { choose(label) }
+            /* only real answers to the question on screen; none on open questions */
+            if !question.chips.isEmpty && !thinking {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(question.chips, id: \.self) { label in
+                            TalkChip(label: label, on: picked.contains(label)) { choose(label) }
+                        }
                     }
+                    .padding(.bottom, 2)
                 }
-                .padding(.bottom, 2)
             }
 
             HStack(spacing: 8) {

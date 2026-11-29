@@ -33,7 +33,7 @@ extension AppState {
             apps[app] = ScreenTimeRules.App(mode: mode,
                                             shielded: shielded,
                                             opensLeft: availOf(app),
-                                            minutesPerOpen: mode == .free ? Int(planOpenMinutes(app)) : lock.setting.minutes,
+                                            minutesPerOpen: mode == .free || onPool(app) ? Int(planOpenMinutes(app)) : lock.setting.minutes,
                                             lockKind: lock.locked ? lock.kind : nil,
                                             automated: false,
                                             opensPerDay: Double(lock.setting.opens))
@@ -79,8 +79,8 @@ extension AppState {
     /// what a session on `app` is, by the plan: opens, the daily pool, or
     /// a plain 15 min (block time)
     func sessionKind(_ app: String) -> String {
-        guard settingOf(app).mode == .free else { return "open" }
-        return planRule.kind == "daily" ? "daily" : "free"
+        if onPool(app) { return "daily" }
+        return settingOf(app).mode == .free ? "free" : "open"
     }
 
     /// true when Rilo is really blocking (not the DEBUG demo)

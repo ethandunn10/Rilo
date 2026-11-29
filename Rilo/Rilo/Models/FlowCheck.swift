@@ -822,6 +822,16 @@ enum FlowCheck {
         ok("block time: still shielded outside the windows, each unlock 15 min",
            state.screenTimeRules.apps[ruleApp]?.shielded == true && state.planOpenMinutes(ruleApp) == 15
            && state.sessionKind(ruleApp) == "free")
+        /* an app still "limited" from an older plan, on the daily limit:
+           the PLAN decides (the pool), never its old 15-min opens */
+        state.applyPlanRule("daily")
+        state.applySetting(ruleApp, AppSetting(mode: .limited, opens: 3, minutes: 15))
+        ok("daily limit + an app left 'limited': still shielded, a POOL session, not 15 min",
+           state.screenTimeRules.apps[ruleApp]?.shielded == true && state.sessionKind(ruleApp) == "daily"
+           && state.planOpenMinutes(ruleApp) == Double(state.dailyLimitLeft) && state.dailyLimitLeft != 15)
+        state.normalizePlanApps()
+        ok("…and opening Rilo puts it back on the plan (no per-open limit)", state.settingOf(ruleApp).mode == .free)
+        ok("the pool countdown reads 1:29:42", SessionBar.hms(5382) == "1:29:42" && SessionBar.hms(542) == "9:02")
         state.applyPlanRule("opens")
         ok("back to open limit → the same opens as before", state.settingOf(ruleApp) == state.suggestedOpens
            && state.screenTimeRules.apps[ruleApp]?.shielded == true,
@@ -994,10 +1004,18 @@ enum FlowCheck {
                demo.week[0].at == "22:00" && demo.week[0].end == "23:00"
                && state.todayItems.contains { $0.title == "study group" && $0.start == "22:00" }
                && r.1 == "moved study group to 10:00pm, in rilo and in your calendar.", r.1)
+            ok("move → exactly ONE study group, at the new time (edited in place, no copy)",
+               state.todayItems.filter { $0.title == "study group" }.map(\.start) == ["22:00"]
+               && demo.week.filter { $0.title == "study group" }.count == 1)
             r = await tell("move my aligners to 10")
             ok("reminder: 'move my aligners to 10' → moved in reminders too",
                demo.reminders[0].start == "22:00" && state.todayItems.contains { $0.title == "change aligners" && $0.start == "22:00" }
                && r.1 == "moved change aligners to 10:00pm, in rilo and in your reminders.", r.1)
+            ok("reminder move → exactly one aligners item", state.todayItems.filter { $0.title.contains("aligners") }.count == 1)
+            state.planItems.append(PlanItem(title: "reminder: change aligners", start: "21:30", date: d))
+            ok("the same thing in rilo AND reminders shows once (the reminder)",
+               state.todayItems.filter { $0.title.contains("aligners") }.map(\.source) == [.reminder])
+            state.planItems.removeAll { $0.title == "reminder: change aligners" }
             demo.writable = false
             r = await tell("move study group to 9")
             ok("calendar said no → moved in rilo only, and he says the calendar didn't change",
@@ -1019,6 +1037,34 @@ enum FlowCheck {
         state.planItems = items0
 
         /* round 6: learning about them, all on the phone */
+        /* the chat: one clear question each time, nothing made up */
+        lines.append("— chat questions")
+        let allQs = [ChatQuestions.OPENER, ChatQuestions.NUDGE, ChatQuestions.MORE, ChatQuestions.AFTER_CHECKIN]
+            + ["soccer", "basketball", "guitar", "drawing", "gym", "coding", "reading", "gaming", "chess"].flatMap(ChatQuestions.chain)
+        ok("every chat question is one question, ending in ?", allQs.allSatisfy { $0.text.hasSuffix("?") && $0.text.filter { $0 == "?" }.count == 1 })
+        ok("the opener is a real question", ChatQuestions.OPENER.text == "what's something you're into right now?")
+        ok("soccer → 'do you play on a team or just for fun?' → position", ChatQuestions.chain("soccer").map(\.text).prefix(2)
+           == ["do you play on a team or just for fun?", "what position do you play?"])
+        ok("chips only answer their question (open ones have none)",
+           ChatQuestions.chain("coding")[0].chips.isEmpty && ChatQuestions.chain("soccer")[0].chips == ["on a team", "just for fun"])
+        ok("'soccer' never becomes 'plays soccer on tuesdays'",
+           ChatQuestions.onlyWhatTheySaid(["plays soccer on tuesdays", "plays soccer"], message: "soccer") == ["plays soccer"])
+        ok("a reaction that adds a day is thrown out",
+           ChatQuestions.cleanReaction("you play soccer on tuesdays, cool. how else are you hoping to build something this week?", message: "soccer") == nil
+           && ChatQuestions.cleanReaction("nice, soccer is fun.", message: "soccer") == "nice, soccer is fun.")
+        ok("answers saved in their words", ChatQuestions.fact(ChatQuestions.chain("soccer")[1], answer: "Goalie") == "soccer position: goalie")
+        /* ideas name the actual thing */
+        ok("no idea says 'something', 'a thing' or 'your thing'",
+           IdeaBank.ALL.allSatisfy { i in !["something", "a thing", "your thing", "one thing you"].contains { i.text.contains($0) } })
+        var noThing = About(on: [:]); noThing.whys = ["get better at my thing", "build something"]
+        ok("'get better at my thing' ideas never show without THEIR thing",
+           IdeaBank.ranked(noThing).allSatisfy { !$0.text.contains("{") })
+        var hasThing = About(on: [:]); hasThing.tiles = ["sports"]; hasThing.details = ["sports": ["basketball"]]
+        hasThing.whys = ["get better at my thing"]; hasThing.facts = ["building a soccer app"]
+        let named = IdeaBank.ALL.filter { $0.text.contains("{") }.compactMap { IdeaBank.filled($0, hasThing) }
+        ok("…with it, they name it ('practice basketball for 15 min?', 'work on your soccer app')",
+           named.contains { $0.text == "practice basketball for 15 min?" } && named.contains { $0.text == "work on your soccer app for 15 min?" }, "\(named.map(\.text).prefix(3))")
+
         lines.append("— learning")
         SuggestFeedback.clearAll()
         /* an old save: old chips → tiles once */

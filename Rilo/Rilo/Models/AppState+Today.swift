@@ -39,11 +39,22 @@ extension AppState {
             .map { i, e in TodayItem(id: e.id.map { "cal-" + $0 } ?? "cal-\(i)-\(e.at)", title: e.title,
                                      start: e.at, end: e.end, source: .calendar) }
         let hidden = hiddenToday
-        let all = mine + (events + (remindersOn ? remindersToday : [])).filter { !hidden.contains($0.id) }
-        return all.sorted { ($0.start ?? "99") < ($1.start ?? "99") }
+        let outside = (events + (remindersOn ? remindersToday : [])).filter { !hidden.contains($0.id) }
+        /* the same thing in Rilo AND the calendar/reminders shows once
+           (the calendar's one, it's the real one) */
+        let outsideNames = Set(outside.map { Self.sameName($0.title) })
+        let ownOnly = mine.filter { !outsideNames.contains(Self.sameName($0.title)) }
+        return (ownOnly + outside).sorted { ($0.start ?? "99") < ($1.start ?? "99") }
     }
 
     static let HIDDEN_TODAY = "rilo.hiddenToday"
+
+    /// "Reminder: Change aligners" and "change aligners" are one thing
+    static func sameName(_ t: String) -> String {
+        var s = t.lowercased().trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("reminder:") { s = String(s.dropFirst(9)).trimmingCharacters(in: .whitespaces) }
+        return s
+    }
 
     /// calendar / reminder items taken off (or moved in) Rilo's plan for
     /// today only, when the calendar itself couldn't be changed

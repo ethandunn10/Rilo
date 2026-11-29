@@ -155,9 +155,9 @@ final class AppleIntelligenceBrain: RiloBrain {
     // MARK: rules per job
 
     private static let CHAT_RULES = """
-    this is a chat. reply in 1 to 3 short sentences, all lowercase.
-    react to what they said, then if it helps, ask one short question to learn more about them (their week, what they're into, what they want to get better at).
-    if they mention something they do or want, point out how they could do it instead of scrolling.
+    this is a chat. reply with ONE short reaction, under 8 words, all lowercase, like "nice, that sounds fun."
+    no question (the app asks the next question itself).
+    only repeat what they said. never add a day, time, place, person or detail they didn't say.
     """
 
     private static let NIGHT_RULES = """
@@ -302,11 +302,11 @@ final class AppleIntelligenceBrain: RiloBrain {
 
 @Generable
 nonisolated struct ChatOut {
-    @Guide(description: "rilo's reply: 1 to 3 short, warm, casual sentences, all lowercase. may end with one short follow-up question.")
+    @Guide(description: "one short warm reaction, under 8 words, all lowercase, no question, nothing they didn't say")
     var reply: String
     @Guide(description: "how rilo looks while saying it", .anyOf(["proud", "curious", "coach"]))
     var mood: String
-    @Guide(description: "new facts about them worth remembering, each a short lowercase phrase like 'plays soccer on tuesdays', 'wants to read more' or 'has a bio test friday'. empty if nothing new.", .maximumCount(3))
+    @Guide(description: "facts they said in this message, in their own words, each a short lowercase phrase. never add a day, time, place or detail they didn't say. empty if nothing.", .maximumCount(3))
     var learned: [String]
     @Guide(description: "hobbies or activities they said they do or want to do, one or two lowercase words each. empty if none.", .maximumCount(3))
     var hobbies: [String]

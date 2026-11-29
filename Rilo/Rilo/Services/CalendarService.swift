@@ -139,7 +139,15 @@ final class EventKitCalendarService: CalendarService {
     }
 
     func moveEvent(_ id: String, to start: Date) -> Bool {
-        guard hasAccess, let e = store.event(withIdentifier: id), e.calendar.allowsContentModifications else { return false }
+        /* TODAY's occurrence, edited in place. event(withIdentifier:) gives
+           the FIRST event of a repeating series, so moving that one made a
+           second copy today and left the 9:30pm one where it was. */
+        let cal = Calendar.current
+        let day0 = cal.startOfDay(for: start)
+        guard hasAccess, let day1 = cal.date(byAdding: .day, value: 1, to: day0) else { return false }
+        let today = store.events(matching: store.predicateForEvents(withStart: day0, end: day1, calendars: nil))
+            .first { $0.eventIdentifier == id }
+        guard let e = today ?? store.event(withIdentifier: id), e.calendar.allowsContentModifications else { return false }
         let len = e.endDate.timeIntervalSince(e.startDate)
         e.startDate = start
         e.endDate = start.addingTimeInterval(max(0, len))
@@ -151,7 +159,13 @@ final class EventKitCalendarService: CalendarService {
     func moveReminder(_ id: String, to start: Date) -> Bool {
         guard hasRemindersAccess, let r = store.calendarItem(withIdentifier: id) as? EKReminder,
               r.calendar.allowsContentModifications else { return false }
+        let oldDue = r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
         r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: start)
+        /* its alert moves with it (or it still buzzes at the old time) */
+        if let oldDue, let alarms = r.alarms {
+            let shift = start.timeIntervalSince(oldDue)
+            for a in alarms { if let d = a.absoluteDate { a.absoluteDate = d.addingTimeInterval(shift) } }
+        }
         do { try store.save(r, commit: true) } catch { return false }
         return true
     }

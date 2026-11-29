@@ -27,14 +27,13 @@ struct RiloSessionLiveActivity: Widget {
             HStack(spacing: 14) {
                 rilo(context, size: 60)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(context.attributes.label)
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Self.ink)
-                            .lineLimit(1)
-                        Text("·").foregroundStyle(Self.ink2)
-                        countdown(context, size: 22, color: Self.greenDeep)
-                    }
+                    /* the name on its own line, the countdown under it: a
+                       "1:29:42" never gets cut to "1:29..." */
+                    Text(context.attributes.label)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Self.ink)
+                        .lineLimit(1)
+                    countdown(context, size: 24, color: Self.greenDeep)
                     circles(context, color: Self.ink, size: 11)
                     Text(note(context))
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -79,7 +78,8 @@ struct RiloSessionLiveActivity: Widget {
                 timer(context)
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(Self.green)
-                    .frame(maxWidth: 52)
+                    .minimumScaleFactor(0.7)
+                    .frame(minWidth: 40, maxWidth: 66)
             } minimal: {
                 rilo(context, size: 22)
             }
@@ -130,7 +130,7 @@ struct RiloSessionLiveActivity: Widget {
 
     private func note(_ context: ActivityViewContext<RiloSessionAttributes>) -> String {
         if over(context) { return "rilo locked it again." }
-        return context.attributes.dailyPool == true ? "your apps' time today, all together." : "open rilo to relock it when you're done."
+        return context.attributes.dailyPool == true ? "all your apps together. relock in rilo." : "open rilo to relock it when you're done."
     }
 
     private func over(_ context: ActivityViewContext<RiloSessionAttributes>) -> Bool {
@@ -149,13 +149,14 @@ struct RiloSessionLiveActivity: Widget {
                        right after the numbers */
                     timer(context).fixedSize()
                     Text(context.attributes.dailyPool == true ? " left today" : " left")
+                        .font(.system(size: size * 0.62, weight: .semibold, design: .rounded))
                 }
             }
         }
         .font(.system(size: size, weight: .bold, design: .rounded))
         .foregroundStyle(color)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .minimumScaleFactor(0.6)
     }
 
     private func timer(_ context: ActivityViewContext<RiloSessionAttributes>) -> some View {

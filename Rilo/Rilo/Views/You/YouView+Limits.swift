@@ -16,7 +16,11 @@ extension YouView {
         replayCard
         /* "your plan" (Pro, change plan, restore purchases): payments only */
         if FeatureFlags.PAYMENTS { planCard }
+        /* start over: testers only (DEBUG). Release keeps "delete all my
+           data", which wipes everything rilo knows (privacy) */
+        #if DEBUG
         startOverButton
+        #endif
         deleteAccountButton
 
         #if DEBUG

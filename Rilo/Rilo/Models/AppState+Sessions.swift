@@ -31,7 +31,7 @@ extension AppState {
         /* a plan app with no opens to count: daily limit → a "daily"
            session that runs down the shared pool; block time (outside the
            windows) → 15 min */
-        if setting.mode == .free {
+        if setting.mode == .free || onPool(appName) {
             let len = planOpenMinutes(appName)
             if len <= 0 {
                 track("session", "\(appName): daily limit used up")
@@ -39,7 +39,7 @@ extension AppState {
                 return
             }
             let mins = max(1, min(wanted ?? len, len))
-            let daily = planRule.kind == "daily"
+            let daily = onPool(appName)
             beginAppSession(Session(app: appName, cap: mins, carried: 0, charged: 0, kind: daily ? "daily" : "free",
                                     minutes: setting.minutes))
             return
