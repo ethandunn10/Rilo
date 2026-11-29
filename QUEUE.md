@@ -125,8 +125,11 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   result: FlowCheck 270/270 (with real and demo screen time), SettingsCheck all passed, SelfCheck all good.
   tests that were wrong: (1) emergency pass breathing checks expected 30s, now 15s like you asked. (2) SettingsCheck's 5 paywall checks assumed payments were on; v1 has them off, so those only run when payments are on.
 
-- [ ] Bug hunt: words
+- [x] Bug hunt: words
   done when: every user-facing line in the app is lowercase Rilo voice, short, no typos, no "pro"/price/subscription talk, no dev words (debug, demo, probe, token). List anything you reworded.
+  checked: searched every screen, the shield, widget, Live Activity and notifications for capitals, "pro", prices, subscription and dev words. Everything with "demo", "pro", prices or "subscription" is hidden in v1 (debug-only, demo-screen-time-only, or payments-only). "pro" in suggestions means a pro athlete ("watch how a pro moves off the ball"), left alone.
+  reworded tonight: "meet Rilo again" → "meet rilo again"; start over / delete pop-ups now lowercase rilo voice ("start over? this clears…", "delete all your data?", buttons "start over" / "delete"); Rilo's bubble "he's not thrilled" → "i'm not thrilled" (+2 more); "you said you'd rather:" → "or instead:"; creator mode line; plan empty state; "0 things you added yourself"; level 2 skin "pro band" → "sweatband".
+  left alone: the Creator Mode screens are full of capitals and "demo" text, but they only exist with demo screen time (never in TestFlight/App Store). The "Cancel" buttons and iOS's own permission sheet stay iOS-style.
 
 - [ ] Final check + report
   done when: build passes, all FlowCheck tests pass, and the report at the bottom of QUEUE.md lists in simple words: what got fixed, what needs Ethan's iPhone to prove ([phone]), what got blocked and why, and the 3 most important things to test first in the morning.

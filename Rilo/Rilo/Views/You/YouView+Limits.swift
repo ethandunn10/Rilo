@@ -140,7 +140,7 @@ extension YouView {
                 RiloView(skin: state.chosenRilo, mood: "wave", size: 46)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("meet Rilo again").font(.fredoka(18, 600))
+                    Text("meet rilo again").font(.fredoka(18, 600))
                     Text("replay the quick tour of what he can do")
                         .font(.inter(12, 600))
                         .foregroundStyle(RC.ink3)

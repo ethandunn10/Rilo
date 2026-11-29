@@ -102,16 +102,16 @@ struct YouView: View {
             }
         }
 
-        .alert("Start over? This clears your name, picks, xp and progress.",
+        .alert("start over? this clears your name, picks, xp and progress.",
                isPresented: $confirmStartOver) {
             Button("Cancel", role: .cancel) {}
-            Button("OK") { state.startOver() }
+            Button("start over", role: .destructive) { state.startOver() }
         }
-        .alert("Delete all your data?", isPresented: $confirmDelete) {
+        .alert("delete all your data?", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) { state.deleteAccount() }
+            Button("delete", role: .destructive) { state.deleteAccount() }
         } message: {
-            Text("This erases everything Rilo has saved on this phone: your name, apps, limits, progress, check-ins and what he remembers. It can\u{2019}t be undone." +
+            Text("this erases everything rilo saved on this phone: your name, apps, limits, progress, check-ins and what he remembers. it can\u{2019}t be undone." +
                  (FeatureFlags.PAYMENTS
                   ? "\n\nA Rilo Pro subscription is billed by Apple and keeps going until you cancel it in iPhone Settings \u{2192} your name \u{2192} Subscriptions."
                   : ""))
