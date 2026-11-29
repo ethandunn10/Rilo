@@ -1337,7 +1337,7 @@ enum FlowCheck {
         ok("check-in: chips only on hobby / goal / scroll / yes-no questions",
            CheckInBank.ALL.allSatisfy { q in
                switch q.chips {
-               case .hobby: if case .hobbies = q.save { return true } else { return false }
+               case .hobby, .sport: if case .hobbies = q.save { return true } else { return false }
                case .goal: if case .why = q.save { return true } else { return false }
                case .scroll: if case .scroll = q.save { return true } else { return false }
                case .yesno: if case .yesNo = q.save { return true } else { return false }

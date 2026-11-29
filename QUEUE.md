@@ -448,8 +448,37 @@ Whatever plan the user picks in onboarding is the plan that actually runs. Switc
   TESTS: remove with a time, remove with no time and 2 matches (asks), move with a time (one item at the new time), "the 12:30 aligners", a time that matches nothing, duplicates show once, the one-time "delete it there too?" yes, then a calendar delete with no asking. 364 passed.
   NOTE for Ethan: the Calendar permission text in Info.plist still says Rilo never changes your events. Now he moves AND deletes them (only when you tell him), so that text needs updating by hand in Xcode (I'm not allowed to touch Info.plist). Needs the phone: deleting in the real Calendar and Reminders apps.
 
-- [ ] Chat + check-in questions are real questions that make sense
+- [x] Chat + check-in questions are real questions that make sense
   done when: you read EVERY question, follow-up and opener Rilo can say in chat and check-in. Every one is a clear, specific question a 13-year-old instantly gets, about what they just said. Rilo never adds facts the user didn't say (no made-up days/times/places). No statements pretending to be questions ("try me..."). Quick-reply chips only appear when they are answers to the question on screen. Write the full final list of questions + chips under this task.
+  FIXED: "what sport or workout do you like?" had hobby chips (gaming, reading...) that don't answer it; now it has sport chips. "anything else you're into?" (yes/no shape, with hobby chips) is now "what else are you into?". The chat said "got it. nice. what else...?" (two reactions); now one. The goal question no longer puts their goal in quotes. The no-model chat line "got it. tell me something you're into and i'll remember it." (an order, not a question) is now "got it. what's something you're into?". Night: "anything on tomorrow?" -> "what do you have going on tomorrow?". Plan-my-day: "when are you free from?" -> "when are you free today?", "when's bed?" -> "what time do you go to bed?", chip "my thing" -> "a hobby". Rilo never adds facts: model reactions with days/times/people they didn't say are still thrown out (FlowCheck).
+  THE FULL LIST (chips in brackets; none = type it):
+  CHAT
+  - opener: what's something you're into right now? [basketball, soccer, gym, gaming, drawing, music, coding, reading]
+  - after "idk": what do you do when you're not on your phone? [same hobby chips]
+  - after a check-in: what else are you into lately? [same hobby chips]
+  - when a chain ends: what else are you into? (after an answer: "got it. what else are you into?") [same hobby chips]
+  - soccer/basketball/football/baseball/volleyball/hockey: "nice, <sport>." do you play on a team or just for fun? [on a team, just for fun] -> what position do you play? [that sport's positions] -> how often do you play? [once a week, a few times a week, every day]
+  - guitar/piano/drums/music/singing: how long have you been doing <it>? [just started, a few months, a year or more] -> do you learn songs or make your own? [learn songs, make my own, both]
+  - drawing/painting/art: do you draw on paper or on a tablet? [paper, tablet, both] -> what do you like to draw most? [none]
+  - gym/running/workout/lifting: how many days a week do you go? [1-2, 3-4, 5 or more] -> are you training for something? [a sport, just to get fit, not really]
+  - coding: what are you building right now? [none] -> what language do you code in? [python, swift, javascript, something else]
+  - reading: what kind of books do you like? [fantasy, mystery, true stories, comics]
+  - gaming: what game are you playing the most? [none]
+  - making videos: what kind of videos do you make? [none]
+  - anything else they name: how often do you get to do <it>? [once a week, a few times a week, every day]
+  - a goal they name: what's one small thing you could do today for <goal>? [none]
+  CHECK-IN (one at a time, never repeated)
+  - what do you like doing when you're not on your phone? [hobby tiles] / what's a new hobby you want to try? / what's something you're really good at? / what did you love doing as a kid? / what would you do with a totally free saturday? [hobby tiles]
+  - what's one thing you want to get done this week? / what do you want to get better at this year? / why do you want less screen time? [their reasons] / what's one thing you keep putting off?
+  - what grade are you in? / what's your hardest class right now? / what test or project do you have coming up? / when do you usually do homework?
+  - do you play on a team? [yes, no] / what days do you have practice or lessons? / what sport or workout do you like? [basketball, soccer, football, baseball, tennis, gym, running]
+  - who do you like hanging out with most? / when do you usually see your friends? / what do you like doing with your family?
+  - when do you scroll the most? [scroll times] / what usually makes you pick up your phone? / which app is the hardest to put down? / how do you feel after scrolling for a long time?
+  - what time do you usually fall asleep? / do you scroll in bed? [yes, no] / how many hours of sleep do you usually get?
+  - what do you wish you had more time for? [hobby tiles] / if you got an extra hour today, what would you do? / what's something you used to do and miss? / what's something you want to learn?
+  - follow-ups from their answer: do you have a hoop at home? / can you practice <sport> at home? [yes, no]; what do you want to get better at in <sport>?; what song are you learning right now? / what are you learning on <instrument> right now?; how many days a week do you do <workout>?; what do you like to make the most?; what are you reading right now?; what kind of videos do you make?; what are you building right now?; what's your favorite game right now?; what's the best thing you can cook?; how often do you get to do <it>?; what's one small thing you could do for that this week?; what usually makes you pick up your phone then?; what time do you want to be asleep by?; what would make that class easier?
+  NIGHT CHECK-IN: how'd today go? / what do you have going on tomorrow?
+  FIRST WEEK: what are you working toward right now? / want me to plan around practice and tests? [connect it] / when are you in school? [8-3, 8:30-3:30, 9-4] / when do you scroll the most? [scroll times] / what else are you into? [music, cooking, drawing, gaming, being outside, coding]
 
 - [ ] Agent audit: all data real, every option works
   done when: subagents (Agent tool) audited the whole app in parallel by area (onboarding, Home, plans/limits/sessions, unlock flow, Plan tab, Progress, skins, You/settings, what rilo knows, chat/check-in, Live Activity/widget, report extension). Every number, name, app, time and sentence comes from the user's real data or shows an honest empty state; every button/toggle/setting really does what it says. Fix what's wrong. One-line list per area under this task.

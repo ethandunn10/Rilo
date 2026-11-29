@@ -4,7 +4,9 @@ import Foundation
 /// An answered question is never asked again, and a check-in never opens on
 /// the same topic as the last one. Chips only on questions they fit.
 nonisolated enum CheckInBank {
-    enum Chips: Sendable { case none, hobby, goal, scroll, yesno }
+    enum Chips: Sendable { case none, hobby, sport, goal, scroll, yesno }
+    /// the answers to "what sport or workout do you like?"
+    static let SPORTS = ["basketball", "soccer", "football", "baseball", "tennis", "gym", "running"]
 
     /// where an answer goes
     enum Save: Sendable {
@@ -50,7 +52,7 @@ nonisolated enum CheckInBank {
         /* sports / practice */
         Question(id: "p-team", topic: "practice", text: "do you play on a team?", chips: .yesno, save: .yesNo(yes: "plays on a team", no: "not on a team")),
         Question(id: "p-days", topic: "practice", text: "what days do you have practice or lessons?", chips: .none, save: .fact("practice / lessons")),
-        Question(id: "p-move", topic: "practice", text: "what sport or workout do you like?", chips: .hobby, save: .hobbies),
+        Question(id: "p-move", topic: "practice", text: "what sport or workout do you like?", chips: .sport, save: .hobbies),
         /* friends / family */
         Question(id: "f-who", topic: "people", text: "who do you like hanging out with most?", chips: .none, save: .fact("likes hanging out with")),
         Question(id: "f-when", topic: "people", text: "when do you usually see your friends?", chips: .none, save: .fact("sees friends")),

@@ -27,11 +27,11 @@ nonisolated enum ChatQuestions {
     static let HOBBY_CHIPS = ["basketball", "soccer", "gym", "gaming", "drawing", "music", "coding", "reading"]
 
     static let OPENER = ChatQ(text: "what's something you're into right now?", chips: HOBBY_CHIPS)
-    static let AFTER_CHECKIN = ChatQ(text: "anything else you're into lately?", chips: HOBBY_CHIPS)
+    static let AFTER_CHECKIN = ChatQ(text: "what else are you into lately?", chips: HOBBY_CHIPS)
     /// a shrug ("idk", "nothing"): the same question, easier
     static let NUDGE = ChatQ(text: "what do you do when you're not on your phone?", chips: HOBBY_CHIPS)
     /// a chain finished, or nothing to follow up on
-    static let MORE = ChatQ(text: "nice. what else are you into?", chips: HOBBY_CHIPS)
+    static let MORE = ChatQ(text: "what else are you into?", chips: HOBBY_CHIPS)
 
     private static let OFTEN = ["once a week", "a few times a week", "every day"]
 
@@ -87,7 +87,7 @@ nonisolated enum ChatQuestions {
 
     /// a goal they said: one plain question about it
     static func forGoal(_ goal: String) -> ChatQ {
-        ChatQ(text: "what's one small thing you could do for \"\(goal)\" today?", saveAs: "for \(goal): %@")
+        ChatQ(text: "what's one small thing you could do today for \(goal)?", saveAs: "for \(goal): %@")
     }
 
     /// their answer, saved in THEIR words only ("soccer: on a team")

@@ -54,7 +54,7 @@ nonisolated enum FirstWeek {
                 AskOption(id: "bed", label: "in bed"),
             ]),
         Ask(id: "hobbies", day: 5, slot: "home",
-            ask: "anything else you’re into?",
+            ask: "what else are you into?",
             sub: "the more i know, the better the thing i offer you instead",
             typed: true, multi: true,
             options: [

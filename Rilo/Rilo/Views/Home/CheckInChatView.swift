@@ -114,6 +114,7 @@ struct CheckInChatView: View {
             switch p.chips {
             case .none: return []
             case .hobby: return AboutModel.TILES.filter { $0.id != "other" }.map(\.label)
+            case .sport: return CheckInBank.SPORTS
             case .goal: return AboutModel.WHYS
             case .scroll: return Profile.SCROLL_TIMES.map(\.label)
             case .yesno: return ["yes", "no"]

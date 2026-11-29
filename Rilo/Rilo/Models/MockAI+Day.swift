@@ -120,7 +120,7 @@ extension MockAI {
     }
 
     static let SCHEDULE_QUESTIONS = [
-        ScheduleQuestion(id: "free", ask: "when are you free from?", options: [
+        ScheduleQuestion(id: "free", ask: "when are you free today?", options: [
             AskOption(id: "15:00", label: "after school"),
             AskOption(id: "16:30", label: "after practice"),
             AskOption(id: "18:00", label: "after dinner"),
@@ -131,9 +131,9 @@ extension MockAI {
             AskOption(id: "study", label: "studying"),
             AskOption(id: "practice", label: "practice"),
             AskOption(id: "work", label: "a shift"),
-            AskOption(id: "hobby", label: "my thing"),
+            AskOption(id: "hobby", label: "a hobby"),
         ]),
-        ScheduleQuestion(id: "bed", ask: "when's bed?", options: [
+        ScheduleQuestion(id: "bed", ask: "what time do you go to bed?", options: [
             AskOption(id: "21:30", label: "9:30"),
             AskOption(id: "22:30", label: "10:30"),
             AskOption(id: "23:30", label: "11:30"),
@@ -262,7 +262,7 @@ extension MockAI {
 
     static let NIGHT_QUESTIONS = [
         NightQuestion(id: "today", ask: "how'd today go?"),
-        NightQuestion(id: "tomorrow", ask: "anything on tomorrow?"),
+        NightQuestion(id: "tomorrow", ask: "what do you have going on tomorrow?"),
     ]
 
     // MARK: buddies (no backend: codes are local, these three are fake)

@@ -137,7 +137,7 @@ final class ScriptedBrain: RiloBrain {
            both are still saved, but the reply names it once ("added read more.") */
         let added = hobbies.filter { hobby in !goals.contains { Listen.GOAL_COVERS[$0] == hobby } } + goals
         let reply = added.isEmpty
-            ? "got it. tell me something you're into and i'll remember it."
+            ? "got it. what's something you're into?"
             : "added \(Listen.joinNice(added)). i'll use that when you're bored."
         return ChatTurn(reply: reply, mood: "proud",
                         learned: hobbies.map { "into \($0)" } + goals.map { "goal: \($0)" },
