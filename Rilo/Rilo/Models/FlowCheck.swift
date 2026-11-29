@@ -915,6 +915,8 @@ enum FlowCheck {
         ok("check-in: basketball → 'do you have a hoop at home?' then 'what do you want to get better at'",
            fu.count == 2 && fu[0].text == "do you have a hoop at home?" && fu[1].text.contains("get better at in basketball"))
         ok("check-in: 'party' isn't 'art' (whole words only)", CheckInBank.followUps(for: "a party", about: ciFresh).isEmpty)
+        ok("check-in: yes / no read right", AppState.isYes("yes") && AppState.isYes("yeah i do") && AppState.isYes("Yep!")
+           && AppState.isYes("i can") && !AppState.isYes("yoga") && !AppState.isYes("yesterday no") && !AppState.isYes("no") && !AppState.isYes("nope"))
         state.saveCheckInAnswer("yes", save: .homePractice, qid: fu[0].id)
         state.saveCheckInAnswer("my free throws", save: fu[1].save, qid: fu[1].id)
         state.saveCheckInAnswer("tuesdays and thursdays 6-8", save: .fact("practice / lessons"), qid: "p-days")

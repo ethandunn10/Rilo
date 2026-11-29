@@ -99,8 +99,11 @@ For each one: launch it in the simulator (DemoSeed flags + -demoscreentime), cli
   checked: full and empty versions, top to bottom (screenshots/queue/knows-*.png). One page; tiles, follow-ups, why, things you told rilo, calendar, patterns, schedule sources and the last 5 suggestions all show. Edits live in the saved state (FlowCheck's save/reload check passes).
   fixed: "0 things you added yourself (edit them on the plan tab)" → "nothing you added yourself yet. add things on the plan tab."
 
-- [ ] Bug hunt: check-in + chat
+- [x] Bug hunt: check-in + chat
   done when: a full check-in goes question → follow-ups → "here's what i got" → done with no repeats, no parroting, chips only on matching questions, answers saved to What rilo knows; chat after that says "anything else on your mind?". Fields above the keyboard on SE.
+  checked: FlowCheck walks the check-in (bank of questions, each asked once, follow-ups from what you said, answers saved and back after reload); all pass. Shots: screenshots/queue/checkin-chat.png, talk-chat.png. The text bar is pinned to the bottom, so the keyboard pushes it up.
+  fixed: "yes" detection counted anything starting with "y" as yes ("yoga", "yesterday…") → now it reads the first word; new FlowCheck check.
+  not checked: typing a full conversation by hand (the simulator can't type for me), and SE size.
 
 - [ ] Bug hunt: big text + small screen
   done when: with the largest normal Dynamic Type size and on iPhone SE, no screen has cut-off or overlapping text (scroll or shrink where needed).

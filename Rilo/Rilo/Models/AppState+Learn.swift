@@ -297,8 +297,11 @@ extension AppState {
     }
 
     static func isYes(_ t: String) -> Bool {
-        let s = t.lowercased()
-        return s.hasPrefix("y") || s.contains("yeah") || s.contains("yep") || s.contains("sure") || s == "i do"
+        /* the first word decides ("yoga" or "yesterday…" isn't a yes) */
+        let s = t.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = s.split(whereSeparator: { !$0.isLetter }).first.map(String.init) ?? ""
+        let yes: Set<String> = ["y", "yes", "yeah", "yea", "ya", "yep", "yup", "sure", "ok", "okay", "definitely", "totally", "kinda", "sometimes"]
+        return yes.contains(first) || s.hasPrefix("i do") || s.hasPrefix("i can") || s.hasPrefix("of course")
     }
 
     /// the check-in is over for today: the 🌙 goes, the next one opens on
