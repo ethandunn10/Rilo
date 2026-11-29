@@ -45,10 +45,9 @@ extension HomeView {
 
             /* the nightly check-in: one small button, bottom right (moved here
                from the plan tab). Gone once today's check-in is done. */
-            if !state.checkedInToday {
-                CheckInPill(due: state.checkInDue, pro: state.hasPro) {
-                    state.go(state.hasPro ? .nightcheckin : .upgrade)
-                }
+            /* today's one question (🌙), gone once answered */
+            if state.dailyQuestionOpen {
+                DailyQuestionPill()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, 14 + 1.5)
                 .padding(.bottom, 14 + 1.5)

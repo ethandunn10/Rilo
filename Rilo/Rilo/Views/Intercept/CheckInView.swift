@@ -123,16 +123,58 @@ struct CheckInView: View {
 
     @ViewBuilder
     private func insteadStep(_ app: String) -> some View {
-        let idea = Profile.quickInstead(state.about, nth: nth)
+        let _ = state.followUpTick
         RiloView(skin: state.chosenRilo, mood: "coach", size: 190, motion: .jump, talks: true)
-        line("before you do. what about this:")
-        title(idea)
-            .id(idea)
-            .transition(.opacity)
-        Color.clear.frame(height: 6)
-        PillButton(title: "ok, i'll do that", fill: RC.greenDeep, textColor: .white,
-                   action: tap("ok, i'll do that") { state.checkInDidInstead(app, task: idea) })
-        textButton("i still need it", action: tap("i still need it") { state.insteadStillNeed() })
+        if let idea = Profile.quickInstead(state.about, nth: nth) {
+            /* only ever from their own hobbies and goals */
+            line("before you do. what about this:")
+            title(idea)
+                .id(idea)
+                .transition(.opacity)
+            Color.clear.frame(height: 6)
+            PillButton(title: "ok, i'll do that", fill: RC.greenDeep, textColor: .white,
+                       action: tap("ok, i'll do that") {
+                           state.suggestionAccepted(idea)
+                           state.checkInDidInstead(app, task: idea)
+                       })
+            textButton("i still need it", action: tap("i still need it") {
+                state.suggestionPassed(idea)
+                state.insteadStillNeed()
+            })
+        } else {
+            /* Rilo doesn't know enough to suggest anything: he asks */
+            title("what's something you'd rather be doing?")
+            HStack(spacing: 8) {
+                TextField("e.g. skating", text: $typed)
+                    .font(.fredoka(18, 600))
+                    .foregroundStyle(RC.ink)
+                    .submitLabel(.done)
+                    .onSubmit { addTyped() }
+                    .padding(.horizontal, 18)
+                    .frame(height: 50)
+                    .background(Capsule().fill(Color.white))
+                    .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
+                if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button(action: tap("add hobby") { addTyped() }) {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 50, height: 50)
+                            .background(Circle().fill(RC.greenDeep))
+                    }
+                    .buttonStyle(.tap)
+                    .accessibilityLabel("add")
+                }
+            }
+            textButton("i still need it", action: tap("i still need it") { state.insteadStillNeed() })
+        }
+    }
+
+    /// their answer becomes a hobby, and the suggestion comes from it
+    private func addTyped() {
+        let t = typed
+        typed = ""
+        state.addHobby(t)
     }
 
     // MARK: what for

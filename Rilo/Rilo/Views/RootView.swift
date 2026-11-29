@@ -4,6 +4,9 @@ import SwiftUI
 /// it draws on top, under the same conditions.
 struct RootView: View {
     @Environment(AppState.self) private var state
+
+    /// the tabs the session bar shows on
+    static let TABS: Set<Screen> = [.home, .plan, .progress, .you]
     @Environment(\.riloTheme) private var theme
 
     var body: some View {
@@ -14,6 +17,10 @@ struct RootView: View {
             theme.skyGradient.ignoresSafeArea()
 
             screenView(state.screen)
+                /* an open running: the session bar on every tab */
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if Self.TABS.contains(state.screen) { SessionBar() }
+                }
                 .id(state.screen)
                 /* the incoming screen runs on goTo's curve (pop-in 0.36s /
                    rise-back 0.34s); the outgoing one always eases in over
@@ -27,6 +34,9 @@ struct RootView: View {
             if state.loosenAsk != nil { BypassGuiltOverlay().zIndex(50) }
             if state.showTour { MeetRiloTourOverlay(screen: state.screen).zIndex(60) }
             if state.handoff { RiloHandoffOverlay().zIndex(70) }
+            #if DEBUG
+            if DemoSeed.arguments.contains("-reportprobe") { ReportProbeView().zIndex(99) }
+            #endif
         }
     }
 
@@ -50,13 +60,13 @@ struct RootView: View {
         case .matchapps: MatchAppsView()
         case .automation: AutomationSetupView()
         case .permission: PermissionView()
+        /* screen time estimate → goal → about you (the old hours guess,
+           "building your plan", your number, reality check and "rather"
+           steps are gone; a save from one lands on the estimate) */
+        case .hours, .crunching, .yournumber, .realitycheck, .rather: EstimateView()
+        case .goalpick: GoalPickView()
+        case .aboutyou: AboutYouView()
         case .notifyask: NotifyAskView()
-        /* real Screen Time: their real average + they pick the goal */
-        case .hours: if state.realScreenTime { GoalPickView() } else { HoursView() }
-        case .crunching: CrunchingView()
-        case .rather: RatherView()
-        case .yournumber: YourNumberView()
-        case .realitycheck: RealityCheckView()
         case .yourplan: YourPlanView()
         case .limitsonboard: LimitsView(onboarding: true)
         case .paywall, .upgrade: PaywallView()

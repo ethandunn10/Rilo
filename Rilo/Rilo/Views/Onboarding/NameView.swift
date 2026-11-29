@@ -13,7 +13,7 @@ struct NameView: View {
 
     /// real Screen Time asks for the permission before the picker
     private var after: Screen {
-        next == .pickapps && ScreenTime.isReal(state.screenTimeService) ? .permission : next
+        next == .pickapps ? .permission : next
     }
 
     private func onward() {

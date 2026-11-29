@@ -17,6 +17,8 @@ extension AppState {
         }
         /* the old Shortcuts / matching onboarding steps: on to the hours question */
         if saved.planChoice == nil && (s == .matchapps || s == .automation) { return .hours }
+        /* the old estimate / number / rather steps: on to the estimate */
+        if saved.planChoice == nil && [.crunching, .yournumber, .realitycheck, .rather].contains(s) { return .hours }
         return Screen.onboarding.contains(s) ? s : .home
     }
 

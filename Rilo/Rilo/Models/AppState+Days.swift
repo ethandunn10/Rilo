@@ -214,6 +214,9 @@ extension AppState {
         rather = []
         numberBeat = 0
         planRule = PlanRule()
+        /* what Rilo learned about them goes too */
+        SuggestFeedback.clearAll()
+        UserDefaults.standard.removeObject(forKey: "rilo.dailyQ")
         loosenAsk = nil
         handoff = false
         promise = nil

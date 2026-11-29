@@ -136,7 +136,8 @@ extension AppState {
                               minutes: Int(s.minutes.rounded()), startedAt: s.startedAt)
         }
         if !RiloLiveActivity.running { RiloLiveActivity.start(s, from: "app") }
-        if screen != .appopen { jump(to: .appopen) }
+        /* Rilo opens on Home like normal; the session bar on every tab
+           shows the countdown and leads to the timer screen */
     }
 
     /// The real shield's button → Rilo's notification → here. Same as the

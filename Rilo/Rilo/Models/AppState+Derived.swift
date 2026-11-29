@@ -27,6 +27,14 @@ extension AppState {
     func pctFor(_ app: String) -> Int? { breakdownApp(app)?.pct }
     func shareFor(_ app: String) -> Double { breakdownApp(app)?.share ?? 0 }
 
+    /// The open that's running right now, if one is: started, not yet
+    /// finished, time left. Drives the session bar on every tab.
+    func runningSession(now: Double = JS.nowMs) -> Session? {
+        let s = session
+        guard s.app != nil, s.kind != "always", s.startedAt > 0, finishedSessionAt != s.startedAt else { return nil }
+        return now < s.startedAt + s.cap * 60_000 ? s : nil
+    }
+
     /// days in the last 7 that came in under their goal (measured use)
     var daysUnderGoalThisWeek: Int { history.suffix(7).filter(\.hit).count }
     /// every day so far that came in under their goal

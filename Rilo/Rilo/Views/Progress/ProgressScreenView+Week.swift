@@ -46,7 +46,6 @@ struct ProgressWeekCard: View {
     private var kept: [Checkin] { state.checkins.filter { $0.gone != nil } }
 
     var body: some View {
-        let back = state.back
         let bars = weekBars
         /* the tallest bar sets the scale, so a bad day doesn't clip */
         let tallest = max(Double(state.goalMins), bars.map(\.mins).max() ?? 0, 1)

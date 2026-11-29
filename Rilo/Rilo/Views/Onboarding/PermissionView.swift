@@ -26,7 +26,7 @@ struct PermissionView: View {
             GeometryReader { geo in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 16) {
-                        BackButton { state.goTo(real ? .name : .pickapps, dir: .back) }
+                        BackButton { state.goTo(.name, dir: .back) }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         RiloView(skin: AppState.OG_SKIN, mood: denied ? "letdown" : "coach",
                                  size: 190, talks: true)

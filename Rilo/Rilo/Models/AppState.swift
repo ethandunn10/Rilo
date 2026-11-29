@@ -143,6 +143,9 @@ final class AppState {
     @ObservationIgnored var holdSessionScreen = false
     /// the minutes the open that just started got
     var openMinutes = 0
+    /// bumps when something saved outside the observed state changes
+    /// (suggestion feedback, the daily question), so Home redraws
+    var followUpTick = 0
     var breatheWait: Int = Limits.WAIT_NORMAL
     var breatheStartedAt: Double = 0
     /// the session (by its start) already charged (AppState+Sessions)

@@ -8,7 +8,7 @@ extension AppState {
     func permissionAllow() {
         screenTime = true
         track("screentime", "allowed")
-        go(.hours)
+        go(.notifyask)
         /* Phase 8: the real Screen Time prompt (the demo just says yes) */
         requestScreenTimeAuth()
         /* Phase 7: the one moment we ask for notifications — right after
@@ -52,10 +52,24 @@ extension AppState {
     /// and reality-check screens were built from the old hours guess; their
     /// real versions are on GoalPickView, so it goes on to "rather".
     func goalPicked(_ hours: Double) {
-        time = TimeGoal(now: 0, goal: hours)
+        time = TimeGoal(now: time.now, goal: hours)
         track("goal", "picked \(GoalStepper.fmtHours(hours))")
         RiloShared.goalMins = hours * 60
-        go(.rather)
+        go(.aboutyou)
+    }
+
+    /// "about how much screen time a day?": their own estimate (the top of
+    /// the goal slider; Rilo suggests about half of it)
+    func estimatePicked(_ hours: Double) {
+        time = TimeGoal(now: hours, goal: time.goal)
+        track("estimate", GoalStepper.fmtHours(hours))
+        go(.goalpick)
+    }
+
+    /// the three "about you" questions are done: the plan
+    func aboutDone() {
+        track("about", "\(Profile.pickedHobbies(about).count) hobbies, \(Profile.pickedGoals(about).count) goals")
+        go(.yourplan)
     }
 
     func hoursAnswered(_ hours: Double) {

@@ -48,8 +48,12 @@ enum FlowCheck {
         state.startOver()
         await settle()
 
-        // MARK: onboarding, with back from every step
+        // MARK: onboarding, start to finish, with back from every step
+        // welcome → name → screen time → notifications → pick apps →
+        // estimate → goal → about you (hobbies, goals, scroll times) → plan
         lines.append("— onboarding")
+        ok("the order", Array(Screen.onboarding.prefix(9)) == [.welcome, .name, .permission, .notifyask, .pickapps,
+                                                               .hours, .goalpick, .aboutyou, .yourplan])
         at("starts on welcome", .welcome)
         state.go(.name); await settle()
         at("welcome → name", .name)
@@ -57,82 +61,53 @@ enum FlowCheck {
         at("name back → welcome", .welcome)
         state.go(.name); await settle()
         state.name = "Tester"
-        state.go(.pickapps); await settle()
-        at("name → pick apps", .pickapps)
-        state.goTo(.name, dir: .back); await settle()
-        ok("pick apps back → name, name kept", state.screen == .name && state.name == "Tester")
-        state.go(.pickapps); await settle()
-        if FeatureFlags.PAYMENTS {
-            state.apps = PickedApps(on: ["tiktok": true, "instagram": true, "youtube": true], extra: [])
-            ok("three apps picked", state.tracked.count == 3, "\(state.tracked)")
-        } else {
-            /* free v1: no 3-app cap, all five are watched */
-            state.apps = PickedApps(on: ["tiktok": true, "instagram": true, "youtube": true,
-                                         "snapchat": true, "x": true], extra: [])
-            ok("five apps picked (free v1, no cap)", state.tracked.count == 5, "\(state.tracked)")
-            ok("all five watched (free v1)", state.watched.count == 5, "\(state.watched)")
-        }
         state.go(.permission); await settle()
-        at("pick apps → permission", .permission)
-        state.goTo(.pickapps, dir: .back); await settle()
-        at("permission back → pick apps", .pickapps)
+        at("name → screen time permission", .permission)
+        state.goTo(.name, dir: .back); await settle()
+        ok("permission back → name, name kept", state.screen == .name && state.name == "Tester")
         state.go(.permission); await settle()
         state.permissionDeny()
         ok("don't allow stays on permission", state.screen == .permission && state.screenTime == false)
         state.permissionTriedAgain()
         ok("try again remembered", state.triedAgain)
         state.permissionAllow(); await settle()
-        ok("allow → hours", state.screen == .hours && state.screenTime == true)
-        state.hoursAnswered(6); await settle()
-        ok("hours → crunching, answer kept", state.screen == .crunching && state.time.now == 6)
-        state.crunchingDone(); await settle()
-        at("crunching → your number, from the top", .yournumber)
-        ok("number starts on beat 0", state.numberBeat == 0)
-        ok("crunching built the baseline", state.breakdown != nil && state.time.now > 0 && state.time.goal >= 1)
-        ok("baseline is what they said (6h)", state.time.now == 6 && state.breakdown?.total == 360)
-        ok("starting goal is half of it (3h)", state.time.goal == 3)
-        if let b = state.breakdown, let first = b.apps.first {
-            ok("per-app split is even", b.apps.allSatisfy { abs($0.mins - first.mins) < 0.01 } && b.other == 0,
-               "\(b.apps.map(\.mins))")
-        }
-        state.numberBeat = 2
-        /* YourNumber's back: a beat back, then the hours question */
-        state.numberBeat -= 1
-        ok("number back → the beat before", state.screen == .yournumber && state.numberBeat == 1)
-        state.numberBeat = 0
+        ok("allow → notifications", state.screen == .notifyask && state.screenTime == true)
+        state.go(.pickapps); await settle()
+        at("notifications → pick apps", .pickapps)
+        state.apps = PickedApps(on: ["tiktok": true, "instagram": true, "youtube": true,
+                                     "snapchat": true, "x": true], extra: [])
+        ok("five apps picked (free v1, no cap)", state.tracked.count == 5, "\(state.tracked)")
+        state.pickAppsDoneReal(); await settle()
+        at("pick apps → screen time estimate", .hours)
+        state.estimatePicked(5); await settle()
+        ok("estimate → goal, their answer kept", state.screen == .goalpick && state.time.now == 5)
         state.goTo(.hours, dir: .back); await settle()
-        ok("number back on beat 0 → hours", state.screen == .hours)
-        state.goTo(.yournumber); await settle()
-        state.numberBeat = 2
-        state.go(.realitycheck); await settle()
-        at("your number → reality check", .realitycheck)
-        state.go(.rather); await settle()
-        at("reality check → rather", .rather)
-        state.goTo(.pickapps, dir: .back); await settle()
-        ok("pick apps kept", state.screen == .pickapps
-           && state.tracked.count == (FeatureFlags.PAYMENTS ? 3 : 5))
-        state.goTo(.rather); await settle()
-        state.rather = ["gym", "studying"]
-        state.ratherContinue(); await settle()
-        ok("rather → your plan", state.screen == .yourplan)
-        ok("rather built rilo's limits", !state.appSettings.isEmpty && state.limitMode == "rilo")
-        ok("rather folded into about", !state.profileList("hobby").isEmpty)
-        state.goTo(.rather, dir: .back); await settle()
-        ok("plan back → rather, picks kept", state.screen == .rather && state.rather == ["gym", "studying"])
+        at("goal back → estimate", .hours)
+        state.estimatePicked(7); await settle()
+        state.goalPicked(3); await settle()
+        ok("goal → about you, THEIR goal (3h of 7h)", state.screen == .aboutyou && state.time.goal == 3 && state.time.now == 7)
+        ok("nothing picked for them yet", Profile.pickedHobbies(state.about).isEmpty && Profile.pickedGoals(state.about).isEmpty)
+        ok("no suggestion without their picks", Profile.quickInstead(state.about) == nil)
+        for h in ["basketball", "drawing"] { state.about.on[h] = true }
+        state.addAbout("Fishing", goal: false)
+        state.addAbout("make varsity", goal: true)
+        state.about.scrollWhen = ["afterschool"]
+        ok("about you: 3 hobbies (one their own), 1 goal, scroll times",
+           Profile.pickedHobbies(state.about).count == 3 && state.about.extra.hobby.contains("fishing")
+           && Profile.pickedGoals(state.about) == ["make varsity"] && state.about.scrollWhen == ["afterschool"])
+        let ideas = (Profile.pickedHobbies(state.about) + Profile.pickedGoals(state.about)).map(Profile.instead(for:))
+        ok("suggestions only from their picks", (0..<4).allSatisfy { ideas.contains(Profile.quickInstead(state.about, nth: $0) ?? "") })
+        ok("their own hobby gets a suggestion", ideas.contains("go do some fishing for 10 min?"))
+        state.aboutDone(); await settle()
+        at("about you → plan", .yourplan)
+        if !state.planRule.chosen { state.applyPlanRule(state.recommendedRule) }
+        ok("plan: open limit by default, apps limited",
+           state.planRule.kind == "opens" && state.tracked.allSatisfy { state.settingOf($0).mode == .limited })
+        state.goTo(.aboutyou, dir: .back); await settle()
+        at("plan back → about you", .aboutyou)
         state.go(.yourplan); await settle()
-        let goalBefore = state.goalMins
-        var t = state.time; t.goal += 0.5
-        state.yourPlanSetTime(t)
-        ok("goal stepper moves the goal", state.goalMins == goalBefore + 30)
-        ok("limits refit the goal", !state.check.over, "allows \(state.check.allows) goal \(state.goalMins)")
         state.go(.limitsonboard); await settle()
-        at("edit → limits (onboarding)", .limitsonboard)
-        if let app = state.tracked.first {
-            var s = state.settingOf(app)
-            s.mode = .free
-            state.setAppSetting(app, s)
-            ok("loosening in onboarding is instant, no ask", state.loosenAsk == nil && state.settingOf(app).mode == .free)
-        }
+        at("open limit's edit → limits", .limitsonboard)
         state.goTo(.yourplan, dir: .back); await settle()
         at("limits back → your plan", .yourplan)
         if FeatureFlags.PAYMENTS {
@@ -499,7 +474,8 @@ enum FlowCheck {
         state.openFromRecentShield(); await settle()
         at("a shield over 10 min ago → stays home", .home)
         /* the instead */
-        ok("rilo has something to do instead", !Profile.quickInstead(state.about).isEmpty)
+        ok("rilo's suggestion comes from their own picks", Profile.quickInstead(state.about).map { idea in
+            (Profile.pickedHobbies(state.about) + Profile.pickedGoals(state.about)).map(Profile.instead(for:)).contains(idea) } ?? true)
         state.checkIn(shieldApp, via: "flowcheck"); await settle()
         let xpI = state.xp
         state.checkInDidInstead(shieldApp, task: "test"); await settle()
@@ -663,7 +639,7 @@ enum FlowCheck {
         let screen0 = state.screen
         state.goalPicked(1.5); await settle()
         ok("the goal is the one they picked (no halving)", state.time.goal == 1.5 && state.goalMins == 90
-           && RiloShared.goalMins == 90 && state.screen == .rather)
+           && RiloShared.goalMins == 90 && state.screen == .aboutyou)
         state.goTo(screen0); await settle()
         RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
         RiloShared.noteDailyUsed(45)
@@ -673,8 +649,56 @@ enum FlowCheck {
         ok("week bar labels are real weekdays (today is the last bar)",
            ProgressWeekCard.dayIndex(6) == Addons.dayIndexOf(Date()))
 
+        /* round 6: learning about them, all on the phone */
+        lines.append("— learning")
+        SuggestFeedback.clearAll()
+        state.about = About(on: ["basketball": true, "drawing": true, "reading": true])
+        let first = Profile.quickInstead(state.about) ?? ""
+        state.suggestionAccepted(first)
+        ok("'did you do it?' waits a while", state.followUpDue() == nil
+           && state.followUpDue(now: JS.nowMs + SuggestFeedback.ASK_AFTER_MS + 1000)?.text == first)
+        SuggestFeedback.pending = SuggestFeedback.Pending(text: first, at: 0)
+        state.answerFollowUp(did: false)
+        ok("👎 drops it, another one leads", Profile.quickInstead(state.about) != first && SuggestFeedback.pending == nil)
+        let liked = Profile.instead(for: "reading")
+        SuggestFeedback.record(liked, done: true)
+        ok("👍 done ones lead", Profile.quickInstead(state.about) == liked)
+        UserDefaults.standard.removeObject(forKey: "rilo.dailyQ")
+        let q = state.dailyQuestion
+        state.answerDailyQuestion("pottery and Climbing")
+        let added = q.goal ? Profile.pickedGoals(state.about) : Profile.pickedHobbies(state.about)
+        ok("daily question: answers become \(q.goal ? "goals" : "hobbies"), once a day",
+           added.contains("pottery") && added.contains("climbing") && state.dailyQuestionDone)
+        /* patterns: 3 "bored" unlocks after school → a pattern from 2pm */
+        let saved = state.checkins
+        let cal = Calendar.current
+        state.checkins = (0..<3).map { i in
+            let d = cal.date(bySettingHour: 15, minute: 10 * i, second: 0, of: Date().addingTimeInterval(-86_400 * Double(i))) ?? Date()
+            return Checkin(app: "tiktok", reason: "bored", why: "bored", promised: 10, length: "full", cost: 1,
+                           at: d.timeIntervalSince1970 * 1000, date: state.dateKey)
+        }
+        ok("pattern: mostly bored after school", state.scrollPattern?.label == "after school" && state.scrollPattern?.reason == "bored")
+        let noon = cal.date(bySettingHour: 12, minute: 30, second: 0, of: Date()) ?? Date()
+        let evening = cal.date(bySettingHour: 19, minute: 0, second: 0, of: Date()) ?? Date()
+        ok("pattern shows on Home before 2pm, not after", state.patternDue(now: noon) != nil && state.patternDue(now: evening) == nil)
+        state.checkins = saved
+        SuggestFeedback.clearAll()
+
+        /* round 6: a running open doesn't trap them */
+        lines.append("— session bar")
+        let barApp = state.tracked.first ?? "tiktok"
+        state.session = Session(app: barApp, cap: 10, carried: 0, charged: 0, kind: "open", minutes: 10,
+                                startedAt: JS.nowMs - 60_000)
+        state.finishedSessionAt = 0
+        ok("a running open shows in the bar", state.runningSession()?.app == barApp)
+        state.goTo(.home); await settle()
+        state.showRunningShieldSession()
+        ok("opening rilo mid-open stays on home", state.screen == .home)
+        ok("bar is gone once time's up", state.runningSession(now: JS.nowMs + 10 * 60_000) == nil)
+        state.finishSession(barApp, minutesUsed: 1, goHome: false); await settle()
+        ok("relock → bar gone, still on home", state.runningSession() == nil && state.screen == .home)
+
         /* the reality check */
-        ok("reality check: 4h a day → 15 years", RealityCheckView.fmtYears(RealityCheckView.years(hoursPerDay: 4)) == "15")
 
         // MARK: start over, free path, brand-new empty account
         lines.append("— start over")

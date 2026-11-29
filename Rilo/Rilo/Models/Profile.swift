@@ -125,13 +125,36 @@ nonisolated enum Profile {
         "spend time with family": "go hang with your family for a bit?",
     ]
 
-    static func quickInstead(_ about: About?, nth: Int = 0) -> String {
-        let goals = (GOALS + (about?.extra.goal ?? [])).filter { about?.on[$0] == true }
-        let picks = pickedHobbies(about) + goals
-        guard !picks.isEmpty else { return "go outside for 10 min instead?" }
-        let pick = picks[((nth % picks.count) + picks.count) % picks.count]
-        /* a hobby they typed themselves */
-        return QUICK_INSTEAD[pick] ?? "go do some \(pick.lowercased()) for 10 min?"
+    /// when they scroll the most (onboarding and You ▸ what rilo knows)
+    static let SCROLL_TIMES: [(id: String, label: String)] = [
+        ("morning", "morning"), ("afterschool", "after school"), ("bedtime", "bedtime"), ("latenight", "late night"),
+    ]
+
+    /// everything they picked or typed that Rilo can suggest from
+    static func pickedGoals(_ about: About?) -> [String] {
+        (GOALS + (about?.extra.goal ?? [])).filter { about?.on[$0] == true }
+    }
+
+    /// "go shoot around for 10 min?" for one of their own hobbies / goals
+    static func instead(for pick: String) -> String {
+        QUICK_INSTEAD[pick] ?? "go do some \(pick.lowercased()) for 10 min?"
+    }
+
+    /// The unlock flow's / Home's one thing to do instead. ONLY from their
+    /// own hobbies and goals, the ones they liked or did ranked first and
+    /// the ones they skipped last (SuggestFeedback). nil = Rilo doesn't know
+    /// enough: he asks "what's something you'd rather be doing?".
+    static func quickInstead(_ about: About?, nth: Int = 0) -> String? {
+        let picks = pickedHobbies(about) + pickedGoals(about)
+        guard !picks.isEmpty else { return nil }
+        let ideas = picks.map(instead(for:))
+        let ranked = ideas.enumerated()
+            .sorted { a, b in
+                let sa = SuggestFeedback.score(a.element), sb = SuggestFeedback.score(b.element)
+                return sa != sb ? sa > sb : a.offset < b.offset
+            }
+            .map(\.element)
+        return ranked[((nth % ranked.count) + ranked.count) % ranked.count]
     }
 
     static let CREATOR_ANSWERS = [

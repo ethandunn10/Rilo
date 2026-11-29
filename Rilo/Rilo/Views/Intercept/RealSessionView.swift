@@ -18,6 +18,9 @@ struct RealSessionView: View {
         ZStack {
             SkyView(hills: .low)
             VStack(spacing: 20) {
+                /* back to the app, the timer keeps running (swipe down works too) */
+                BackButton { state.go(.home, dir: .back) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 AppPill(app: app)
 
@@ -47,6 +50,9 @@ struct RealSessionView: View {
             .padding(.top, WebLayout.top(40))
             .padding(.bottom, WebLayout.bottom(34))
         }
+        .gesture(DragGesture(minimumDistance: 30).onEnded { g in
+            if g.translation.height > 120 && abs(g.translation.width) < 80 { state.go(.home, dir: .back) }
+        })
     }
 
     private func usedMins(_ s: Session, now: Date = Date()) -> Double {

@@ -114,6 +114,11 @@ enum DemoSeed {
         if arguments.contains("-settingscheck") {
             Task { @MainActor in await SettingsCheck.run(state) }
         }
+        /* -sessionbar: an open running (the session bar on every tab) */
+        if arguments.contains("-sessionbar"), let app = state.tracked.first {
+            state.session = Session(app: app, cap: 10, carried: 0, charged: 0, kind: "open", minutes: 10,
+                                    startedAt: JS.nowMs - 78_000)
+        }
         /* -unlockwalk: the real unlock screens, step by step (UnlockWalk) */
         if arguments.contains("-unlockwalk") {
             Task { @MainActor in await UnlockWalk.run(state) }

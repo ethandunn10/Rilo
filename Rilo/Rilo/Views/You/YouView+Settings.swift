@@ -36,7 +36,7 @@ extension YouView {
     // MARK: when they scroll (the day-4 question's own options)
 
     private var scrollWhenCard: some View {
-        let options = FirstWeek.ASKS.first { $0.id == "scroll" }?.options ?? []
+        let options = Profile.SCROLL_TIMES
         let picked = state.about.scrollWhen ?? []
         return VStack(alignment: .leading, spacing: 10) {
             Text("when you scroll the most")
@@ -91,6 +91,7 @@ extension YouView {
                     .frame(minHeight: 44)
                     /* phone-testing logs: Debug builds only */
                     #if DEBUG
+                    ReportProbeLink()
                     if let log = RiloShared.liveActivityLog {
                         Text("live activity: \(log)")
                             .font(.inter(12, 600))

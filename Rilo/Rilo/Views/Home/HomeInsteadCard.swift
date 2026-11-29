@@ -1,0 +1,129 @@
+import SwiftUI
+
+/// Home's "do this instead" card, from what Rilo really knows about them:
+///   1. "did you do it?" 👍 / 👎 for the last suggestion they said ok to
+///      (once, the next time they're in Rilo after a while)
+///   2. before the time they usually reach for their apps (their unlock
+///      reasons + times): "you usually open apps after school, mostly
+///      bored. before then: …"
+///   3. one thing from THEIR hobbies / goals (liked ones first)
+///   4. nothing to go on: "what's something you'd rather be doing?"
+struct HomeInsteadCard: View {
+    @Environment(AppState.self) private var state
+    @State private var typed = ""
+
+    var body: some View {
+        let _ = state.followUpTick
+        let idea = Profile.quickInstead(state.about)
+        Group {
+            if let f = state.followUpDue() {
+                followUp(f.text)
+            } else if let p = state.patternDue(), let idea {
+                card(label: "BEFORE \(p.label.uppercased())",
+                     title: idea,
+                     note: "you usually reach for your apps \(p.label), mostly \"\(p.reason)\".")
+            } else if let idea {
+                card(label: "DO THIS INSTEAD", title: idea, note: nil)
+            } else {
+                ask
+            }
+        }
+        .homeCard()
+    }
+
+    private func card(label: String, title: String, note: String?) -> some View {
+        Button { state.go(.plan) } label: {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(label)
+                        .font(.inter(11.5, 700))
+                        .tracking(11.5 * 0.08)
+                        .foregroundStyle(Color(hex: "#52715A"))
+                    Text(title)
+                        .font(.fredoka(20, 600))
+                        .foregroundStyle(RC.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let note {
+                        Text(note)
+                            .font(.fredoka(14, 500))
+                            .foregroundStyle(RC.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Color(hex: "#1F6B2E"))
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.tap)
+    }
+
+    private func followUp(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("DID YOU DO IT?")
+                .font(.inter(11.5, 700))
+                .tracking(11.5 * 0.08)
+                .foregroundStyle(Color(hex: "#52715A"))
+            Text(text)
+                .font(.fredoka(19, 600))
+                .foregroundStyle(RC.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                thumb("👍", "yes, did it") { state.answerFollowUp(did: true) }
+                thumb("👎", "no, didn't") { state.answerFollowUp(did: false) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func thumb(_ emoji: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(emoji)
+                .font(.system(size: 26))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Capsule().fill(Color.white))
+                .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
+        }
+        .buttonStyle(.tap)
+        .accessibilityLabel(label)
+    }
+
+    private var ask: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("what's something you'd rather be doing?")
+                .font(.fredoka(19, 600))
+                .foregroundStyle(RC.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                TextField("e.g. skating", text: $typed)
+                    .font(.fredoka(17, 600))
+                    .submitLabel(.done)
+                    .onSubmit(add)
+                    .padding(.horizontal, 16)
+                    .frame(height: 46)
+                    .background(Capsule().fill(Color.white))
+                    .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
+                if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button(action: add) {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(Circle().fill(RC.greenDeep))
+                    }
+                    .buttonStyle(.tap)
+                    .accessibilityLabel("add")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func add() {
+        state.addHobby(typed)
+        typed = ""
+    }
+}

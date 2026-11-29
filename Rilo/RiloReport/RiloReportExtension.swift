@@ -2,6 +2,11 @@ import DeviceActivity
 import SwiftUI
 import CoreText
 import ExtensionFoundation
+import os
+
+/// what the extension does, in Console / Xcode (subsystem com.ethandunn.Rilo,
+/// category "report"): every scene it's asked for, and what it read
+nonisolated let reportLog = Logger(subsystem: "com.ethandunn.Rilo", category: "report")
 
 /// Target: RiloReport (Device Activity Report Extension),
 /// bundle ID com.ethandunn.Rilo.RiloReport.
@@ -16,8 +21,9 @@ import ExtensionFoundation
 ///                       what that is in days a year and years of life, and
 ///                       Rilo's suggestion (about half)
 ///
-/// No data from iOS yet (new install, or iOS still collecting): "screen
-/// time loads in a few minutes", never a blank box.
+/// No data from iOS (App & Website Activity off, or a brand-new phone):
+/// "no screen time from iphone yet" and what to check, never a blank box
+/// and never the app's "loading" words.
 @main
 struct RiloReportExtension: DeviceActivityReportExtension {
     init() {
@@ -32,6 +38,8 @@ struct RiloReportExtension: DeviceActivityReportExtension {
     var body: some DeviceActivityReportScene {
         TotalTodayReport { TotalTodayView(today: $0) }
         WeekAverageReport { WeekAverageView(week: $0) }
+        ProbeReport { ProbeView(text: $0) }
+        WeekHintReport { WeekHintView(week: $0) }
     }
 }
 
@@ -39,6 +47,10 @@ extension DeviceActivityReport.Context {
     /// the same names Rilo asks for (RiloReportContext in HomeView+Cards)
     static let totalToday = Self("rilo.totalToday")
     static let weekAverage = Self("rilo.weekAverage")
+    /// onboarding's one-line hint under "about how much screen time a day?"
+    static let weekHint = Self("rilo.weekHint")
+    /// plain text, no custom fonts: proves the extension runs at all
+    static let probe = Self("rilo.probe")
 }
 
 // MARK: - reading iOS's numbers
@@ -83,8 +95,10 @@ nonisolated struct TotalTodayReport: DeviceActivityReportScene {
     let content: (TotalToday) -> TotalTodayView
 
     func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> TotalToday {
+        reportLog.notice("totalToday: asked")
         let days = await Read.secondsByDay(data)
         let total = days.values.reduce(0, +)
+        reportLog.notice("totalToday: \(days.count, privacy: .public) days, \(Int(total / 60), privacy: .public) min")
         return TotalToday(minutes: days.isEmpty ? nil : total / 60, goal: Read.goal)
     }
 }
@@ -99,6 +113,64 @@ nonisolated struct WeekAverageReport: DeviceActivityReportScene {
         let days = await Read.secondsByDay(data).filter { $0.value > 0 }
         guard !days.isEmpty else { return WeekAverage(dailyMinutes: nil, days: 0) }
         return WeekAverage(dailyMinutes: days.values.reduce(0, +) / 60 / Double(days.count), days: days.count)
+    }
+}
+
+nonisolated struct WeekHintReport: DeviceActivityReportScene {
+    let context: DeviceActivityReport.Context = .weekHint
+    let content: (WeekAverage) -> WeekHintView
+
+    func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> WeekAverage {
+        reportLog.notice("weekHint: asked")
+        let days = await Read.secondsByDay(data).filter { $0.value > 0 }
+        guard !days.isEmpty else { return WeekAverage(dailyMinutes: nil, days: 0) }
+        return WeekAverage(dailyMinutes: days.values.reduce(0, +) / 60 / Double(days.count), days: days.count)
+    }
+}
+
+/// "iphone says ~3h 40m a day" (rounded to 10 minutes: it's a hint)
+struct WeekHintView: View {
+    let week: WeekAverage
+    var body: some View {
+        Group {
+            if let avg = week.dailyMinutes {
+                Text("iphone says ~\(Look.fmt((avg / 10).rounded() * 10)) a day")
+                    .font(Look.fredoka(17, 700))
+                    .foregroundStyle(Look.greenDeep)
+            } else {
+                Text("no screen time from iphone yet")
+                    .font(Look.fredoka(15, 600))
+                    .foregroundStyle(Look.ink2)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Look.card)
+    }
+}
+
+nonisolated struct ProbeReport: DeviceActivityReportScene {
+    let context: DeviceActivityReport.Context = .probe
+    let content: (String) -> ProbeView
+
+    func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> String {
+        reportLog.notice("probe: asked")
+        let start = Date()
+        let days = await Read.secondsByDay(data)
+        let mins = Int(days.values.reduce(0, +) / 60)
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        reportLog.notice("probe: \(days.count, privacy: .public) days, \(mins, privacy: .public) min in \(ms, privacy: .public) ms")
+        return "report ok · \(days.count) day(s) · \(mins) min · \(ms) ms"
+    }
+}
+
+struct ProbeView: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.black)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.yellow)
     }
 }
 
@@ -125,13 +197,23 @@ nonisolated enum Look {
 }
 
 /// "screen time loads in a few minutes", instead of an empty box
-struct LoadingNote: View {
+struct NoDataNote: View {
+    /* iOS answered, with nothing for this time. Said plainly (it used to
+       read "loads in a few minutes", the same words as the app's waiting
+       text, so a working extension with no data looked like loading
+       forever). The usual reason: App & Website Activity is off. */
     var body: some View {
-        Text("screen time loads in a few minutes")
-            .font(Look.fredoka(17, 600))
-            .foregroundStyle(Look.ink2)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(Look.card)
+        VStack(alignment: .leading, spacing: 2) {
+            Text("no screen time from iphone yet")
+                .font(Look.fredoka(17, 700))
+                .foregroundStyle(Look.ink)
+            Text("check settings ▸ screen time ▸ app & website activity is on.")
+                .font(Look.fredoka(13, 600))
+                .foregroundStyle(Look.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Look.card)
     }
 }
 
@@ -169,7 +251,7 @@ struct TotalTodayView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(Look.fmt(used)) of \(Look.fmt(goal)) on your phone today")
         } else {
-            LoadingNote()
+            NoDataNote()
         }
     }
 }
@@ -209,7 +291,7 @@ struct WeekAverageView: View {
             .background(Look.card)
             .accessibilityElement(children: .combine)
         } else {
-            LoadingNote()
+            NoDataNote()
                 .multilineTextAlignment(.center)
         }
     }

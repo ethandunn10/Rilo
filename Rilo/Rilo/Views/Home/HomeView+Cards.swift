@@ -15,14 +15,7 @@ extension HomeView {
     /// the number). Without it, the locked-apps card below.
     @ViewBuilder var scoreCard: some View {
         if state.realScreenTime && RiloReportContext.installed {
-            ZStack(alignment: .leading) {
-                /* behind the report: if iOS hasn't drawn it yet, this shows
-                   instead of an empty box (the report covers it when it's in) */
-                Text("screen time loads in a few minutes")
-                    .font(.fredoka(17, 600))
-                    .foregroundStyle(RC.ink2)
-                DeviceActivityReport(RiloReportContext.totalToday, filter: RiloReportContext.today)
-            }
+            ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
                 .frame(height: 64)
                 .homeCard()
                 .tourTarget("score", radius: 22)
@@ -78,30 +71,9 @@ extension HomeView {
     // MARK: 3. one thing to do instead of picking the phone back up
 
     var nextCard: some View {
-        Button { state.go(.plan) } label: {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("DO THIS INSTEAD")
-                        .font(.inter(11.5, 700))
-                        .tracking(11.5 * 0.08)
-                        .foregroundStyle(Color(hex: "#52715A"))
-                    Text(Profile.suggestion(state.about).task)
-                        .font(.fredoka(20, 600))
-                        .foregroundStyle(RC.ink)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                SVGPath("M9 5 L16 12 L9 19")
-                    .stroke(Color(hex: "#1F6B2E"), style: .svg(2.5))
-                    .frame(width: 20, height: 20)
-                    .accessibilityHidden(true)
-            }
-            .homeCard()
-        }
-        .buttonStyle(.tap)
-        .tourTarget("next", radius: 22)
-        .rise(0.18, distance: 14, duration: 0.5)
+        HomeInsteadCard()
+            .tourTarget("next", radius: 22)
+            .rise(0.18, distance: 14, duration: 0.5)
     }
 
     // MARK: 4. their apps, with the opens they have left on each
@@ -164,6 +136,8 @@ enum RiloReportContext {
     /// the same names the extension answers to
     static let totalToday = DeviceActivityReport.Context("rilo.totalToday")
     static let weekAverage = DeviceActivityReport.Context("rilo.weekAverage")
+    static let probe = DeviceActivityReport.Context("rilo.probe")
+    static let weekHint = DeviceActivityReport.Context("rilo.weekHint")
 
     /// the last 7 days (today included), all apps, this iPhone
     static var lastWeek: DeviceActivityFilter {
@@ -182,6 +156,17 @@ enum RiloReportContext {
         return DeviceActivityFilter(segment: .daily(during: DateInterval(start: start, end: end)),
                                     users: .all, devices: .init([.iPhone]))
     }
+
+    /// Why iOS won't run the extension on this phone, if it won't: the
+    /// extension needs a newer iOS than the phone has (its minimum is a
+    /// setting on the RiloReport target in Xcode). nil = it can run.
+    static let cantRun: String? = {
+        let url = Bundle.main.bundleURL.appendingPathComponent("Extensions/RiloReport.appex")
+        guard let need = Bundle(url: url)?.object(forInfoDictionaryKey: "MinimumOSVersion") as? String else { return nil }
+        let have = UIDevice.current.systemVersion
+        guard have.compare(need, options: .numeric) == .orderedAscending else { return nil }
+        return "screen time needs iOS \(need) here (this phone has \(have)). set RiloReport's minimum to the app's in Xcode."
+    }()
 
     /// the extension is inside Rilo.app. Xcode made RiloReport an
     /// ExtensionKit extension, which lives in Rilo.app/Extensions (not

@@ -21,7 +21,7 @@ struct PickAppsView: View {
 
             VStack(spacing: 14) {
                 Dots(active: 3)
-                BackButton { state.goTo(.name, dir: .back) }
+                BackButton { state.goTo(.notifyask, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 /* everything above the pinned button scrolls */
@@ -56,8 +56,8 @@ struct PickAppsView: View {
                 }
                 .padding(.horizontal, -4)
 
-                Button { real ? state.pickAppsDoneReal() : state.go(.permission) } label: {
-                    Text(real ? "continue" : "turn on screen time")
+                Button { state.pickAppsDoneReal() } label: {
+                    Text("continue")
                         .font(.fredoka(20, 600))
                         .foregroundStyle(picked ? RC.ink : RC.ink.opacity(0.45))
                         .frame(maxWidth: .infinity)
@@ -67,14 +67,6 @@ struct PickAppsView: View {
                 }
                 .buttonStyle(.tap(0.97))
                 .disabled(!picked)
-                if real {
-                    /* the notification prompt comes up on "continue": say why first */
-                    Text("next, allow notifications so rilo can check in when you open these apps.")
-                        .font(.inter(14, 600))
-                        .foregroundStyle(RC.ink2)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
             .padding(.top, WebLayout.top(56))
             .padding(.horizontal, 24)
