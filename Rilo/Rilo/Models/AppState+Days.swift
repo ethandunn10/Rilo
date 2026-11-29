@@ -6,8 +6,8 @@ extension AppState {
     // MARK: ending a day — the only place day XP is handed out
 
     func endDay(forceOver: Bool = false) {
-        let goal = Double(goalMins)
-        let used = forceOver ? goal + 45 : usedTotalToday
+        let goal = Double(appsGoalMins)
+        let used = forceOver ? goal + 45 : usedOn(day.date)
         let res = Plan.dayXp(used: used, goal: goal, streak: streak)
         let finished = stepFinished
 
@@ -71,7 +71,7 @@ extension AppState {
 
     /// Seven clean days in one tap, so a tester can see a week clear.
     func runWeek() {
-        let goal = Double(goalMins)
+        let goal = Double(appsGoalMins)
         let finished = stepFinished
         var st = streak
         var gained = 0
@@ -161,8 +161,9 @@ extension AppState {
             school.to = w.to
         }
         if id == "scroll" { about.scrollWhen = values }
-        if id == "hobbies" { about.extra.hobby = Rather.uniq(about.extra.hobby + values) }
-        if id == "goal" { about.extra.goal = Rather.uniq(about.extra.goal + values) }
+        /* into what rilo knows (shown, editable, used for ideas) */
+        if id == "hobbies" { for v in values { addAbout(v, goal: false) } }
+        if id == "goal" { for v in values { addAbout(v, goal: true) } }
         drip = FirstWeek.markAsked(drip, id)
         track("firstweek", "\(id) · \(values.isEmpty ? "answered" : values.joined(separator: ", "))")
     }

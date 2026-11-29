@@ -10,8 +10,15 @@ extension AppState {
     var dateKey: String { Storage.today() }
     /// the baseline (hours on now, 5h if they never said), in minutes
     var startMins: Int { Plan.hoursToMins(time.now != 0 ? time.now : 5) }
-    /// the goal is one number they set; it never locks anything
+    /// the goal is one number they set: TOTAL screen time
     var goalMins: Int { Plan.hoursToMins(time.goal) }
+    /// what the PICKED apps get of it (THE PLAN RULES: goal minus 1h, at
+    /// least 30m; on the daily limit, the pool they set). Everything that
+    /// measures the picked apps (Rilo's mood, the day's score, XP, the
+    /// week bars) compares against THIS, never the whole goal.
+    var appsGoalMins: Int {
+        planRule.kind == "daily" && planRule.chosen && planRule.dailyMins > 0 ? planRule.dailyMins : startPlan.dailyMins
+    }
 
     var inOnboarding: Bool { Screen.onboarding.contains(screen) }
 
@@ -45,11 +52,16 @@ extension AppState {
     /// across the picked apps (DeviceActivity, every 15 minutes, written by
     /// the monitor into RiloShared.dailyUse), so time spent in an app with
     /// no shield (daily limit / block time) counts too. The bigger one.
-    var usedTotalToday: Double {
-        let timed = day.used.reduce(0) { n, kv in Limits.countsTowardDay(appSettings, kv.key) ? n + kv.value : n }
+    var usedTotalToday: Double { usedOn(dateKey) }
+
+    /// the same for the day Rilo is holding (`day`), dated `date`: at
+    /// midnight endDay scores YESTERDAY with what iOS measured yesterday,
+    /// never today's first minutes
+    func usedOn(_ date: String) -> Double {
+        let timed = day.date == date
+            ? day.used.reduce(0) { n, kv in Limits.countsTowardDay(appSettings, kv.key) ? n + kv.value : n } : 0
         guard realScreenTime else { return timed }
-        let u = RiloShared.dailyUse
-        return max(timed, u.date == dateKey ? Double(u.usedMins) : 0)
+        return max(timed, Double(RiloShared.usedMins(on: date)))
     }
 
     // MARK: the clock, the windows, the mood
@@ -69,20 +81,25 @@ extension AppState {
     var asleep: Bool { schedule.kind == "bedtime" }
 
     var minsSinceBlocked: Double {
-        guard let at = day.lastBlockedAt, at != 0 else { return 999 }
+        /* no session yet today: no evidence the phone's been down */
+        guard let at = day.lastBlockedAt, at != 0 else { return 0 }
         return JS.round((JS.nowMs - at) / 60000)
     }
 
     var riloMood: String {
-        Addons.moodForUsage(used: usedTotalToday, goal: Double(goalMins), sinceBlockedMins: minsSinceBlocked, asleep: asleep)
+        Addons.moodForUsage(used: usedTotalToday, goal: Double(appsGoalMins), sinceBlockedMins: minsSinceBlocked, asleep: asleep)
     }
     var riloNote: String {
-        Addons.moodNote(used: usedTotalToday, goal: Double(goalMins), sinceBlockedMins: minsSinceBlocked, asleep: asleep)
+        Addons.moodNote(used: usedTotalToday, goal: Double(appsGoalMins), sinceBlockedMins: minsSinceBlocked, asleep: asleep)
     }
 
-    /// time you got back
+    /// time you got back: the picked apps' share of what they said they
+    /// spent (their estimate minus the hour for texts/school/music), minus
+    /// what they really used. No estimate → no baseline, nothing made up.
     var back: TimeBack {
-        Addons.timeBack(history: history, baselineMins: Double(startMins), savedMinutes: stats.savedMinutes)
+        guard time.now > 0 else { return Addons.timeBack(history: [], baselineMins: 0, savedMinutes: stats.savedMinutes) }
+        let base = max(0, Double(startMins - StartPlan.OTHER_MINS))
+        return Addons.timeBack(history: history, baselineMins: base, savedMinutes: stats.savedMinutes)
     }
     var backSays: String { MockAI.comparisonFor(back.week, spin: history.count) }
 
@@ -225,7 +242,7 @@ extension AppState {
     var whyOpenOpensLeft: Double { availOf(currentApp) + (continuationFor(currentApp)?.charged ?? 0) }
 
     /// Intercept's goalLeft
-    var goalLeft: Double { max(0, JS.round(Double(goalMins) - usedTotalToday)) }
+    var goalLeft: Double { max(0, JS.round(Double(appsGoalMins) - usedTotalToday)) }
 
     /// Creator Mode stats for today
     var creatorTodayMinutes: Double { creator.date == dateKey ? creator.todayMinutes : 0 }

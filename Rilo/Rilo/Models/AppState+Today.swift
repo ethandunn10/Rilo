@@ -33,7 +33,7 @@ extension AppState {
 
     var todayItems: [TodayItem] {
         let mine = planItems.filter { $0.isOn(dateKey: dateKey, weekday: weekdayKey) }
-            .map { TodayItem(id: $0.id, title: $0.title, start: $0.start, end: $0.end, source: .mine) }
+            .map { TodayItem(id: $0.id, title: $0.title, start: $0.start.isEmpty ? nil : $0.start, end: $0.end, source: .mine) }
         let events = calendarWeek.filter { $0.day == weekdayKey }
             .enumerated()
             .map { i, e in TodayItem(id: e.id.map { "cal-" + $0 } ?? "cal-\(i)-\(e.at)", title: e.title,

@@ -98,6 +98,29 @@ extension AppState {
         syncScreenTime(force: true)
     }
 
+    /// The goal moved (You's stepper, or back in onboarding): the plan's
+    /// numbers follow it (THE PLAN RULES). A tighter plan lands now; in
+    /// strict mode a looser one doesn't (loosening waits, like any other).
+    func setGoal(_ t: TimeGoal) {
+        time = t
+        RiloShared.goalMins = t.goal * 60
+        refitPlanToGoal()
+    }
+
+    func refitPlanToGoal() {
+        guard planRule.chosen else { return }
+        let p = startPlan
+        var rule = planRule
+        let looser = p.dailyMins > rule.dailyMins
+        if strict.on && looser { track("plan", "goal up: plan stays (strict)"); return }
+        rule.dailyMins = p.dailyMins
+        for a in planApps { rule.opensSettings[a] = suggestedOpens }
+        planRule = rule
+        if rule.kind == "opens" { for a in planApps { applySetting(a, suggestedOpens) } }
+        track("plan", "refit to the goal: \(p.dailyMins)m")
+        syncScreenTime(force: true)
+    }
+
     func setDailyLimit(_ mins: Int) {
         var rule = planRule
         rule.dailyMins = min(8 * 60, max(15, mins))

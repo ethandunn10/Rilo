@@ -413,11 +413,11 @@ enum FlowCheck {
         state.nightCheckInSkip(); await settle()
         at("not tonight → home", .home)
         state.go(.nightcheckin); await settle()
-        let before = state.schedulePlan.rows.count
         state.nightCheckInDone(said: NightSaid(today: "good", tomorrow: "math test"),
                                tasks: [NightTask(title: "study for math", note: "before 5")])
         await settle()
-        ok("check-in done → plan, tasks added", state.screen == .plan && state.schedulePlan.rows.count == before + 1)
+        ok("check-in done → plan, the task is on TOMORROW's plan (a real plan item)", state.screen == .plan
+           && state.planItems.contains { $0.title == "study for math" && $0.date == Storage.tomorrow() })
         ok("checked in today", state.checkedInToday)
         state.demoAskDay(2); await settle()
         ok("day 2 question shows somewhere", state.planAsk != nil || state.homeAsk != nil || state.checkinAsk != nil)

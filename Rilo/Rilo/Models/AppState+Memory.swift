@@ -93,22 +93,29 @@ extension AppState {
         }
         if bedtime.on { out.append("bedtime: \(Addons.fmtClock(bedtime.from)), up at \(Addons.fmtClock(bedtime.to)).") }
 
-        out.append("daily screen time goal: \(goalMins) min. used so far today: \(Int(usedTotalToday.rounded())) min.")
+        out.append("daily screen time goal (total): \(goalMins) min. the picked apps get \(appsGoalMins) min of it together; used on them so far today: \(Int(usedTotalToday.rounded())) min.")
         let apps = tracked.prefix(8).enumerated().map { i, key -> String in
             let s = settingOf(key)
             /* a real Screen Time pick hides its name: number it, never print the code */
             let app = Apps.isHiddenName(key) ? "app \(i + 1)" : key
             switch s.mode {
             case .limited: return "\(app) (\(JS.num(s.opens)) opens × \(s.minutes) min)"
+            case .free where planRule.kind == "daily": return "\(app) (shares the daily limit)"
+            case .free where planRule.kind == "blocktime": return "\(app) (15 min an unlock, locked at bedtime/school)"
             default: return "\(app) (\(s.mode.rawValue))"
             }
         }
         if !apps.isEmpty { out.append("apps the user picked: \(apps.joined(separator: ", ")).") }
+        switch planRule.kind {
+        case "daily": out.append("plan: daily limit, \(planRule.dailyMins) min a day for all picked apps together, \(dailyLimitLeft) min left today. every app is locked; each unlock counts down that pool.")
+        case "blocktime": out.append("plan: block time. apps fully locked at bedtime and school; any other time each unlock is 15 min.")
+        default: out.append("plan: open limit, 15 min per open. every app is locked; each open goes through rilo.")
+        }
 
         let week = calendarWeek.prefix(12).map { "\($0.day) \(Addons.fmtClock($0.at)) \($0.title)" }
         if !week.isEmpty { out.append("calendar, next 7 days: \(week.joined(separator: "; ")).") }
 
-        let rows = schedulePlan.rows.prefix(10).map { "\($0.at.isEmpty ? "" : $0.at + " ")\($0.title)" }
+        let rows = todayItems.prefix(10).map { "\($0.start.map { Addons.fmtClock($0) + " " } ?? "")\($0.title)" }
         if !rows.isEmpty { out.append("today's plan: \(rows.joined(separator: "; ")).") }
 
         if let said = night.said, !(said.today + said.tomorrow).isEmpty {

@@ -49,9 +49,8 @@ extension AppState {
     /// and reality-check screens were built from the old hours guess; their
     /// real versions are on GoalPickView, so it goes on to "rather".
     func goalPicked(_ hours: Double) {
-        time = TimeGoal(now: time.now, goal: hours)
+        setGoal(TimeGoal(now: time.now, goal: hours))
         track("goal", "picked \(GoalStepper.fmtHours(hours))")
-        RiloShared.goalMins = hours * 60
         go(.connect)
     }
 
@@ -249,9 +248,11 @@ extension AppState {
         night.date = dateKey
         night.said = said
         night.tasks = tasks
-        /* tomorrow's tasks go straight onto the plan */
-        schedulePlan = SchedulePlan(mode: schedulePlan.mode,
-                                    rows: schedulePlan.rows + tasks.map { ScheduleRow(at: "", title: $0.title, note: $0.note) })
+        /* tomorrow's tasks go onto the Plan tab, dated tomorrow (no time:
+           a to-do for the day, so they show up there tomorrow) */
+        for t in tasks where !t.title.isEmpty {
+            addPlanItem(PlanItem(title: t.title, start: "", date: Storage.tomorrow()))
+        }
         track("night", "\(tasks.count) task(s) for tomorrow")
         go(.plan)
     }

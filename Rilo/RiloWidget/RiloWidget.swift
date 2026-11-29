@@ -67,6 +67,12 @@ struct RiloWidgetView: View {
         return "\(n) \(left == 1 ? "open" : "opens") left today"
     }
 
+    /// the small widget's word under Rilo (never the internal mood key)
+    static func moodWord(_ mood: String) -> String {
+        ["proud": "proud of you", "curious": "close to the line", "letdown": "over today", "angry": "way over",
+         "sleepy": "chilling", "coach": "let's go"][mood] ?? "let's go"
+    }
+
     var body: some View {
         Group {
             if family == .systemMedium {
@@ -88,7 +94,7 @@ struct RiloWidgetView: View {
             } else {
                 VStack(spacing: 4) {
                     face.resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Text(entry.snap.mood)
+                    Text(Self.moodWord(entry.snap.mood))
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(ink)
                 }

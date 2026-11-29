@@ -221,7 +221,23 @@ nonisolated enum RiloShared {
             let u = read("rilo.dailyUse", as: DailyUse.self) ?? DailyUse()
             return u.date == todayKey() ? u : DailyUse(date: todayKey())
         }
-        set { write("rilo.dailyUse", newValue) }
+        set {
+            /* a new day's first write: keep the finished day, so Rilo can
+               still score it with what iOS measured (endDay) */
+            if let old = read("rilo.dailyUse", as: DailyUse.self), !old.date.isEmpty, old.date != newValue.date {
+                write("rilo.dailyUse.prev", old)
+            }
+            write("rilo.dailyUse", newValue)
+        }
+    }
+
+    /// what iOS measured on the picked apps on `date` (today or the day
+    /// before it), 0 if nothing was saved for it
+    static func usedMins(on date: String) -> Int {
+        for key in ["rilo.dailyUse", "rilo.dailyUse.prev"] {
+            if let u = read(key, as: DailyUse.self), u.date == date { return u.usedMins }
+        }
+        return 0
     }
 
     /// the monitor heard "at least `mins` today"
@@ -254,14 +270,13 @@ nonisolated enum RiloShared {
         set { AppGroup.defaults.set(newValue, forKey: "rilo.dailyArmedLimit") }
     }
 
-    /// Whether an app's shield is up when nothing's locking it: with the
-    /// opens rule every open is a check-in; with daily limit / block time
-    /// the apps are free until something locks them.
+    /// Whether an app's shield is up when nothing's locking it: on EVERY
+    /// plan (open limit, daily limit, block time) every picked app is
+    /// shielded and every open goes through Rilo; only always-allowed apps
+    /// never are. (Same rule as ScreenTimeRules.shields in the app: it used
+    /// to drop the shield at midnight / after school on daily + block time.)
     static func baseShielded(_ a: SharedApp, _ rules: SharedRules) -> Bool {
-        if a.mode == "always" { return false }
-        if a.mode == "blocked" { return true }
-        if (rules.planRule ?? "opens") != "opens" { return false }
-        return true
+        a.mode != "always"
     }
 
     // MARK: the daily goal (the app writes, the RiloReport extension reads)

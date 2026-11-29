@@ -166,7 +166,8 @@ extension YouView {
     // MARK: calendar + buddies
 
     private var calendarCard: some View {
-        let on = state.calendar.on
+        /* connected = on AND iOS still lets Rilo read it */
+        let on = state.calendar.on && (state.calendarService.isDemo || state.calendarService.hasAccess)
         return YouRowCard(delay: 0.23, skin: state.chosenRilo, mood: on ? "proud" : "coach",
                           title: "your calendar",
                           sub: on ? "connected. rilo plans around your week." : "let rilo plan around practices and tests.") {

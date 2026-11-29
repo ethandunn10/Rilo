@@ -35,7 +35,7 @@ struct ProgressWeekCard: View {
     /// the last six finished days, with today tacked on the end; days they
     /// haven't lived yet are left empty rather than invented
     private var weekBars: [Bar] {
-        let goal = Double(state.goalMins)
+        let goal = Double(state.appsGoalMins)
         let week = state.history.suffix(6).map { Bar(mins: $0.used, goal: $0.goal, hit: $0.hit, real: true) }
         let used = state.usedTotalToday
         let bars = Array((week + [Bar(mins: used, goal: goal, hit: used <= goal, real: true)]).suffix(7))
@@ -48,8 +48,9 @@ struct ProgressWeekCard: View {
     var body: some View {
         let bars = weekBars
         /* the tallest bar sets the scale, so a bad day doesn't clip */
-        let tallest = max(Double(state.goalMins), bars.map(\.mins).max() ?? 0, 1)
-        let goodDays = bars.filter { $0.real && $0.hit }.count
+        let tallest = max(Double(state.appsGoalMins), bars.map(\.mins).max() ?? 0, 1)
+        /* today is still running: only finished days count as good */
+        let goodDays = bars.dropLast().filter { $0.real && $0.hit }.count
         let color = Self.barColor(theme.id)
         let ink2 = RC.ink2
 
@@ -72,10 +73,10 @@ struct ProgressWeekCard: View {
             .padding(.bottom, 6)
 
             HStack(alignment: .firstTextBaseline) {
-                Text("week \(state.program.week) · \(Plan.fmtMins(Double(state.goalMins))) a day")
+                Text("this week · \(Plan.fmtMins(Double(state.appsGoalMins))) a day on your apps")
                     .font(.fredoka(18, 600))
                 Spacer(minLength: 4)
-                Text("\(goodDays) of 7 under")
+                Text("\(goodDays) of \(max(1, bars.dropLast().filter(\.real).count)) under")
                     .font(.fredoka(15, 600))
                     .foregroundStyle(ProgressScreenView.deepGreen)
             }
@@ -103,7 +104,7 @@ struct ProgressWeekCard: View {
             .frame(height: 120, alignment: .bottom)
             .tourTarget("progress-week")
 
-            Text("\(color.name) bars came in under \(Plan.fmtMins(Double(state.goalMins))) · \(goodDays) of 7 this week")
+            Text("\(color.name) bars came in under \(Plan.fmtMins(Double(state.appsGoalMins))) on your apps (your \(Plan.fmtMins(Double(state.goalMins))) goal minus texts, school and music)")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink3)
                 .fixedSize(horizontal: false, vertical: true)

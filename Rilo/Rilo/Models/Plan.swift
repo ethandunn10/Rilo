@@ -157,6 +157,10 @@ nonisolated struct StartPlan: Equatable, Sendable {
     var opensWhy: String {
         let total = dailyMins / minutesEach
         let o = Limits.fmtOpens(opens)
+        /* a small pool split over many apps: the 1-open minimum wins */
+        if Double(total) < opens * Double(apps) {
+            return "\(Plan.fmtMins(Double(dailyMins))) is only \(total) opens of \(minutesEach) min, but every app gets at least 1."
+        }
         if apps == 1 { return "\(Plan.fmtMins(Double(dailyMins))) is \(total) opens of \(minutesEach) min for your app." }
         return "\(Plan.fmtMins(Double(dailyMins))) together is \(total) opens of \(minutesEach) min, so \(o) each for your \(apps) apps."
     }

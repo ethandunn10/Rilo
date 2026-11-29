@@ -93,10 +93,13 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
             secondaryButtonLabel: nil)
     }
 
-    /// same rule as ShieldActionExtension.canOpen: a Limited app with an
-    /// open left and no lock or schedule
+    /// a Limited app with an open left, or a plan app (daily limit /
+    /// block time) with time left, and no lock or schedule
     static func canOpen(_ rules: SharedRules, _ rule: SharedApp?) -> Bool {
         guard let rule, rules.scheduleKind == nil, rule.lockKind == nil else { return false }
+        /* daily limit / block time apps ("free"): open when nothing locks
+           them (the lock kind covers the pool running out) */
+        if rule.mode == "free" { return rule.minutesPerOpen > 0 }
         return rule.mode == "limited" && rule.opensLeft > 0
     }
 

@@ -28,7 +28,7 @@ extension HomeView {
     /// what Rilo can count itself: time in the apps it locks
     private var lockedAppsCard: some View {
         let used = state.usedTotalToday
-        let goal = Double(state.goalMins)
+        let goal = Double(state.appsGoalMins)
         /* a scoreboard, never a lock */
         let pct = goal != 0 ? min(100, (used / goal * 100).rounded()) : 0
         let over = used > goal
@@ -40,7 +40,7 @@ extension HomeView {
                     .webLineHeight(34, 1)
                     .foregroundStyle(over ? Color(hex: "#C2541F") : RC.ink)
                 /* real Screen Time: Rilo only sees the apps it locks */
-                Text(state.realScreenTime ? "on locked apps today" : "of \(Plan.fmtMins(goal)) today")
+                Text("of \(Plan.fmtMins(goal)) on your apps today")
                     .font(.inter(14, 600))
                     .foregroundStyle(Color(hex: "#52715A"))
             }
@@ -60,9 +60,8 @@ extension HomeView {
         }
         /* "1 hour 20 minutes of 2 hours today, 67 percent" */
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(state.realScreenTime ? "\(A11ySpeak.mins(used)) on locked apps today"
-                                                 : "\(A11ySpeak.mins(used)) of \(A11ySpeak.mins(goal)) today")
-        .accessibilityValue(over ? "over your goal" : "\(Int(pct)) percent of your goal")
+        .accessibilityLabel("\(A11ySpeak.mins(used)) of \(A11ySpeak.mins(goal)) on your apps today")
+        .accessibilityValue(over ? "over your apps' time" : "\(Int(pct)) percent of your apps' time")
         .homeCard()
         .tourTarget("score", radius: 22)
         .rise(0.12, distance: 14, duration: 0.5)

@@ -177,8 +177,11 @@ extension AppState {
     var scrollPattern: (fromHour: Int, label: String, reason: String, count: Int)? {
         let cutoff = JS.nowMs - 14 * 86_400_000
         let recent = checkins.filter { $0.at >= cutoff }
+        /* every hour belongs somewhere; "after school" only when they have school */
         let parts: [(from: Int, to: Int, label: String)] = [
-            (6, 12, "in the morning"), (14, 18, "after school"), (18, 21, "in the evening"), (21, 24, "at night"),
+            (6, 12, "in the morning"), (12, 14, "around lunch"),
+            (14, 18, school.on ? "after school" : "in the afternoon"), (18, 21, "in the evening"),
+            (21, 24, "at night"), (0, 6, "late at night"),
         ]
         var best: (Int, String, String, Int)? = nil
         for part in parts {
@@ -187,8 +190,10 @@ extension AppState {
                 return h >= part.from && h < part.to
             }
             guard inPart.count >= 3 else { continue }
-            let reasons = Dictionary(grouping: inPart, by: { $0.why.isEmpty ? $0.reason : $0.why })
-            let top = reasons.max { $0.value.count < $1.value.count }?.key ?? "something"
+            /* group by the reason they tapped, said in its own words */
+            let reasons = Dictionary(grouping: inPart, by: { $0.reason })
+            let topId = reasons.max { $0.value.count < $1.value.count }?.key ?? ""
+            let top = (CheckInView.REASONS + Addons.CHECKIN_REASONS).first { $0.id == topId }?.label ?? "something"
             if best == nil || inPart.count > best!.3 { best = (part.from, part.label, top, inPart.count) }
         }
         return best.map { (fromHour: $0.0, label: $0.1, reason: $0.2, count: $0.3) }
@@ -218,7 +223,15 @@ extension AppState {
     /// what rilo knows ▸ patterns, in words (nil until there's enough)
     var patternLine: String? {
         guard let p = scrollPattern else { return nil }
-        return "you usually reach for your apps \(p.label), mostly \(p.reason == "bored" ? "when you're bored" : "for “\(p.reason)”")."
+        let why: String
+        switch p.reason {
+        case "bored", "i'm bored": why = "when you're bored"
+        case "need it": why = "when you need something"
+        case "a break": why = "for a break"
+        case "something", "something else", "no reason given": why = "for different reasons"
+        default: why = "for \(p.reason)"
+        }
+        return "you usually reach for your apps \(p.label), mostly \(why)."
     }
 
     /// show the pattern's suggestion on Home in the 2 hours before it starts

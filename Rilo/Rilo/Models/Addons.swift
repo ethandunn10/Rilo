@@ -52,7 +52,7 @@ nonisolated enum Addons {
 
     static func moodNote(used: Double, goal: Double, sinceBlockedMins: Double, asleep: Bool) -> String {
         if asleep { return "i’m asleep. so should you be." }
-        if sinceBlockedMins >= IDLE_FOR_CHILL { return "phone down a while. i’m chilling." }
+        if sinceBlockedMins >= IDLE_FOR_CHILL { return "no apps in a while. i’m chilling." }
         if goal <= 0 { return "" }
         let share = used / goal
         if share >= 1.25 { return "way over. i’m not thrilled." }

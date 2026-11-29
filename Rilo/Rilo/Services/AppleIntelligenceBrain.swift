@@ -162,7 +162,7 @@ final class AppleIntelligenceBrain: RiloBrain {
 
     private static let NIGHT_RULES = """
     this is the 30-second nightly check-in. reply with one short lowercase line (under 15 words) about their day, kind if it was rough, and say you'll set tomorrow up.
-    then list what's happening tomorrow from what they said, as short tasks with a short note on how you'll help (like "apps locked for an hour" before a test, "phone stays in the bag" for practice).
+    then list what's happening tomorrow from what they said, as short tasks with a short plain tip (like "an hour, phone away" before a test, "phone stays in the bag" for practice). never promise rilo will lock apps, move bedtime or change anything: he can't from here.
     only list things they actually said.
     """
 
@@ -330,7 +330,7 @@ nonisolated struct NightOut {
 nonisolated struct NightTaskOut {
     @Guide(description: "1 to 4 lowercase words, like 'bio test' or 'practice'")
     var title: String
-    @Guide(description: "a few lowercase words on how rilo helps, like 'apps locked for an hour'")
+    @Guide(description: "a few lowercase words of a plain tip, like 'an hour, phone away'. never a promise to lock or change anything")
     var note: String
 }
 

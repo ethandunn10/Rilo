@@ -58,6 +58,14 @@ extension YouView {
     /// they tap into it
     private var limitSummary: String {
         func count(_ m: AppMode) -> Int { state.tracked.filter { state.settingOf($0).mode == m }.count }
+        /* daily limit / block time: the plan apps aren't "free", they're on the plan */
+        let n = state.planApps.count
+        if state.planRule.kind == "daily" && n > 0 {
+            return "\(n) app\(n == 1 ? "" : "s") share \(Plan.fmtMins(Double(state.planRule.dailyMins))) a day"
+        }
+        if state.planRule.kind == "blocktime" && n > 0 {
+            return "\(n) app\(n == 1 ? "" : "s") · \(StartPlan.SESSION_MINS) min an unlock, locked at set times"
+        }
         return [
             count(.limited) > 0 ? "\(count(.limited)) limited" : nil,
             count(.blocked) > 0 ? "\(count(.blocked)) blocked" : nil,
@@ -90,7 +98,8 @@ extension YouView {
                     }
                 }
                 /* the plan check, short form */
-                Text(check.over
+                Text(state.planRule.kind != "opens" ? state.planLine(state.planRule.kind)
+                     : check.over
                      ? "these allow \(Plan.fmtMins(Double(check.allows))) a day \u{2014} \(Plan.fmtMins(Double(check.by))) more than your goal."
                      : "these allow \(Plan.fmtMins(Double(check.allows))) a day. that fits.")
                     .font(.inter(12.5, 600))
@@ -123,8 +132,8 @@ extension YouView {
 
     private var goalCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            GoalStepper(time: state.time, setTime: { state.time = $0 }, floor: Plan.GOAL_FLOOR_HOURS)
-            Text("drives rilo's mood, your xp and your streak. it never blocks an app \u{2014} your limits do that.")
+            GoalStepper(time: state.time, setTime: { state.setGoal($0) }, floor: Plan.GOAL_FLOOR_HOURS)
+            Text("your total screen time. your apps get \(Plan.fmtMins(Double(state.appsGoalMins))) of it (the rest is for texts, school and music), and your plan follows it.")
                 .font(.inter(12.5, 600))
                 .foregroundStyle(RC.ink2)
                 .fixedSize(horizontal: false, vertical: true)

@@ -114,8 +114,10 @@ extension ShareCardView {
     @MainActor
     func save(_ back: TimeBack) {
         saved = ""
+        /* the same lines as the card on screen */
         let card = ShareCardImage(theme: theme, skin: state.chosenRilo, level: state.level,
-                                  streak: state.streak, week: back.week, total: back.total)
+                                  streak: state.streak, daysWeek: state.daysUnderGoalThisWeek,
+                                  daysTotal: state.daysUnderGoalTotal)
         let renderer = ImageRenderer(content: card)
         renderer.scale = 1
         renderer.proposedSize = ProposedViewSize(width: ShareCardImage.W, height: ShareCardImage.H)
@@ -137,8 +139,8 @@ struct ShareCardImage: View {
     let skin: String
     let level: Int
     let streak: Int
-    let week: Double
-    let total: Double
+    let daysWeek: Int
+    let daysTotal: Int
 
     var body: some View {
         let top = theme.sky.first.map { Color(hex: $0.0) } ?? RC.stage
@@ -146,16 +148,15 @@ struct ShareCardImage: View {
             LinearGradient(colors: [top, theme.hills.count > 1 ? theme.hills[1] : top],
                            startPoint: .top, endPoint: .bottom)
             line("rilo", 190, 72, 600, RC.ink2)
-            line("time i got back", 300, 96)
-            line(Plan.fmtMins(week), 470, 190, 700, ProgressScreenView.deepGreen)
+            line("days under my goal", 300, 86)
+            line("\(daysWeek) of 7", 470, 190, 700, ProgressScreenView.deepGreen)
             line("this week", 560, 56, 600, RC.ink2)
             Image(RiloView.assetName(skin: skin, mood: "proud"))
                 .resizable().interpolation(.high)
                 .frame(width: 600, height: 600 * RiloView.artH / RiloView.artW)
                 .position(x: Self.W / 2, y: 640 + 300)
             line("\(streak) day streak", 1400, 76)
-            line("level \(level)", 1500, 64, 600, RC.ink2)
-            line("\(Plan.fmtMins(total)) back in total", 1620, 56, 600, RC.ink2)
+            line("level \(level) · \(daysTotal) days under my goal", 1500, 56, 600, RC.ink2)
             line("rilo.one", 1800, 44, 600, Color(hex: "#3D5A46"))
         }
         .frame(width: Self.W, height: Self.H)

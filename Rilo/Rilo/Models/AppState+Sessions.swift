@@ -135,7 +135,8 @@ extension AppState {
            The minutes left over are NOT kept: the next unlock is a new session */
         let unspent = max(0, session.cap - used)
         /* (the "minutes saved" stat on Progress still counts them) */
-        if unspent >= 1 { stats.savedMinutes += JS.round(unspent) }
+        /* (not on the daily limit: the unused minutes stay in the pool) */
+        if unspent >= 1 && session.kind != "daily" { stats.savedMinutes += JS.round(unspent) }
         let cost = session.kind == "open" ? Limits.opensSpent(mins: total, minutes: session.minutes, strictOn: strict.on) : 0
         if session.kind == "open" && cost == 0.5 && unspent >= 0.5 {
             track("early", "\(appName): relocked early, ½ an open")
@@ -206,8 +207,15 @@ extension AppState {
         startCheckedIn(currentApp, CheckinPick(reason: reason, why: "", mins: mins, length: "full", cost: 1))
     }
 
+    /// "said no": counted every time; the minutes it's worth only for the
+    /// first few a day (like the xp), so the "time back" can't be farmed
     func saidNo() {
-        stats = Stats(savedMinutes: stats.savedMinutes + Self.SAID_NO_MINUTES, saidNo: stats.saidNo + 1)
+        let key = "rilo.saidNoDay"
+        let d = UserDefaults.standard
+        let today = d.string(forKey: key + ".date") == dateKey ? d.integer(forKey: key) : 0
+        d.set(dateKey, forKey: key + ".date"); d.set(today + 1, forKey: key)
+        let mins = today < Self.NEVER_MIND_XP_PER_DAY ? Self.SAID_NO_MINUTES : 0
+        stats = Stats(savedMinutes: stats.savedMinutes + mins, saidNo: stats.saidNo + 1)
     }
 
     /// XP never goes below 0, and a level once earned is never lost.

@@ -227,13 +227,13 @@ extension MockAI {
 
     // MARK: the nightly 30 seconds (DEMO ONLY: pattern matching, no model)
     private static let TASK_HINTS: [(re: String, title: String, note: String)] = [
-        ("test|quiz|exam|final", "study", "an hour, phone down"),
+        ("test|quiz|exam|final", "study", "an hour, phone away"),
         ("homework|hw|essay|project|assignment", "homework", "45 min, phone down"),
         ("practice|training|game|match|tryout", "practice", "phone stays in the bag"),
         ("\\bwork\\b|shift|\\bjob\\b", "work shift", "phone away"),
         ("\\bgym\\b|\\blift|\\brun\\b|workout", "gym", "move your body"),
-        ("guitar|piano|draw|read|paint|write", "your thing", "the one you keep skipping"),
-        ("early|wake|morning", "early start", "bedtime moves up tonight"),
+        ("guitar|piano|draw|read|paint|write", "your thing", "make time for it"),
+        ("early|wake|morning", "early start", "get to bed on time"),
     ]
 
     static func tasksFrom(_ text: String?) -> [NightTask] {
