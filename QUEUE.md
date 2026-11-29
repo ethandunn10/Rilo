@@ -276,3 +276,43 @@ Branch: queue/1129-1017 (on top of last night's queue/1129-0109). Nothing pushed
 2. Do onboarding again (You ▸ start over): the estimate and follow-up tiles, then check that "here's what i'd do" uses your real hours.
 3. Tap Home's "do this instead" a few times: the ideas should be about YOUR hobby, no chores.
 
+## Tasks (Nov 29 afternoon run: plans that make sense + everything real)
+
+Rules: Ethan is away. Don't ask questions, make the call and write it down. Never change the mascot, logo, skins art, grass theme, signing, entitlements, bundle IDs or the .xcodeproj. Every task: build, screenshot, look at it, commit.
+
+### THE PLAN RULES (final, Ethan's decisions; every plan task follows these)
+- NO gradual step-down. The plan goes straight to the user's goal from day 1. Remove all "we'll drop each week" logic and text.
+- The goal is TOTAL screen time. Rilo can only lock the picked apps, and texting/school/music still count toward total. So the picked apps share: goal minus 1h (minimum 30m). 3h goal -> 2h for the locked apps TOGETHER. Always explain it in one line: "your goal is 3h. about 1h goes to texts, school and music, so your locked apps get 2h together."
+- Daily limit plan: ONE shared pool for all locked apps (e.g. 2h together). Every unlock starts a session that counts down the POOL ("1h 32m left today"), never "15 min". Relock early = time stays in the pool. Pool hits 0 -> locked; emergency pass rules apply (normal mode: unlimited passes, half of 15 min = 7.5 min, 15s breathing, mad Rilo; strict: 1 pass then locked).
+- Open limit plan: 15 min per open. Opens per app = pool / 15 / number of apps, rounded, minimum 1. (2h pool, 2 apps -> 4 opens each; 3 apps -> 3 each.) Half-open rules stay as they are.
+- Block time plan: windows when the apps are fully locked (emergency pass only): bedtime 10:00pm-7:00am by default, plus school hours if the calendar shows them (otherwise weekdays 8:00am-3:00pm). Show the real times on the card, editable. Outside the windows, apps are still shielded: unlocking gives a 15 min session, unlimited times.
+- EVERY plan type: the picked apps are ALWAYS shielded. The user must go through Rilo (shield -> open rilo -> breathing -> open) every time, no matter which plan. Never leave an app unblocked.
+- Onboarding plan page: show ONLY the 3 plan cards with their real numbers. NO current screen time estimate on this page (it's on Home already).
+
+### Tasks
+- [ ] Plan math follows THE PLAN RULES
+  done when: Plans/Limits code follows every rule above. FlowCheck tests: goal 3h with 2 apps -> daily limit 2h together, opens 4 each; goal 1h -> 30m pool minimum; goal 6h with 3 apps; no step-down anywhere. Every plan card shows its why-line. Screenshot the 3 plan cards for a 3h goal.
+
+- [ ] Daily limit plan works end to end
+  done when: with the daily limit plan, Instagram and YouTube are shielded right away; unlocking shows breathing then opens the app; the session bar, Home card and Live Activity show the POOL left ("1h 32m left today"), never "15 min"; using YouTube eats the same pool as Instagram; pool at 0 locks both; emergency pass works. Mark [phone] for what only the real shield can prove.
+
+- [ ] Every plan always blocks first
+  done when: for daily limit, open limit AND block time, picking the plan in onboarding immediately shields every picked app (no app is ever left open), and changing plans in settings keeps them shielded. Find and fix why Instagram had no block on the daily limit plan. FlowCheck test per plan type: after onboarding, all picked apps are shielded. Mark [phone].
+
+- [ ] Remove the screen time estimate from the plan page
+  done when: the onboarding plan page shows only the 3 plan cards (+ why-lines) and the button. No "you're at ~Xh" anywhere on it.
+
+- [ ] "tell rilo what to change" really changes it, including calendar items
+  done when: "move my aligners to 10" moves "reminder: change aligners" to 10:00pm in Rilo's schedule, AND if it came from Apple Calendar or Reminders, Rilo changes it there too (EventKit, write access; if Rilo only has read access, ask for full access once with a clear reason, and if the user says no, still change it in Rilo's own schedule and say "moved it in rilo. your calendar still says 9:30pm."). Never reply "rilo only reads it, change it yourself". The reply always matches what really happened. FlowCheck tests for a Rilo item, a calendar event and a reminder. Mark [phone] for the real calendar write.
+
+- [ ] Agent audit: everything is REAL data
+  done when: you used subagents (the Agent tool) to audit the WHOLE app in parallel, one per area: onboarding, Home, plan/limits, unlock flow + sessions, Plan tab/schedule, Progress, skins/XP, You/settings, what rilo knows, check-in/chat, widgets/Live Activity, Screen Time report extension. Each one lists every number, name, app, time, streak, stat or sentence the user sees and where it comes from. Anything hard-coded, fake, a demo default (like "7h" for everyone), a placeholder or made up gets fixed to come from the user's real input, real Screen Time, real picked apps, real calendar, or is removed / shows an honest empty state. DemoSeed stays DEBUG-only behind launch flags and can never run in Release. Write the full audit list (area -> what was fake -> what you did) under this task.
+
+- [ ] Agent audit: every option does what it says
+  done when: subagents went through every button, toggle, picker and setting in the app and checked it really changes what it claims (plans, limits, strict mode, breathing, calendar connect, notifications, skins, themes, what rilo knows edits). Anything that does nothing gets wired up or removed. List under this task.
+
+- [ ] Full bug hunt again
+  done when: tapped through every screen on iPhone SE + 15 Pro (every button, sheet, field, tab), fixed anything broken, stuck, cut off, off-center, ugly or confusing. One-line list of fixes.
+
+- [ ] Final check + report
+  done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, the plan math with a 3h-goal example, what was fake and is now real, what needs Ethan's iPhone ([phone]), what got blocked and why, and the 3 most important things to test first.
