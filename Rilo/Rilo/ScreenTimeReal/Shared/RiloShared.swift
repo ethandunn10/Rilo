@@ -91,7 +91,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     /// the widget gallery's preview only (iOS shows it while choosing a widget)
     static let placeholder = WidgetSnapshot(dateKey: "", mood: "proud", note: "under your goal. keep it there.",
-                                            skin: "original", opensLeft: 3, limitedApps: 1, updatedAt: 0)
+                                            skin: "original", opensLeft: 0, limitedApps: 0, updatedAt: 0)
 
     /// on the home screen before Rilo has written anything real
     static let notSetUp = WidgetSnapshot(dateKey: "", mood: "coach", note: "open rilo to set up.",

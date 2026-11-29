@@ -480,8 +480,21 @@ Whatever plan the user picks in onboarding is the plan that actually runs. Switc
   NIGHT CHECK-IN: how'd today go? / what do you have going on tomorrow?
   FIRST WEEK: what are you working toward right now? / want me to plan around practice and tests? [connect it] / when are you in school? [8-3, 8:30-3:30, 9-4] / when do you scroll the most? [scroll times] / what else are you into? [music, cooking, drawing, gaming, being outside, coding]
 
-- [ ] Agent audit: all data real, every option works
+- [x] Agent audit: all data real, every option works
   done when: subagents (Agent tool) audited the whole app in parallel by area (onboarding, Home, plans/limits/sessions, unlock flow, Plan tab, Progress, skins, You/settings, what rilo knows, chat/check-in, Live Activity/widget, report extension). Every number, name, app, time and sentence comes from the user's real data or shows an honest empty state; every button/toggle/setting really does what it says. Fix what's wrong. One-line list per area under this task.
+  HOW: 6 read-only subagents in parallel (2 areas each) reported ~45 findings; I fixed the small clear ones, the rest are in nextsessions/OPEN-ASKS.md. 369 FlowCheck checks pass (new "audit fixes" section).
+  - onboarding: swiping onto block time turned bedtime+school on and they stayed on after picking another plan -> leaving block time now turns off what IT turned on (your own bedtime stays). About-you multi-pick has no skip (open ask).
+  - Home: "BEFORE IN THE MORNING" label -> "BEFORE YOU USUALLY SCROLL". Strict pop-up said "no half opens, no borrowing" on every plan -> right words per plan. Block time card minutes number: open ask.
+  - plans/limits/sessions: open limit had a "minutes per open" stepper (20 min) -> removed, always 15 min each. Daily pool timer showed "161:00 left" -> "2:41:00 left today".
+  - unlock flow: unlocking the SAME app again mid-session restarted it for free -> the running one is charged first. Locked screen in strict at bedtime said "locked for the rest of the day" + "opens again at 7am" -> bedtime/school/focus title.
+  - Plan tab: reminders with no time showed "at 12:00am" in "which one?" -> "(no time)". New item "ends" toggle saved no end -> an hour after start.
+  - Progress: XP bar sat at ~95% at every level past 10 -> progress inside the level. Week bars after skipped days + 30-day cap: open asks.
+  - skins: clean.
+  - You/settings: strict card said "no borrowing" but borrowing only exists IN strict -> "one pass a day" + table row fixed. Block time summary said "locked at set times" with none set -> "pick your locked hours". Strict guards on bedtime/school toggles + goal: open ask.
+  - what rilo knows: "idk"/"nothing" saved as facts -> not saved. "keeps putting off: running" turned on running -> not for put-off/miss/as-a-kid. "every night lol" to "do you scroll in bed?" saved "doesn't scroll in bed" -> saved in their words. "building" chip landed in other -> building tile. Hidden extra goals / scroll times: open ask.
+  - chat/check-in: word matching found hobbies inside other words ("using" -> music, "happy" -> build something, "football" -> basketball) -> whole words only. Night check-in saved model facts unchecked -> only facts made of their own words.
+  - Live Activity/widget: pool Live Activity said the one app's name -> "all your apps". Widget preview + daily plan could show "3 opens left" -> opens only on the opens plan; "opens left across your apps". Blank widget line with no goal -> "open rilo to set a goal."
+  - report/shield extensions: in-app + extension shield said "no opens left. fresh ones at midnight." when the daily pool ran out -> "that's your time for today. back at midnight."; opens line only on the opens plan. Old "minus 1h for texts, school and music" math removed from the code.
 
 - [ ] Home screen time card is labeled
   done when: the big Home card (e.g. "4h 34m of 4h today") has a small label "total screen time" so it's clear it's the whole phone's screen time vs the goal, not the locked apps' pool. Fits on iPhone SE.

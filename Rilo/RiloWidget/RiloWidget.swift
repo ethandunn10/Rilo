@@ -64,7 +64,8 @@ struct RiloWidgetView: View {
         let n = "\(whole)\(left - Double(whole) >= 0.5 ? "½" : "")"
         if left <= 0 { return "no opens left today" }
         if left == 0.5 { return "½ an open left today" }
-        return "\(n) \(left == 1 ? "open" : "opens") left today"
+        /* opens are per app: say it's all the apps added up */
+        return "\(n) \(left == 1 ? "open" : "opens") left across your apps"
     }
 
     /// the small widget's word under Rilo (never the internal mood key)
@@ -79,7 +80,7 @@ struct RiloWidgetView: View {
                 HStack(spacing: 14) {
                     face.resizable().scaledToFit().frame(width: 110, height: 110)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.snap.note)
+                        Text(entry.snap.note.isEmpty ? "open rilo to set a goal." : entry.snap.note)
                             .font(.system(size: 17, weight: .bold, design: .rounded))
                             .foregroundStyle(ink)
                             .fixedSize(horizontal: false, vertical: true)

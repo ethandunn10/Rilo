@@ -94,11 +94,11 @@ extension AppState {
     }
 
     /// time you got back: the picked apps' share of what they said they
-    /// spent (their estimate minus the hour for texts/school/music), minus
+    /// spent (their own estimate), minus
     /// what they really used. No estimate → no baseline, nothing made up.
     var back: TimeBack {
         guard time.now > 0 else { return Addons.timeBack(history: [], baselineMins: 0, savedMinutes: stats.savedMinutes) }
-        let base = max(0, Double(startMins - StartPlan.OTHER_MINS))
+        let base = max(0, Double(startMins))
         return Addons.timeBack(history: history, baselineMins: base, savedMinutes: stats.savedMinutes)
     }
     var backSays: String { MockAI.comparisonFor(back.week, spin: history.count) }

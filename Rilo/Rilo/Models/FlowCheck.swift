@@ -333,6 +333,29 @@ enum FlowCheck {
         ok("…only the emergency pass gets in", state.unlockStep == .reason && state.unlockIsPass)
         state.checkInNeverMind(pkApp, win: false); await settle()
 
+        /* audit fixes */
+        lines.append("— audit fixes")
+        state.bedtime.on = false; state.school.on = false
+        state.applyPlanRule("blocktime")
+        state.applyPlanRule("daily")
+        ok("leaving block time turns off the bedtime/school it turned on", !state.bedtime.on && !state.school.on)
+        state.bedtime = Bedtime(on: true, from: "22:00", to: "07:00")
+        state.applyPlanRule("blocktime"); state.applyPlanRule("opens")
+        ok("…but a bedtime THEY set stays on", state.bedtime.on)
+        state.bedtime.on = false
+        state.applyPlanRule("daily")
+        await pkUnlock(pkApp)
+        let firstStart = state.session.startedAt
+        state.day.used = [:]
+        state.unlockStep = .unlock
+        await pkUnlock(pkApp)
+        ok("unlocking the SAME app again mid-session charges the first one (no free reset)",
+           state.session.startedAt != firstStart && (state.day.used[pkApp] ?? -1) >= 0)
+        state.finishSession(pkApp, minutesUsed: 1); await settle()
+        ok("hobby words only match whole words",
+           Listen.hobbiesIn("i'm using my phone") .isEmpty && Listen.goalsIn("i'm happy").isEmpty
+           && Listen.hobbiesIn("football") == ["football"] && Listen.hobbiesIn("i like drawing") == ["drawing"])
+        ok("the xp bar is progress inside the level", Levels.levelProgress(4110, 10).pct == 50)
         state.bedtime = pkBed; state.school = pkSchool
         state.applyPlanRule(kind0)
         state.goTo(.home); await settle()
@@ -1418,7 +1441,11 @@ enum FlowCheck {
             return Checkin(app: "tiktok", reason: "bored", why: "bored", promised: 10, length: "full", cost: 1,
                            at: d.timeIntervalSince1970 * 1000, date: state.dateKey)
         }
+        /* "after school" only when they have school hours on */
+        let schoolP = state.school
+        state.school.on = true
         ok("pattern: mostly bored after school", state.scrollPattern?.label == "after school" && state.scrollPattern?.reason == "bored")
+        state.school = schoolP
         let noon = cal.date(bySettingHour: 12, minute: 30, second: 0, of: Date()) ?? Date()
         let evening = cal.date(bySettingHour: 19, minute: 0, second: 0, of: Date()) ?? Date()
         ok("pattern shows on Home before 2pm, not after", state.patternDue(now: noon) != nil && state.patternDue(now: evening) == nil)

@@ -246,7 +246,8 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
     // MARK: the widget
 
     private func updateWidget(_ rules: ScreenTimeRules) {
-        let limited = rules.apps.values.filter { $0.mode == .limited }
+        /* opens only exist on the open limit plan */
+        let limited = rules.planRule == "opens" ? rules.apps.values.filter { $0.mode == .limited } : []
         let snap = WidgetSnapshot(dateKey: rules.dateKey, mood: rules.mood, note: rules.note, skin: rules.skin,
                                   opensLeft: limited.reduce(0) { $0 + $1.opensLeft }, limitedApps: limited.count,
                                   updatedAt: RiloShared.nowMs)

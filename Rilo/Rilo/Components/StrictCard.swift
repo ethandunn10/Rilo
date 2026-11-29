@@ -20,6 +20,7 @@ import SwiftUI
    (match whatever App.jsx's onStrictOn / setLoosening map to in AppState). */
 
 struct StrictCard: View {
+    @Environment(AppState.self) private var state
     var dataTourTarget: String? = nil
     var cardDelay: Double? = 0.2
     var skin = "original"
@@ -111,7 +112,8 @@ struct StrictCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("strict mode").font(.fredoka(19, 600))
                     .accessibilityAddTraits(.isHeader)
-                Text("no half opens, no borrowing, 24 hours to loosen anything.")
+                Text(state.planRule.kind == "opens" ? "no half opens, one pass a day, 24 hours to loosen anything."
+                     : "one pass a day, 24 hours to loosen anything.")
                     .font(.inter(13, 600))
                     .foregroundStyle(RC.ink2)
             }
@@ -312,7 +314,7 @@ struct StrictBundleTable: View {
     private static let BUNDLE: [(what: String, normal: String, strict: String)] = [
         ("opens", "count in halves", "every session costs a whole one"),
         ("loosening a limit", "asks first", "takes 24 hours"),
-        ("borrowing from tomorrow", "available", "off"),
+        ("emergency passes", "as many as you need", "one a day (or borrow ½ open)"),
         ("the wait before an app opens", "about \(Limits.WAIT_NORMAL) seconds", "about \(Limits.WAIT_STRICT) seconds"),
     ]
     private static let faded = Color.rgba(61, 90, 70, 0.55)

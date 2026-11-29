@@ -26,7 +26,8 @@ struct RealSessionView: View {
 
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     let left = remaining(s, now: ctx.date)
-                    Text(Self.clock(left) + " left")
+                    /* the daily pool: "2:41:00 left today", like the session bar */
+                    Text(s.kind == "daily" ? SessionBar.hms(left) + " left today" : Self.clock(left) + " left")
                         .font(.fredoka(56, 700))
                         .monospacedDigit()
                         .foregroundStyle(RC.greenDeep)

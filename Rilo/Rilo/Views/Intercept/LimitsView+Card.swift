@@ -59,14 +59,11 @@ struct LimitCard: View {
                     onLess: { onSet(with { $0.opens -= Limits.OPEN_STEP }) },
                     onMore: { onSet(with { $0.opens += Limits.OPEN_STEP }) }
                 )
-                LimitStepper(
-                    label: "minutes per open",
-                    value: "\(setting.minutes)m",
-                    atMin: setting.minutes <= Limits.MIN_MINUTES,
-                    atMax: setting.minutes >= Limits.MAX_MINUTES,
-                    onLess: { onSet(with { $0.minutes -= Limits.MINUTE_STEP }) },
-                    onMore: { onSet(with { $0.minutes += Limits.MINUTE_STEP }) }
-                )
+                /* the open limit is always 15 min an open (THE 3 PLANS #2):
+                   no minutes stepper, just the fact */
+                Text("\(StartPlan.SESSION_MINS) min each")
+                    .font(.inter(13, 600))
+                    .foregroundStyle(RC.ink2)
             }
 
             /* a loosening change waiting out its 24 hours in strict mode (§12) */

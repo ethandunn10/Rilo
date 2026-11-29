@@ -24,7 +24,7 @@ struct HomeInsteadCard: View {
             } else if let f = state.followUpDue() {
                 followUp(f.text)
             } else if let p = state.patternDue(), let idea {
-                card(label: "BEFORE \(p.label.uppercased())",
+                card(label: "BEFORE YOU USUALLY SCROLL",
                      title: idea,
                      note: "you usually reach for your apps \(p.label), mostly \"\(p.reason)\".")
             } else if let idea, let next = state.nextTodayItem() {

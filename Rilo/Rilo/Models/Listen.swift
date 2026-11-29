@@ -120,7 +120,9 @@ nonisolated enum Listen {
 
     private static func matches(_ text: String, _ table: [(String, String)]) -> [String] {
         let t = " \(text.lowercased()) "
-        return table.filter { JS.test($0.1, t) }.map(\.0)
+        /* each word has to START a word: "using" isn't "sing", "happy"
+           isn't "app", "bread" isn't "read", "football" isn't "ball" */
+        return table.filter { JS.test("\\b(?:" + $0.1 + ")", t) }.map(\.0)
     }
 
     static func hobbiesIn(_ text: String) -> [String] { matches(text, HOBBY_WORDS) }

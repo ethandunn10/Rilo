@@ -29,7 +29,7 @@ struct RiloSessionLiveActivity: Widget {
                 VStack(alignment: .leading, spacing: 3) {
                     /* the name on its own line, the countdown under it: a
                        "1:29:42" never gets cut to "1:29..." */
-                    Text(context.attributes.label)
+                    Text(context.attributes.dailyPool == true ? "all your apps" : context.attributes.label)
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(Self.ink)
                         .lineLimit(1)
@@ -54,7 +54,7 @@ struct RiloSessionLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(context.attributes.label)
+                        Text(context.attributes.dailyPool == true ? "all your apps" : context.attributes.label)
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)
                             .lineLimit(1)

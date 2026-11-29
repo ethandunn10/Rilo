@@ -93,7 +93,7 @@ nonisolated enum ChatQuestions {
     /// their answer, saved in THEIR words only ("soccer: on a team")
     static func fact(_ q: ChatQ, answer: String) -> String? {
         let a = answer.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard let f = q.saveAs, !a.isEmpty, a.count <= 60 else { return nil }
+        guard let f = q.saveAs, !a.isEmpty, a.count <= 60, !Listen.isNonAnswer(a) else { return nil }
         return f.replacingOccurrences(of: "%@", with: a)
     }
 

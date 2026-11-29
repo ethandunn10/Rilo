@@ -74,8 +74,10 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
             }
         }
         if mode == "blocked" { return "blocked. your pass still works." }
-        if locked { return "no opens left. fresh ones at midnight." }
-        if mode == "limited", let rule {
+        if locked {
+            return rule?.lockKind == "dailylimit" ? "that's your time for today. back at midnight." : "no opens left. fresh ones at midnight."
+        }
+        if mode == "limited", rules.planRule == "opens", let rule {
             return "tap through and i’ll ask what for.\n\(Self.opensText(rule.opensLeft, rule.minutesPerOpen))"
         }
         return "tap through and i’ll ask what for."

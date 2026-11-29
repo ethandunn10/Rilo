@@ -108,7 +108,10 @@ nonisolated enum Levels {
         let lv = min(max(level, 1), MAX_LEVEL)
         if lv >= MAX_LEVEL { return LevelProgress(current: xp, next: nil, pct: 100, atMax: true) }
         let nextAt = LEVEL_XP[lv]
-        let pct = max(0, min(100, JS.roundInt(Double(xp) / Double(nextAt) * 100)))
+        /* progress INSIDE this level (it used to be xp / next from 0, so
+           every level past 10 started the bar at ~95%) */
+        let base = LEVEL_XP[max(0, lv - 1)]
+        let pct = nextAt > base ? max(0, min(100, JS.roundInt(Double(xp - base) / Double(nextAt - base) * 100))) : 0
         return LevelProgress(current: xp, next: nextAt, pct: pct, atMax: false)
     }
 

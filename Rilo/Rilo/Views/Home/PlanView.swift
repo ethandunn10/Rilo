@@ -318,6 +318,11 @@ struct PlanItemEditor: View {
                                                         set: { item.start = TodayItem.hhmm($0) }),
                            displayedComponents: .hourAndMinute)
                 Toggle("ends", isOn: $hasEnd)
+                    .onChange(of: hasEnd) { _, on in
+                        /* an end an hour after the start, not the start itself
+                           (which saved as no end at all) */
+                        if on && item.end == nil { item.end = PlanTell.hhmm(Addons.toMins(item.start) + 60) }
+                    }
                 if hasEnd {
                     DatePicker("ends at", selection: Binding(get: { date(item.end ?? item.start) },
                                                              set: { item.end = TodayItem.hhmm($0) }),

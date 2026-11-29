@@ -16,7 +16,7 @@ struct ShieldView: View {
         let locked = lock.locked
         let mode = lock.setting.mode
         /* the circles only make sense for a Limited app that still has opens */
-        let showOpens = mode == .limited && !schedule.locked && !locked
+        let showOpens = mode == .limited && !schedule.locked && !locked && state.planRule.kind == "opens"
 
         ZStack {
             SkyView(hills: .mid)
@@ -99,7 +99,11 @@ struct ShieldView: View {
             }
         }
         if mode == .blocked { return "blocked. your pass still works." }
-        if locked { return "no opens left. fresh ones at midnight." }
+        if locked {
+            /* the daily pool ran out: no opens on that plan */
+            return state.lockOf(state.currentApp).kind == "dailylimit"
+                ? "that's your time for today. back at midnight." : "no opens left. fresh ones at midnight."
+        }
         return "tap through and i’ll ask what for."
     }
 }

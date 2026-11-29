@@ -19,7 +19,8 @@ struct AppOpenView: View {
         let minutes = session.cap
         let total = minutes * 60
         let shownLeft = left < 0 ? total : left
-        let clock = "\(Int(shownLeft / 60)):\(String(format: "%02d", Int(shownLeft.truncatingRemainder(dividingBy: 60))))"
+        let clock = session.kind == "daily" ? SessionBar.hms(shownLeft)
+            : "\(Int(shownLeft / 60)):\(String(format: "%02d", Int(shownLeft.truncatingRemainder(dividingBy: 60))))"
         /* minutes spent so far — the clock on screen is the truth */
         let spent = minutes - shownLeft / 60
 

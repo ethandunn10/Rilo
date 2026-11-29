@@ -118,8 +118,6 @@ nonisolated enum Plan {
 ///   block time   locked at bedtime and school; 15 min an unlock otherwise
 /// Every plan card uses these numbers.
 nonisolated struct StartPlan: Equatable, Sendable {
-    /// what's left for everything Rilo can't lock (texts, school, music)
-    static let OTHER_MINS = 60
     static let MIN_POOL = 30
     /// one open / one unlock, on every plan
     static let SESSION_MINS = 15

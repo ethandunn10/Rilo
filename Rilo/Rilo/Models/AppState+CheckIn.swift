@@ -244,8 +244,10 @@ extension AppState {
         }
         /* another app's open still running (instagram, while youtube is being
            unlocked): relock and charge it first, so it's never silently
-           replaced (uncharged, unshielded) */
-        if let running = runningSession(), let other = running.app, other != app {
+           replaced (uncharged, unshielded). The SAME app too: unlocking it
+           again mid-session used to start a fresh one for free (no open
+           spent, the pool given back) */
+        if let running = runningSession(), let other = running.app {
             let used = max(0, min(running.cap, (JS.nowMs - running.startedAt) / 60_000))
             finishSession(other, minutesUsed: used, goHome: false)
         }

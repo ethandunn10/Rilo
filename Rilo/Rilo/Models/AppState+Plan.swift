@@ -18,6 +18,9 @@ import Foundation
 /// through Rilo.
 extension AppState {
     static let PLAN_KINDS = ["daily", "opens", "blocktime"]
+    /// the block time plan turned bedtime + school on itself (so leaving
+    /// it turns them off again)
+    static let BLOCK_PRESETS_BY_PLAN = "rilo.blockPresetsByPlan"
 
     /// Rilo's pick on the plan cards: open limit, for everyone (the user
     /// can switch any time, here or in You ▸ your plan)
@@ -72,6 +75,13 @@ extension AppState {
             }
             day.lastSession = nil
             savedNote = nil
+            /* leaving block time: the bedtime / school windows IT turned on
+               go off with it (ones they set up themselves stay) */
+            if rule.kind == "blocktime" && UserDefaults.standard.bool(forKey: Self.BLOCK_PRESETS_BY_PLAN) {
+                bedtime.on = false
+                school.on = false
+            }
+            UserDefaults.standard.set(false, forKey: Self.BLOCK_PRESETS_BY_PLAN)
         }
         let apps = tracked.filter { settingOf($0).mode != .always && settingOf($0).mode != .blocked }
         if !rule.chosen {
@@ -98,6 +108,7 @@ extension AppState {
         }
         /* block time: the two presets, on (editable on the plan screen) */
         if kind == "blocktime" && !bedtime.on && !school.on {
+            UserDefaults.standard.set(true, forKey: Self.BLOCK_PRESETS_BY_PLAN)
             var b = bedtime
             b.on = true
             b.from = "22:00"

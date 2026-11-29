@@ -152,7 +152,8 @@ struct CheckInView: View {
             }
             textButton(state.winXpLeft ? "never mind (+xp)" : "never mind", action: tap("never mind") { state.checkInNeverMind(app) })
         } else {
-            title("locked for the rest of the day.")
+            /* bedtime / school / focus end at a time: never "the rest of the day" */
+            title(["bedtime", "school", "focus"].contains(lock.kind ?? "") ? Self.stuckTitle(lock) : "locked for the rest of the day.")
             line(state.strict.on ? "strict mode: no more passes today. " + Self.stuckLine(lock) : Self.stuckLine(lock))
             Color.clear.frame(height: 6)
             PillButton(title: "ok", action: tap("ok") { state.checkInNeverMind(app, win: false) })

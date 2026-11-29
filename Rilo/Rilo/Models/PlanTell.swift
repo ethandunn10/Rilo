@@ -63,7 +63,7 @@ nonisolated enum PlanTell {
         case .none:
             return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
-            let names = found.prefix(2).map { "\($0.title) at \(Addons.fmtClock($0.start))" }
+            let names = found.prefix(2).map { "\($0.title) \($0.start.map { "at " + Addons.fmtClock($0) } ?? "(no time)")" }
             return .say("which one? \(names.joined(separator: " or ")).")
         case .one(let item):
             let ref = item.start.map(Addons.toMins)
@@ -106,7 +106,7 @@ nonisolated enum PlanTell {
         switch pick(what, in: items) {
         case .none: return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
-            let names = found.prefix(2).map { "\($0.title) at \(Addons.fmtClock($0.start))" }
+            let names = found.prefix(2).map { "\($0.title) \($0.start.map { "at " + Addons.fmtClock($0) } ?? "(no time)")" }
             return .say("which one? \(names.joined(separator: " or ")).")
         case .one(let item):
             return .edit(PlanEdit(reply: "", remove: [item.title], removeIds: [item.id]))

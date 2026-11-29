@@ -90,7 +90,7 @@ nonisolated enum AboutModel {
         "videos": ("videos", nil), "cooking": ("cooking", nil), "baking": ("cooking", nil), "outside": ("outside", nil),
         "hiking": ("outside", nil), "walking": ("outside", nil), "friends": ("friends", nil),
         "hanging with friends": ("friends", nil), "coding": ("building", "coding"), "lego": ("building", "lego/models"),
-        "models": ("building", "lego/models"), "building stuff": ("building", nil), "writing": ("other", "writing"),
+        "models": ("building", "lego/models"), "building stuff": ("building", nil), "building": ("building", nil), "writing": ("other", "writing"),
     ]
 
     /// old goal chips → the new "why"

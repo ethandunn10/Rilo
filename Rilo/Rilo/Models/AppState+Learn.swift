@@ -260,6 +260,14 @@ extension AppState {
         guard !text.isEmpty else { return [] }
         var a = about
         var got: [String] = []
+        /* "idk" / "nothing" is not a fact about them: nothing saved (the
+           question still counts as asked) */
+        let yesNoQ: Bool = { switch save { case .yesNo, .homePractice: return true; default: return false } }()
+        if !yesNoQ && Listen.isNonAnswer(text) {
+            if let qid, !a.answeredQs.contains(qid) { a.answeredQs.append(qid) }
+            about = a
+            return []
+        }
         switch save {
         case .hobbies:
             let parts = text.replacingOccurrences(of: " and ", with: ",").replacingOccurrences(of: " & ", with: ",")
@@ -285,10 +293,15 @@ extension AppState {
             if !a.facts.contains(f) { a.facts.append(f) }
             /* a hobby inside a fact ("wants to learn: guitar") also lands on
                its tile, so IdeaBank's suggestions use it */
-            if let (tile, detail) = Self.wordHit(text) { AboutModel.add(&a, tile: tile, detail: detail) }
+            /* (not for things they DON'T do now: putting off, miss, did as a kid) */
+            if !["keeps putting off", "misses", "loved as a kid"].contains(prefix),
+               let (tile, detail) = Self.wordHit(text) { AboutModel.add(&a, tile: tile, detail: detail) }
             got.append(f)
         case .yesNo(let yes, let no):
-            let f = Self.isYes(text) ? yes : no
+            /* only a clear yes / no picks a side; anything else is saved in
+               their own words ("scrolls in bed: every night lol") */
+            let clearNo = JS.test("^(no|nope|nah|not really|never|not)\\b", text)
+            let f = Self.isYes(text) ? yes : clearNo ? no : "\(yes): \(String(text.prefix(60)))"
             if !a.facts.contains(f) { a.facts.append(f) }
             got.append(f)
         case .homePractice:

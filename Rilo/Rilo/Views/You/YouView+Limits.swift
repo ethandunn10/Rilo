@@ -68,7 +68,8 @@ extension YouView {
             return "\(n) app\(n == 1 ? "" : "s") share \(Plan.fmtMins(Double(state.planRule.dailyMins))) a day"
         }
         if state.planRule.kind == "blocktime" && n > 0 {
-            return "\(n) app\(n == 1 ? "" : "s") · \(StartPlan.SESSION_MINS) min an unlock, locked at set times"
+            let times = state.bedtime.on || state.school.on ? "locked at set times" : "pick your locked hours"
+            return "\(n) app\(n == 1 ? "" : "s") · \(StartPlan.SESSION_MINS) min an unlock, \(times)"
         }
         return [
             count(.limited) > 0 ? "\(count(.limited)) limited" : nil,

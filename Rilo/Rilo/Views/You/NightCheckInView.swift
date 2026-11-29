@@ -137,7 +137,8 @@ struct NightCheckInView: View {
                                                context: state.brainContext)
         guard done else { return }
         result = r
-        state.remember(r.learned)
+        /* only facts made of what they really said (no made-up days/times) */
+        state.remember(ChatQuestions.onlyWhatTheySaid(r.learned, message: said.today + " " + said.tomorrow))
     }
 
     // MARK: answering

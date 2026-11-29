@@ -127,6 +127,7 @@ struct HomeToast<Content: View>: View {
 /// pop-up: it's a yes/no question. Saying no is one tap and he won't ask
 /// again today.
 struct HomeStrictAsk: View {
+    @Environment(AppState.self) private var state
     let skin: String
     let onYes: () -> Void
     let onNo: () -> Void
@@ -145,7 +146,9 @@ struct HomeStrictAsk: View {
                     .accessibilityAddTraits(.isHeader)
                     .font(.fredoka(23, 700))
                     .webLineHeight(23, 1.2)
-                Text("want me to get strict for a week? no half opens, no borrowing, and loosening anything waits 24 hours. your pass still works.")
+                Text(state.planRule.kind == "opens"
+                     ? "want me to get strict for a week? no half opens, one pass a day, and loosening anything waits 24 hours."
+                     : "want me to get strict for a week? one pass a day, and loosening anything waits 24 hours.")
                     .font(.inter(14, 600))
                     .webLineHeight(14, 1.4)
                     .foregroundStyle(RC.ink2)
