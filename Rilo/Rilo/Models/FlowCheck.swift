@@ -224,8 +224,8 @@ enum FlowCheck {
                 ok("opens: Home says opens + 15 min each, no pool",
                    st.contains("opens left · ") && !st.contains("left today") && limited.count == state.planApps.count, st)
             default:
-                ok("block time: Home says 15 min an unlock + when it locks, no opens",
-                   st.hasPrefix("\(StartPlan.SESSION_MINS) min an unlock") && !st.contains("open") && limited.isEmpty, st)
+                ok("block time: Home says 'open · locks at <time>', no opens, no time left",
+                   st.hasPrefix("open · locks at ") && !st.contains("opens") && !st.contains("left") && limited.isEmpty, st)
             }
             let opens0 = state.opensTakenToday(pkApp)
             await pkUnlock(pkApp)
@@ -272,10 +272,19 @@ enum FlowCheck {
            state.runningSession() == nil && state.homeStatus(pkApp).contains("opens left · 15 min each")
            && state.planApps.allSatisfy { state.settingOf($0).mode == .limited }, state.homeStatus(pkApp))
         state.applyPlanRule("blocktime"); pkWindowsAway()
-        ok("opens → block time: 15 min an unlock, no opens", state.homeStatus(pkApp).hasPrefix("15 min an unlock")
+        ok("opens → block time: 'open · locks at', no opens", state.homeStatus(pkApp).hasPrefix("open · locks at ")
            && state.sessionKind(pkApp) == "free")
+        /* inside a window: "locked till 7:00am" */
+        let n0 = state.nowMins
+        let inF = (n0 + 1440 - 60) % 1440, inT = (n0 + 120) % 1440
+        state.bedtime = Bedtime(on: true, from: String(format: "%02d:%02d", inF / 60, inF % 60),
+                                to: String(format: "%02d:%02d", inT / 60, inT % 60))
+        ok("block time, inside bedtime: 'locked till <end>', nothing else",
+           state.homeStatus(pkApp) == "locked till \(Addons.fmtClock(state.bedtime.to))", state.homeStatus(pkApp))
+        pkWindowsAway()
         state.applyPlanRule("daily")
-        ok("block time → daily: the pool", state.sessionKind(pkApp) == "daily" && state.homeStatus(pkApp).contains("left today"))
+        ok("block time → daily: time left · total screen time, instantly", state.sessionKind(pkApp) == "daily"
+           && state.homeStatus(pkApp).hasSuffix("left today · total screen time") && !state.homeStatus(pkApp).contains("open"))
         /* OPENS on its own (THE 3 PLANS #2): opens + circles + 15 min
            sessions + the half-open rules, through the real unlock flow */
         lines.append("— opens plan on its own")

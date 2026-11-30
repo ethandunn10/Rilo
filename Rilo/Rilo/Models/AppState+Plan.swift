@@ -268,8 +268,7 @@ extension AppState {
         if lock.locked {
             switch lock.kind {
             case "dailylimit": return "locked till midnight"
-            case "bedtime": return "unlocks at \(Addons.fmtClock(lock.until))"
-            case "school", "focus": return "locked till \(Addons.fmtClock(lock.until))"
+            case "bedtime", "school", "focus": return "locked till \(Addons.fmtClock(lock.until))"
             default: return "no opens left today"
             }
         }
@@ -277,8 +276,8 @@ extension AppState {
         case "daily":
             return "\(dailyLeftText) · total screen time"
         case "blocktime":
-            if let next = nextBlockStart { return "\(StartPlan.SESSION_MINS) min an unlock · locks at \(Addons.fmtClock(next))" }
-            return "\(StartPlan.SESSION_MINS) min an unlock right now"
+            if let next = nextBlockStart { return "open · locks at \(Addons.fmtClock(next))" }
+            return "open · \(StartPlan.SESSION_MINS) min an unlock"
         default:
             if setting.mode != .limited { return "free right now" }
             let left = availOf(app)
