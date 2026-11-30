@@ -103,6 +103,12 @@ final class AppState {
     var planRule = PlanRule() { didSet { scheduleSave() } }
     /// the Plan tab's own items (AppState+Today)
     var planItems: [PlanItem] = [] { didSet { scheduleSave() } }
+    /// habits first (Models/Habits.swift), saved on its own key
+    var habits: Habits = Habits.load() { didSet { if habits != oldValue { Habits.save(habits) } } }
+    /// the habit the timer screen shows
+    var habitOpen: String? = nil
+    /// the last habit just got done: Home / the timer celebrate once
+    var habitsJustUnlocked = false
     /// today's reminders from the Reminders app (read-only, not saved)
     var remindersToday: [TodayItem] = []
     /// the reason they gave on the check-in, for this session

@@ -351,7 +351,7 @@ enum DemoSeed {
         let tabs = Screen.tourScreens + [.limits, .creator, .daysummary, .shield, .appopen, .intercept,
                                          .whyopen, .suggestion, .tired, .break, .levelup,
                                          .sharecard, .buddies, .nightcheckin, .nighttime, .calendar,
-                                         .talkchat, .upgrade, .results]
+                                         .talkchat, .upgrade, .results, .habittimer]
         if tabs.contains(screen) {
             state.planChoice = "trial"
             state.isPro = true
@@ -448,6 +448,23 @@ enum DemoSeed {
         /* -planrule daily|opens|blocktime: that plan picked (cards open on it) */
         if let r = arg("-planrule") {
             state.applyPlanRule(r)
+        }
+        /* -habits: habits first on with 2 habits; -habitsdone N: the first
+           N done; -habitrunning: the first one's timer 5 min in (and the
+           timer screen shows it) */
+        if arguments.contains("-habits") {
+            state.habits = Habits(on: true, list: [Habit(id: "h1", name: "read my bible", mins: 20),
+                                                   Habit(id: "h2", name: "basketball", mins: 20)],
+                                  day: HabitDay(date: state.dateKey))
+            state.habitOpen = "h1"
+            let n = arg("-habitsdone").flatMap(Int.init) ?? 0
+            for h in state.habits.list.prefix(n) {
+                state.startHabit(h.id, now: JS.nowMs - Double(h.mins) * 60_000)
+                state.finishHabit(h.id)
+            }
+            if arguments.contains("-habitrunning") {
+                state.startHabit("h1", now: JS.nowMs - 5 * 60_000)
+            }
         }
         /* -calendaron [-calsources Notes,Reminders]: the demo calendar connected */
         if arguments.contains("-calendaron") {

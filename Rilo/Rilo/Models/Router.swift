@@ -3,7 +3,7 @@ import Foundation
 /// Every screen the web's router knows (App.jsx `render()`), by the same name.
 nonisolated enum Screen: String, CaseIterable, Codable, Sendable {
     /* onboarding, in order */
-    case welcome, name, pickapps, permission, notifyask, hours, lifemath, goalpick, aboutyou, connect, crunching, rather, yournumber, realitycheck, yourplan, limitsonboard
+    case welcome, name, pickapps, permission, notifyask, hours, lifemath, goalpick, aboutyou, connect, crunching, rather, yournumber, realitycheck, yourplan, habitsonboard, limitsonboard
     case paywall
     /* the same paywall, opened from a locked feature: it hands you back */
     case upgrade
@@ -11,6 +11,8 @@ nonisolated enum Screen: String, CaseIterable, Codable, Sendable {
     case sharecard, buddies, shield, appopen, intercept, checkin, suggestion, tired
     case `break`
     case plan, creator, progress, pickrilo, you, levelup, results
+    /* habits first: one habit's timer */
+    case habittimer
 
     /// App.jsx ONBOARDING — loosening a limit here never asks "are you sure"
     static let onboarding: [Screen] = [
@@ -18,7 +20,7 @@ nonisolated enum Screen: String, CaseIterable, Codable, Sendable {
            → pick apps → screen time estimate → what it adds up to → goal → calendar → about you
            (tiles → follow-ups → why, up to 3) → plan */
         .welcome, .name, .permission, .notifyask, .pickapps, .hours, .lifemath, .goalpick, .connect, .aboutyou, .yourplan,
-        .limitsonboard, .paywall,
+        .habitsonboard, .limitsonboard, .paywall,
         /* old steps, only so a save from mid-onboarding restores (→ .hours) */
         .crunching, .yournumber, .realitycheck, .rather,
     ]

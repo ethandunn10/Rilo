@@ -127,6 +127,24 @@ nonisolated struct DayState: Codable, Equatable, Sendable {
     var lastSession: LastSession? = nil
     var sinceBlocked: Double = 999
     var lastBlockedAt: Double? = nil
+    /// habits first: opens earned today (AppState+Habits)
+    var bonusOpens: Double = 0
+}
+
+/// A save from before `bonusOpens` existed still loads (field by field).
+extension DayState {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        used = try c.decodeIfPresent([String: Double].self, forKey: .used) ?? [:]
+        opensUsed = try c.decodeIfPresent([String: Double].self, forKey: .opensUsed) ?? [:]
+        passes = try c.decodeIfPresent(Int.self, forKey: .passes) ?? 0
+        borrowed = try c.decodeIfPresent(BorrowedToday.self, forKey: .borrowed)
+        lastSession = try c.decodeIfPresent(LastSession.self, forKey: .lastSession)
+        sinceBlocked = try c.decodeIfPresent(Double.self, forKey: .sinceBlocked) ?? 999
+        lastBlockedAt = try c.decodeIfPresent(Double.self, forKey: .lastBlockedAt)
+        bonusOpens = try c.decodeIfPresent(Double.self, forKey: .bonusOpens) ?? 0
+    }
 }
 
 /// tomorrow's IOU: the app half an open comes off, and the day it's due

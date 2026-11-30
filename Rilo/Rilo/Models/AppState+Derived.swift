@@ -174,6 +174,11 @@ extension AppState {
     func lockOf(_ app: String) -> LockInfo {
         let lock = Limits.lockFor(app: app, appSettings: appSettings, day: day, borrow: borrow, dateKey: dateKey,
                                   strictOn: strict.on, schedule: schedule)
+        /* HABITS FIRST: every blocked app waits for today's habits (the
+           emergency pass still works) */
+        if !lock.locked && habitsLocked && lock.setting.mode != .always && lock.setting.mode != .blocked {
+            return LockInfo(locked: true, kind: "habits", setting: lock.setting, passable: true)
+        }
         /* the daily-limit rule: the picked apps' total ran out today */
         if !lock.locked && dailyLimitHit && lock.setting.mode != .always {
             return LockInfo(locked: true, kind: "dailylimit", setting: lock.setting, passable: true)

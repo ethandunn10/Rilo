@@ -33,7 +33,7 @@ extension HomeView {
 
     /// "your blocked apps: 1h 12m left of 3h" (the daily limit's one line)
     var blockedLine: some View {
-        Text("your blocked apps: \(Plan.fmtMins(Double(state.dailyLimitLeft))) left of \(Plan.fmtMins(Double(state.planRule.dailyMins)))")
+        Text("your blocked apps: \(Plan.fmtMins(Double(state.dailyLimitLeft))) left of \(Plan.fmtMins(Double(state.dailyLimitToday)))")
             .font(.inter(13, 600))
             .foregroundStyle(Color(hex: "#52715A"))
             .fixedSize(horizontal: false, vertical: true)
@@ -42,7 +42,8 @@ extension HomeView {
     /// what Rilo can count itself: time in the apps it locks
     private var lockedAppsCard: some View {
         let used = state.planRule.kind == "daily" ? state.blockedUsedToday : state.usedTotalToday
-        let goal = Double(state.appsGoalMins)
+        /* (daily limit: today's limit, habits first bonus included) */
+        let goal = Double(state.planRule.kind == "daily" ? state.dailyLimitToday : state.appsGoalMins)
         /* a scoreboard, never a lock */
         let pct = goal != 0 ? min(100, (used / goal * 100).rounded()) : 0
         let over = used > goal

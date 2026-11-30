@@ -829,8 +829,15 @@ What it is: blocked apps start LOCKED every day until today's habits are done (l
   done when: from the current branch (with all the work above), you ran `git checkout -b habits-first` and wrote the starting commit hash under this task.
   did: branched habits-first from queue/1129-2310 at commit c83facd.
 
-- [ ] Habits first: setup + daily lock
+- [phone] Habits first: setup + daily lock
   done when: on branch habits-first: a "habits first" switch in your plan settings + an optional onboarding step after the plan ("want to earn your apps each day?"), where the user adds 1-3 habits (name + 10/20/30/45/60 min) or taps Rilo's suggestions. With it on, every day at midnight all blocked apps are locked until all of today's habits are done. Home shows today's habits as big cards with progress ("1 of 2 done"). Works with all 3 plans. FlowCheck tests. Mark [phone] for the lock.
+  did: (this commit holds the code for all 3 habits tasks; they share the same files)
+  - Setup: You > your plan now has a "habits first" switch plus "add/edit habits". The optional onboarding step comes right after the plan: "want to earn your apps each day?" Add 1-3 habits (name + 10/20/30/45/60 min) or tap Rilo's ideas (from what rilo knows, then read / walk / homework / stretch), or "not now".
+  - The lock: with it on, every blocked app is locked each day until all of today's habits are done, on all 3 plans. Inside a bedtime/school window, that lock shows instead. The emergency pass still works. A new day starts locked again.
+  - Home: big habit cards with "1 of 2 done", each opens its timer, plus a "+10 min on your daily limit today" line.
+  - Decided: strict mode can't turn habits first off (that's loosening). Habits are saved on their own key, so the main save can't break.
+  - FlowCheck "habits first" section (19 checks), all passed. Shots: screenshots/queue/habits-onboarding.png, habits-home.png, habits-home-1done.png.
+  - Phone: whether the real shield + "open rilo" flow behaves with the habits lock. The shield is always up on every plan, so Rilo's unlock screen is where the lock is enforced; the shield text says "habits first. open rilo".
 
 - [ ] Habits first: doing a habit
   done when: tapping a habit starts a Rilo timer screen (Rilo cheering, big countdown, pause, "i'm done" only enabled when the timer ends, optional "snap a pic" proof). Leaving Rilo doesn't stop the timer (it continues from the start time). Finishing marks it done, gives XP + the bonus minutes, and when all habits are done the apps unlock with a celebration ("apps unlocked. you earned it."). Bonus minutes add to today's limit (limit plan), opens (15 min = 1 open), or nothing during block windows. 60 min/day cap. FlowCheck tests.

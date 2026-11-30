@@ -72,6 +72,8 @@ struct RootView: View {
         case .hours, .crunching, .yournumber, .realitycheck, .rather: EstimateView()
         case .lifemath: LifeMathView()
         case .goalpick: GoalPickView()
+        case .habitsonboard: HabitsOnboardingView()
+        case .habittimer: HabitTimerView()
         case .aboutyou: AboutYouView()
         case .notifyask: NotifyAskView()
         case .yourplan: YourPlanView()

@@ -227,6 +227,9 @@ extension AppState {
         numberBeat = 0
         planRule = PlanRule()
         planItems = []
+        habits = Habits()
+        habitOpen = nil
+        habitsJustUnlocked = false
         remindersToday = []
         UserDefaults.standard.removeObject(forKey: AppState.REMINDERS_ON)
         /* what Rilo learned about them goes too */

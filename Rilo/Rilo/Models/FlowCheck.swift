@@ -1631,6 +1631,97 @@ enum FlowCheck {
         state.finishSession(barApp, minutesUsed: 1, goHome: false); await settle()
         ok("relock → bar gone, still on home", state.runningSession() == nil && state.screen == .home)
 
+        // MARK: habits first
+        lines.append("— habits first")
+        let hab0 = state.habits, rule0h = state.planRule, strict0h = state.strict
+        let bed0h = state.bedtime, school0h = state.school, focus0h = state.focus
+        state.strict = StrictState()
+        state.bedtime.on = false; state.school.on = false; state.focus.on = false
+        state.day.used = [:]; state.day.opensUsed = [:]; state.day.passes = 0; state.day.bonusOpens = 0
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey); RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
+        state.habits = Habits()
+        state.applyPlanRule("daily"); state.setDailyLimit(120)
+        let hApp = state.planApps.first ?? state.tracked.first ?? "tiktok"
+        state.setHabits([Habit(id: "a", name: "  Read My Bible ", mins: 20), Habit(id: "b", name: "basketball", mins: 25),
+                         Habit(id: "c", name: "podcast", mins: 30), Habit(id: "d", name: "one too many", mins: 10),
+                         Habit(id: "e", name: "   ", mins: 10)])
+        ok("setup: at most 3 habits, names tidy, lengths from 10/20/30/45/60",
+           state.habits.list.map(\.name) == ["read my bible", "basketball", "podcast"]
+           && state.habits.list.map(\.mins) == [20, 20, 30], "\(state.habits.list)")
+        ok("switch off → nothing locked by habits", !state.habitsLocked && state.lockOf(hApp).kind != "habits")
+        state.setHabitsOn(true)
+        for k in AppState.PLAN_KINDS {
+            state.applyPlanRule(k)
+            /* (outside any bedtime/school window: inside one, that lock wins) */
+            state.bedtime.on = false; state.school.on = false
+            ok("\(k): habits on → every blocked app locked till habits are done (pass still works)",
+               state.planApps.allSatisfy { state.lockOf($0).kind == "habits" && state.lockOf($0).passable }
+               && state.homeStatus(hApp) == "locked till your habits are done"
+               && state.screenTimeRules.apps[hApp]?.lockKind == "habits", state.homeStatus(hApp))
+        }
+        state.applyPlanRule("daily")
+        ok("shield/check-in says what's left", CheckInView.stuckTitle(state.lockOf(hApp)) == "habits first."
+           && state.habitsLeftLine == "read my bible, 20 min + basketball, 20 min + podcast, 30 min, then you're in.",
+           state.habitsLeftLine)
+        let now0 = JS.nowMs
+        state.startHabit("a", now: now0 - 5 * 60_000)
+        ok("a habit 5 min in: 15:00 left, i'm done stays off", state.habitRunning("a")
+           && abs(state.habitRemaining("a", now: now0) - 900) < 1 && !state.habitReady("a", now: now0)
+           && state.finishHabit("a", now: now0) == nil && !state.habitDone("a"))
+        state.pauseHabit("a", now: now0)
+        ok("pause keeps the 5 min, the clock stops", !state.habitRunning("a")
+           && abs(state.habitElapsed("a", now: now0 + 600_000) - 300) < 1)
+        state.startHabit("a", now: now0 - 15 * 60_000)
+        ok("…carrying on: it counts from when it started (rilo closed or not) → ready",
+           state.habitReady("a", now: now0))
+        let b1 = state.finishHabit("a", now: now0)
+        ok("finish 20 min → +10 min bonus (2:1), 1 of 3 done, still locked",
+           b1 == 10 && state.habitsProgressText == "1 of 3 done" && state.habitsLocked
+           && state.dailyLimitToday == 130 && state.dailyLimitLeft == 130, "\(String(describing: b1)) \(state.dailyLimitToday)")
+        ok("daily limit: the bonus adds to today's limit everywhere",
+           state.homeStatus(hApp) == "locked till your habits are done"
+           && state.habitBonusLine == "+10 min on your daily limit today")
+        state.startHabit("b", now: now0 - 20 * 60_000); state.finishHabit("b", now: now0)
+        let xpH = state.xp
+        state.habitsJustUnlocked = false
+        state.startHabit("c", now: now0 - 30 * 60_000)
+        let b3 = state.finishHabit("c", now: now0)
+        ok("last habit done → apps unlock, celebration, +xp, +15 bonus",
+           !state.habitsLocked && state.habitsJustUnlocked && state.xp == xpH + Habits.XP && b3 == 15
+           && state.lockOf(hApp).kind != "habits" && state.habitBonusToday == 35
+           && state.homeStatus(hApp).hasSuffix("your apps together"), state.homeStatus(hApp))
+        ok("can't finish the same habit twice", state.finishHabit("c", now: now0) == nil && state.habitBonusToday == 35)
+        state.applyPlanRule("opens")
+        let base = state.settingOf(hApp).opens
+        state.applyHabitBonus()
+        ok("open limit: 35 bonus min → +2 opens on each app (15 min = 1)",
+           state.totalOpensFor(hApp) == base + 2 && Habits.opensFor(bonusMins: 10) == 0.5, "\(state.totalOpensFor(hApp)) vs \(base)")
+        state.applyPlanRule("blocktime"); state.applyHabitBonus()
+        ok("block time: the bonus changes nothing", state.day.bonusOpens == 0 && state.dailyLimitToday == state.planRule.dailyMins)
+        var capDay = state.habits.day; capDay.bonusMins = 55; capDay.done = []; state.habits.day = capDay
+        state.applyPlanRule("daily")
+        state.startHabit("c", now: now0 - 30 * 60_000)
+        ok("bonus caps at 60 a day", state.finishHabit("c", now: now0) == 5 && state.habitBonusToday == 60)
+        var oldH = state.habits.day; oldH.date = "2000-01-01"; state.habits.day = oldH
+        ok("a new day: everything locks again, bonus gone", state.habitsLocked && state.habitBonusToday == 0
+           && state.lockOf(hApp).kind == "habits" && state.dailyLimitToday == 120)
+        state.strict.on = true
+        ok("strict: habits first can't be turned off", !state.setHabitsOn(false) && state.habits.on)
+        state.strict = StrictState()
+        ok("normal: it can", state.setHabitsOn(false) && !state.habitsLocked)
+        ok("rilo's ideas come from what rilo knows, never repeats", !state.habitSuggestions.isEmpty
+           && Set(state.habitSuggestions.map(\.name)).count == state.habitSuggestions.count)
+        let screenH = state.screen
+        state.habits.on = true; state.openHabit("a"); await settle()
+        ok("tapping a habit opens its timer", state.screen == .habittimer && state.habitOpen == "a")
+        state.goTo(screenH, dir: .back); await settle()
+        state.habitsOnboardingDone([Habit(name: "stretch", mins: 10)]); await settle()
+        ok("onboarding step: their habits, habits first on, then on to home/paywall",
+           state.habits.on && state.habits.list.map(\.name) == ["stretch"] && [.home, .paywall, .levelup].contains(state.screen), "\(state.screen)")
+        state.habits = hab0; state.planRule = rule0h; state.strict = strict0h
+        state.bedtime = bed0h; state.school = school0h; state.focus = focus0h; state.day.bonusOpens = 0
+        state.goTo(screenH, dir: .back); await settle()
+
         /* the reality check */
 
         // MARK: start over, free path, brand-new empty account

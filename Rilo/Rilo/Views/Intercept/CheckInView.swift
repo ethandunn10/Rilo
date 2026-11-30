@@ -132,7 +132,14 @@ struct CheckInView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             line(Self.stuckTitle(lock) + " " + Self.stuckLine(lock))
-            if let rather = Profile.quickInstead(state.about) {
+            if lock.kind == "habits", let next = state.habitsLeft.first {
+                /* habits first: today's habits left, and a start button */
+                line(state.habitsLeftLine)
+                PillButton(title: "start \(next.name)", fill: RC.greenDeep, textColor: .white,
+                           action: tap("start habit") {
+                               state.openHabit(next.id)
+                           })
+            } else if let rather = Profile.quickInstead(state.about) {
                 Text("or instead: \(rather)")
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.greenDeep)
@@ -396,6 +403,7 @@ struct CheckInView: View {
         switch lock.kind {
         case "bedtime", "school", "focus": return "locked till \(Addons.fmtClock(lock.until))."
         case "dailylimit": return "it resets at midnight."
+        case "habits": return "do today's habits and it opens."
         case "blocked": return "it stays locked today."
         default: return "new opens at midnight."
         }
@@ -408,6 +416,7 @@ struct CheckInView: View {
         case "focus": return "focus time."
         case "blocked": return "this one's blocked."
         case "dailylimit": return "your apps' time is up today."
+        case "habits": return "habits first."
         default: return "you're out of opens today."
         }
     }

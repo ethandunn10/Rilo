@@ -47,8 +47,9 @@ struct YourPlanView: View {
 
     private var pinned: some View {
         Button {
-            /* the plan on screen is the plan that runs */
-            if FeatureFlags.PAYMENTS { state.go(.paywall) } else { state.finishOnboardingFree() }
+            /* the plan on screen is the plan that runs; then the optional
+               habits first step */
+            state.go(.habitsonboard)
         } label: {
             Text(FeatureFlags.PAYMENTS ? "unlock my full plan" : "let's do it")
                 .font(.fredoka(20, 600))

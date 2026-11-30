@@ -176,6 +176,8 @@ nonisolated enum Limits {
         if setting.mode != .limited { return 0 }
         var total = setting.opens
         if day?.borrowed?.app == app { total += BORROW_OPENS }
+        /* habits first: opens earned by today's habits, on each app */
+        total += day?.bonusOpens ?? 0
         if let b = borrow, b.app == app, b.date == dateKey { total -= BORROW_OPENS }
         return max(0, JS.round(total * 2) / 2)
     }

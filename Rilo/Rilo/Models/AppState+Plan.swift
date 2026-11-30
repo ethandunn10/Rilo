@@ -174,7 +174,7 @@ extension AppState {
         guard planRule.kind == "daily", planRule.dailyMins > 0 else { return false }
         let u = RiloShared.totalUse
         /* only a hit at THIS number, today: raising it unlocks */
-        if u.date == dateKey && u.hitLimit == planRule.dailyMins { return true }
+        if u.date == dateKey && u.hitLimit == dailyLimitToday { return true }
         return dailyLimitLeft <= 0
     }
 
@@ -195,7 +195,7 @@ extension AppState {
     /// minutes left today on the daily limit: the number minus today's real
     /// time on the blocked apps. Every screen shows THIS.
     var dailyLimitLeft: Int {
-        let left = max(0, planRule.dailyMins - Int(blockedUsedToday.rounded()))
+        let left = max(0, dailyLimitToday - Int(blockedUsedToday.rounded()))
         /* a session running: its end date is when the time runs out (the
            session bar, Home and the Live Activity all count to it) */
         if let end = dailySessionEnd {
@@ -272,6 +272,7 @@ extension AppState {
         if lock.locked {
             switch lock.kind {
             case "dailylimit": return "locked till midnight"
+            case "habits": return "locked till your habits are done"
             case "bedtime", "school", "focus": return "locked till \(Addons.fmtClock(lock.until))"
             default: return "no opens left today"
             }

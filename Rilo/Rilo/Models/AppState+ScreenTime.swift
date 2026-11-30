@@ -44,7 +44,7 @@ extension AppState {
                                scheduleUntil: sched.locked ? sched.until : nil,
                                mood: riloMood, note: riloNote, skin: chosenRilo,
                                planRule: planRule.kind,
-                               dailyMins: planRule.kind == "daily" ? planRule.dailyMins : 0,
+                               dailyMins: planRule.kind == "daily" ? dailyLimitToday : 0,
                                /* bedtime / school mode lock at their times with
                                    ANY rule (iOS runs them as schedules, with
                                    Rilo closed and after a restart) */

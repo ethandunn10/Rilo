@@ -6,6 +6,10 @@ import SwiftUI
 struct YourPlanSettingsCard: View {
     @Environment(AppState.self) private var state
     @State private var open = false
+    @State private var editHabits = false
+    @State private var habitList: [Habit] = []
+    /// the sheet came from flipping the switch on: done turns it on
+    @State private var turningOn = false
 
     var body: some View {
         let kind = state.planRule.kind
@@ -31,6 +35,7 @@ struct YourPlanSettingsCard: View {
             }
             .buttonStyle(.tap)
             .accessibilityLabel("change your plan")
+            habitsRow
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .youCard(0.05)
@@ -55,5 +60,80 @@ struct YourPlanSettingsCard: View {
             }
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $editHabits) { habitsSheet }
+    }
+
+    // MARK: habits first
+
+    private var habitsRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider().padding(.vertical, 6)
+            Toggle(isOn: Binding(get: { state.habits.on }, set: { on in
+                if on && state.habits.list.isEmpty {
+                    habitList = []
+                    turningOn = true
+                    editHabits = true
+                } else {
+                    state.setHabitsOn(on)
+                }
+            })) {
+                Text("habits first")
+                    .font(.fredoka(17, 700))
+                    .foregroundStyle(RC.ink)
+            }
+            .tint(RC.greenDeep)
+            Text(state.strict.on && state.habits.on
+                 ? "strict mode: this stays on."
+                 : "your apps stay locked each day till your habits are done.")
+                .font(.fredoka(15, 500))
+                .foregroundStyle(RC.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            if !state.habits.list.isEmpty {
+                Text(state.habits.list.map(Habits.label).joined(separator: " · "))
+                    .font(.inter(13, 600))
+                    .foregroundStyle(RC.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                habitList = state.habits.list
+                turningOn = false
+                editHabits = true
+            } label: {
+                Text(state.habits.list.isEmpty ? "add habits" : "edit habits")
+                    .font(.fredoka(16, 600))
+                    .foregroundStyle(RC.ink)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 40)
+                    .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
+            }
+            .buttonStyle(.tap)
+        }
+    }
+
+    private var habitsSheet: some View {
+        ZStack {
+            RC.card.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                Text("your habits")
+                    .font(.fredoka(26, 700))
+                    .foregroundStyle(RC.ink)
+                Text("1 to 3 a day. each one earns bonus time.")
+                    .font(.fredoka(16, 600))
+                    .foregroundStyle(RC.ink2)
+                ScrollView(showsIndicators: false) {
+                    HabitsEditor(list: $habitList)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                PillButton(title: "done", fill: RC.greenDeep, textColor: .white) {
+                    state.setHabits(habitList)
+                    if turningOn && !state.habits.list.isEmpty { state.setHabitsOn(true) }
+                    if state.habits.list.isEmpty && state.habits.on { state.setHabitsOn(false) }
+                    editHabits = false
+                }
+            }
+            .padding(24)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 }
