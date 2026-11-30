@@ -618,3 +618,32 @@ Branch: queue/1129-2029 (on top of queue/1129-1637). Nothing pushed. Build passe
 2. Unlock Instagram, use it 2 minutes, relock. The toast and Home should both show 2 minutes less than before. Unlock again: the timer should start from that number.
 3. Plan tab → edit → tap a calendar event, change its time and save. It should move in Apple Calendar too, with only one copy.
 
+## Tasks (Nov 29 late: blocked-apps limit, life-math page, wording pass on EVERYTHING)
+
+Rules: Ethan is away. Don't ask questions, make the call and write it down. Never change the mascot, logo, skins art, grass theme, signing, entitlements, bundle IDs or the .xcodeproj. Every task: build, check, commit.
+
+### FINAL RULE: the limit is for the BLOCKED APPS ONLY (replaces every "whole phone" rule)
+- The number the user sets is a COMBINED daily limit for their blocked apps together (e.g. 3h on Instagram + YouTube + Netflix together). It is NOT their whole-phone screen time. Say this clearly everywhere.
+- Time left = limit minus real time spent on the blocked apps today (from the monitor's usage events). Same number everywhere: app cards ("1h 12m left today · your apps together"), session bar, Live Activity, unlock screens, toasts. Hits 0 -> all blocked apps lock (emergency pass rules). Relock keeps the real number.
+- Home's TOTAL SCREEN TIME card shows the whole phone's real screen time as info only: "6h 54m today" (NO "of Xh" goal on it). Right under it, one line: "your blocked apps: 1h 12m left of 3h".
+- Remove the "count your whole phone" card and the All Apps picker step completely.
+- Opens plan and block time plan unchanged (each shows only its own thing).
+
+### Tasks
+- [ ] Blocked-apps limit everywhere
+  done when: everything in the FINAL RULE above is true. Every number checked with FlowCheck: limit 3h, 2h used on blocked apps -> "1h left" everywhere; 0 left -> all blocked apps locked; relock after 2 min -> 2 min less; other plans unaffected. The "count your whole phone" card and picker step are gone. Mark [phone] for the monitor/shield parts.
+
+- [ ] Onboarding asks the right question for the limit
+  done when: the onboarding goal/plan step clearly asks about the BLOCKED apps, e.g. title "how much time on your blocked apps?" + sub "all of them together, per day". Rilo suggests a number based on their estimate (about half of what they said, rounded to 30m, min 30m) and they can change it. The total screen time plan card says "3h a day on your blocked apps, all together. then they lock till tomorrow." Nothing in onboarding implies it limits the whole phone. Same number is what the plan actually uses.
+
+- [ ] New onboarding page: what your screen time adds up to
+  done when: right after the "what's your screen time right now?" estimate, a new page shows the real math from their pick. Use the middle of their range: under 2h -> 1.5h, 2-4h -> 3h, 4-6h -> 5h, 6-8h -> 7h, 8h+ -> 9h. Show: big "7 hours a day" then "that's 106 days a year on your phone" (hours x 365 / 24, rounded) and "about 44% of your waking hours" (hours / 16 awake hours). A simple visual that matches the number exactly: a 365-dot year grid with that many days filled in (or a 16-block day bar with the waking-hours share filled). Rilo (let-down mood) says one short line like "that's a lot of life. let's get some back." Every number must be the real math for their pick, no made-up stats. One continue button. Fits on iPhone SE.
+
+- [ ] Wording pass: every screen, short and clear
+  done when: you (use subagents, one per area) read EVERY line of text a user can see: onboarding (every page incl. notifications ask, permission, plan, estimate, life math), Home, unlock flow + emergency pass, shield, Live Activity, Plan tab, Progress, skins, You/settings, what rilo knows, chat/check-in, every toast and empty state. Rewrite anything confusing, long or weird into short, plain, lowercase Rilo voice a 13-year-old instantly gets. Every Rilo line must make sense for that exact screen (example: the notifications ask page should say WHY in one line, like "so i can tell you when your time's almost up"). Cut words wherever possible. List every line you changed (old -> new) under this task.
+
+- [ ] Click-through test of the whole app
+  done when: you (use subagents per area) went to every page, tapped every button, link, toggle, card, tab, sheet and field in the app (DemoSeed flags + -demoscreentime, iPhone SE + 15 Pro), for each of the 3 plans. Fixed anything broken, stuck, dead, cut off, off-center, wrong number or confusing. One-line list of every fix under this task.
+
+- [ ] Final check + report
+  done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, how the blocked-apps limit works now (one line), the life-math formula, the biggest wording changes, what needs Ethan's iPhone ([phone]), what got blocked, and the 3 most important things to test first.
