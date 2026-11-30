@@ -1660,6 +1660,8 @@ enum FlowCheck {
                && state.screenTimeRules.apps[hApp]?.lockKind == "habits", state.homeStatus(hApp))
         }
         state.applyPlanRule("daily")
+        ok("pass: mad rilo says habits first, madder each time", AppState.passMood(0, habits: true).line == "bro. habits first!"
+           && AppState.passMood(2, habits: true).shake)
         ok("shield/check-in says what's left", CheckInView.stuckTitle(state.lockOf(hApp)) == "habits first."
            && state.habitsLeftLine == "read my bible, 20 min + basketball, 20 min + podcast, 30 min, then you're in.",
            state.habitsLeftLine)

@@ -133,7 +133,15 @@ extension AppState {
 
     /// Rilo gets madder with each pass today (0 = the first one)
     /// (at bedtime "go outside" makes no sense at midnight: go to sleep)
-    static func passMood(_ usedToday: Int, bedtime: Bool = false) -> (mood: String, line: String, shake: Bool) {
+    static func passMood(_ usedToday: Int, bedtime: Bool = false, habits: Bool = false) -> (mood: String, line: String, shake: Bool) {
+        /* habits first: the pass skips their habits, so that's what he says */
+        if habits {
+            switch usedToday {
+            case 0: return ("letdown", "bro. habits first!", false)
+            case 1: return ("angry", "again?? do your habits!!!", false)
+            default: return ("angry", "DO YOUR HABITS!!!", true)
+            }
+        }
         let go = bedtime ? "go to sleep" : "go outside"
         switch usedToday {
         case 0: return ("letdown", "bro. \(go)!", false)

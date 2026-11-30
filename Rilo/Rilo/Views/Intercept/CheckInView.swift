@@ -90,7 +90,7 @@ struct CheckInView: View {
         /* (strict, borrowed ½ open: that half is still theirs to unlock) */
         let stuck = (lock.locked && !state.borrowedHalfLeft(app)) || setting.mode == .blocked
 
-        let mad = AppState.passMood(state.passesUsedToday, bedtime: lock.kind == "bedtime")
+        let mad = AppState.passMood(state.passesUsedToday, bedtime: lock.kind == "bedtime", habits: lock.kind == "habits")
         RiloView(skin: state.chosenRilo, mood: stuck ? mad.mood : "coach", size: stuck ? 160 : 190, talks: true)
             .modifier(Shake(on: stuck && mad.shake && !reduce))
         AppPill(app: app)
@@ -121,7 +121,7 @@ struct CheckInView: View {
     @ViewBuilder
     private func stuckPart(_ app: String, _ lock: LockInfo) -> some View {
         let used = state.passesUsedToday
-        let mad = AppState.passMood(used, bedtime: lock.kind == "bedtime")
+        let mad = AppState.passMood(used, bedtime: lock.kind == "bedtime", habits: lock.kind == "habits")
         let mins = Int(state.passMinutes(app).rounded(.down))
         let half = state.passMinutes(app).truncatingRemainder(dividingBy: 1) >= 0.5 ? "½" : ""
         if lock.passable && state.passesLeft > 0 {
@@ -131,7 +131,6 @@ struct CheckInView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            line(Self.stuckTitle(lock) + " " + Self.stuckLine(lock))
             if lock.kind == "habits", let next = state.habitsLeft.first {
                 /* habits first: today's habits left, and a start button */
                 line(state.habitsLeftLine)
@@ -139,7 +138,10 @@ struct CheckInView: View {
                            action: tap("start habit") {
                                state.openHabit(next.id)
                            })
-            } else if let rather = Profile.quickInstead(state.about) {
+            } else {
+                line(Self.stuckTitle(lock) + " " + Self.stuckLine(lock))
+            }
+            if lock.kind != "habits", let rather = Profile.quickInstead(state.about) {
                 Text("or instead: \(rather)")
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.greenDeep)
@@ -159,6 +161,14 @@ struct CheckInView: View {
                 textButton("or borrow ½ an open from tomorrow", action: tap("borrow") { state.borrowTapped() })
             }
             textButton(state.winXpLeft ? "never mind (+xp)" : "never mind", action: tap("never mind") { state.checkInNeverMind(app) })
+        } else if lock.kind == "habits", let next = state.habitsLeft.first {
+            /* no passes left, but the habits still open it */
+            title("habits first.")
+            line(state.habitsLeftLine)
+            Color.clear.frame(height: 6)
+            PillButton(title: "start \(next.name)", fill: RC.greenDeep, textColor: .white,
+                       action: tap("start habit") { state.openHabit(next.id) })
+            textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app, win: false) })
         } else {
             /* bedtime / school / focus end at a time: never "the rest of the day" */
             title(["bedtime", "school", "focus"].contains(lock.kind ?? "") ? Self.stuckTitle(lock) : "locked for the rest of the day.")

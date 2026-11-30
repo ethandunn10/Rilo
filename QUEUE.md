@@ -849,8 +849,15 @@ What it is: blocked apps start LOCKED every day until today's habits are done (l
   - FlowCheck covers: 15:00 left after 5 min, can't finish early, pause keeps time, ready after leaving, +10/+10/+15 bonus, 60 cap, opens bonus, block time unchanged, new day locks again. All passed.
   - Shots: screenshots/queue/habits-timer.png, habits-done-1.png, habits-done.png.
 
-- [ ] Habits first: shield + emergency pass
+- [phone] Habits first: shield + emergency pass
   done when: tapping a blocked app before habits are done -> shield -> open rilo -> Rilo shows today's habits left ("read my bible, 20 min, then you're in") with a start button, and the emergency pass under it (with mad Rilo). Wording short and clear.
+  did: blocked app before habits are done → shield ("habits first. open rilo") → Rilo's unlock screen.
+  - Rilo (let down) says "bro. habits first!", then "basketball, 20 min, then you're in." with a "start basketball" button. The emergency pass is under it, and Rilo gets madder with each pass ("again?? do your habits!!!" → "DO YOUR HABITS!!!").
+  - Strict mode with the day's pass used: "habits first." + what's left + start, never "locked for the rest of the day".
+  - The in-app shield line says the same.
+  - FlowCheck checks the mad lines and the "then you're in" line. All passed.
+  - Shots: screenshots/queue/habits-checkin.png, habits-checkin-strict.png.
+  - Phone: the real shield's text and its "open rilo" tap.
 
 - [ ] Habits first: report + switch back
   done when: build passes on habits-first, FlowCheck passes, committed. Then write a "## Habits First report" at the bottom of QUEUE.md (what was built, what needs the phone, how to try it, the HealthKit note), commit it, and run `git checkout` back to the branch you started from (the one with all the work above) so Ethan tests the current app first. Write both branch names in the report.
