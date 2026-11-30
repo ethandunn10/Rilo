@@ -859,8 +859,9 @@ What it is: blocked apps start LOCKED every day until today's habits are done (l
   - Shots: screenshots/queue/habits-checkin.png, habits-checkin-strict.png.
   - Phone: the real shield's text and its "open rilo" tap.
 
-- [ ] Habits first: report + switch back
+- [x] Habits first: report + switch back
   done when: build passes on habits-first, FlowCheck passes, committed. Then write a "## Habits First report" at the bottom of QUEUE.md (what was built, what needs the phone, how to try it, the HealthKit note), commit it, and run `git checkout` back to the branch you started from (the one with all the work above) so Ethan tests the current app first. Write both branch names in the report.
+  did: build passes on habits-first, FlowCheck 424 ok, all passed. Report below. Switched back to queue/1129-2310.
 
 ## Report Nov 30
 
@@ -899,3 +900,42 @@ Branch: queue/1129-2310 (on top of queue/1129-2029). Nothing pushed. Build passe
 1. Set the daily limit to 1h. Use Instagram 10 min and TikTok 10 min. Every app should say about "40m left today · your apps together", and Home's line should say "your blocked apps: 40m left of 1h". Your whole phone's time on the TOTAL SCREEN TIME card doesn't matter.
 2. Use the apps until the 1h is gone (or set it lower). All blocked apps should lock, even with Rilo closed. Only the emergency pass works.
 3. Reset onboarding: pick "6-8h". The life math page should say "7 hours a day, 106 days a year, 44%". The next page should suggest 3h 30m, and the plan card should say "3h 30m a day · your blocked apps, all together."
+
+## Habits First report
+
+Branches: **habits-first** has this feature. **queue/1129-2310** has everything else from tonight, without Habits First. I switched back to queue/1129-2310 so you test the current app first. Nothing pushed. Build passes, FlowCheck 424 checks, all passed.
+
+**What it is:** your blocked apps start locked every day until today's habits are done. After that, your normal plan runs (daily limit, open limit or block time).
+
+**What got built**
+- **Setup.** An optional onboarding step right after the plan: "want to earn your apps each day?" Add 1-3 habits (name + 10/20/30/45/60 min) or tap Rilo's ideas, or skip with "not now". In settings, You > your plan has a "habits first" switch plus add/edit habits. Strict mode won't let you switch it off.
+- **Home.** Big habit cards, "1 of 2 done", and a line showing today's bonus.
+- **Doing one.** Tap a habit to get the timer: Rilo cheering, a big countdown, and pause. "i'm done" only works when the time is up. The timer keeps going if you leave Rilo. You can add an optional photo, which stays on the phone. Each habit gives +15 xp. The last one shows "apps unlocked. you earned it."
+- **Bonus minutes.** Half of each habit's time (20 min habit = 10 min bonus), max 60 a day, gone at midnight.
+  - Daily limit: the bonus adds to today's limit.
+  - Open limit: every 15 min of bonus = +1 open on each app.
+  - Block time: no change.
+- **Locked app before habits.** Rilo says "bro. habits first!", then "read my bible, 20 min, then you're in." with a start button. The emergency pass is under it (Rilo gets madder each time).
+
+**How to try it (simulator / your phone)**
+1. On branch habits-first, go to You > your plan > switch on "habits first", then add "read my bible" 20 min and "basketball" 20 min.
+2. Home shows both cards with "0 of 2 done". Tap a blocked app: it's locked with the habits list.
+3. Start a habit, leave Rilo, come back: the timer kept going. When it ends, tap "i'm done".
+4. Demo flags for screenshots: `-habits`, `-habitsdone 1`, `-habitrunning`, `-screen habittimer` / `-screen habitsonboard`.
+
+**Needs your iPhone**
+- The real shield showing "habits first. open rilo".
+- The real lock flow.
+- That the bonus moves the real daily-limit lock.
+
+**HealthKit note**
+Not added; it needs the HealthKit capability, which only you can add in Xcode. The spot for it is `finishHabit` / `habitReady` in Rilo/Models/AppState+Habits.swift. A workout habit could count as ready when HealthKit reports enough active minutes, instead of the timer.
+
+**Camera note**
+"snap a pic" uses the photo library (no permission needed). A live camera needs a camera permission line in Info.plist, which you'd add by hand in Xcode.
+
+**Decisions I made**
+- Open-limit bonus goes on each app.
+- Strict mode can't switch habits first off.
+- Habits are saved separately from the main save.
+- A 25-minute habit rounds to the nearest choice (20).
