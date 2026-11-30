@@ -261,7 +261,7 @@ enum DemoSeed {
         if arguments.contains("-savednote") {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(DemoSeed.toastDelay))
-                state.savedNote = SavedNote(app: "tiktok", mins: 6, cost: 0.5)
+                state.savedNote = SavedNote(app: "tiktok", mins: 6, cost: state.planRule.kind == "opens" ? 0.5 : 0)
             }
         }
         /* -unlockto breathe|open|passbreathe: walk the unlock flow to that step for the

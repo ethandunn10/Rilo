@@ -941,6 +941,43 @@ enum FlowCheck {
         ok("phone at 5h 54m of 4h → 0 left, every picked app locked, pass only",
            state.dailyLimitLeft == 0 && state.planApps.allSatisfy { state.lockOf($0).kind == "dailylimit" }
            && state.lockOf(ruleApp).passable, "\(state.dailyLimitLeft)")
+        /* relock keeps the right time: 1h 30m left, 2 minutes used,
+           relock → 1h 28m everywhere, and the next unlock starts there */
+        lines.append("— relock keeps the right time")
+        RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
+        state.setDailyLimit(120)
+        state.day.used = [otherApp: 30]
+        state.savedNote = nil
+        ok("2h plan, 30m used → 1h 30m left", state.dailyLimitLeft == 90, "\(state.dailyLimitLeft)")
+        await unlockDaily(ruleApp)
+        ok("unlock at 1h 30m → the session runs 1h 30m (bar + Live Activity end = the same end)",
+           state.session.kind == "daily" && state.session.cap == 90
+           && state.dailySessionEnd == state.session.startedAt + 90 * 60_000, "\(state.session.cap)")
+        state.finishSession(ruleApp, minutesUsed: 2); await settle()
+        ok("used 2 min, relock → 1h 28m left (not back to 1h 30m)", state.dailyLimitLeft == 88, "\(state.dailyLimitLeft)")
+        ok("Home and the toast say the same 1h 28m",
+           state.homeStatus(ruleApp) == "1h 28m left today · total screen time"
+           && state.homeStatus(otherApp) == state.homeStatus(ruleApp)
+           && state.savedNote?.cost == 0 && state.dailyLeftText == "1h 28m left today", state.homeStatus(ruleApp))
+        await unlockDaily(ruleApp)
+        ok("the next unlock starts from 1h 28m", state.session.kind == "daily" && state.session.cap == 88, "\(state.session.cap)")
+        state.finishSession(ruleApp, minutesUsed: 0); await settle()
+        /* on a real phone iOS counts in 5-minute marks: an unlock that ended
+           since the last mark counts straight away, and the next mark
+           (which includes it) takes over without counting it twice */
+        state.day.used = [:]
+        RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
+        RiloShared.noteTotalUsed(30)
+        ok("iOS: phone at 30m → 1h 30m left", state.dailyLimitLeft == 90, "\(state.dailyLimitLeft)")
+        RiloShared.noteTotalSession(2)
+        ok("iOS: a 2-min unlock ends before the next mark → 1h 28m now", state.dailyLimitLeft == 88, "\(state.dailyLimitLeft)")
+        RiloShared.noteTotalUsed(35)
+        ok("iOS: the 35m mark arrives → 1h 25m (the 2 min not counted twice)", state.dailyLimitLeft == 85, "\(state.dailyLimitLeft)")
+        RiloShared.noteTotalSession(30)
+        ok("iOS: extra on top is never more than one 5-minute step", state.dailyLimitLeft == 80, "\(state.dailyLimitLeft)")
+        RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
+        state.day.used = [:]
+        state.savedNote = nil
         RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
         state.setDailyLimit(120)
         RiloShared.noteTotalLimitHit(120)
