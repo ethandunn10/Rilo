@@ -630,8 +630,9 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
 - Opens plan and block time plan unchanged (each shows only its own thing).
 
 ### Tasks
-- [ ] Blocked-apps limit everywhere
+- [phone] Blocked-apps limit everywhere
   done when: everything in the FINAL RULE above is true. Every number checked with FlowCheck: limit 3h, 2h used on blocked apps -> "1h left" everywhere; 0 left -> all blocked apps locked; relock after 2 min -> 2 min less; other plans unaffected. The "count your whole phone" card and picker step are gone. Mark [phone] for the monitor/shield parts.
+  did: the background monitor now counts ONLY your blocked apps (a mark every 5 min + the lock at your number); the "count your whole phone" card and its picker are deleted. Every screen says "Xh left today · your apps together" (app cards, session bar, Live Activity, toast). Home's TOTAL SCREEN TIME card (real phone) now shows just "6h 54m today", no goal, with "your blocked apps: 1h 12m left of 3h" under it. Decided: the plan card is renamed "daily limit" (calling it "total screen time" would sound like the whole phone). Also fixed: after 10pm, block time forgot "locks at 1:25am" for a bedtime after midnight. FlowCheck: 3h limit + 2h used -> "1h left" on every app and the unlock; 50m+70m on two apps -> 1h left; 3h used -> all locked, pass only; relock 2 min -> 2 min less; opens/block time checks unchanged. 394 ok, all passed. Shot: screenshots/queue/blocked-apps-home.png. Phone: the monitor counting and the TOTAL SCREEN TIME card.
 
 - [ ] Onboarding asks the right question for the limit
   done when: the onboarding goal/plan step clearly asks about the BLOCKED apps, e.g. title "how much time on your blocked apps?" + sub "all of them together, per day". Rilo suggests a number based on their estimate (about half of what they said, rounded to 30m, min 30m) and they can change it. The total screen time plan card says "3h a day on your blocked apps, all together. then they lock till tomorrow." Nothing in onboarding implies it limits the whole phone. Same number is what the plan actually uses.
@@ -647,3 +648,24 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
 
 - [ ] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, how the blocked-apps limit works now (one line), the life-math formula, the biggest wording changes, what needs Ethan's iPhone ([phone]), what got blocked, and the 3 most important things to test first.
+
+## Tasks (Habits First: build on its OWN branch, after everything above is done)
+
+Rules: do these ONLY after every task above is marked. Ethan wants to test the current app and this feature separately, so: build it on a separate branch, then switch back. Never touch main, signing, entitlements, capabilities, bundle IDs or the .xcodeproj. HealthKit needs a capability Ethan must add by hand in Xcode, so do NOT add HealthKit; leave a clear spot for it and write that in the report. Plan details: Ethan's doc "rilo-earn-time-plan" (summary below).
+
+What it is: blocked apps start LOCKED every day until today's habits are done (like the Habits First app). User sets 1-3 daily habits (name + minutes, e.g. "read my bible 20 min", "basketball 20 min", "podcast 30 min"); Rilo suggests habits from what rilo knows. Each finished habit also earns bonus minutes (default 2:1, 20 min -> 10 min, max 60 bonus min/day, expires at midnight). After habits are done, the user's normal plan (blocked-apps limit / opens / block time) runs. Emergency pass still works (mad Rilo). Proof = Rilo timer (honor system) + optional photo that stays on the phone.
+
+- [ ] Make the habits-first branch
+  done when: from the current branch (with all the work above), you ran `git checkout -b habits-first` and wrote the starting commit hash under this task.
+
+- [ ] Habits first: setup + daily lock
+  done when: on branch habits-first: a "habits first" switch in your plan settings + an optional onboarding step after the plan ("want to earn your apps each day?"), where the user adds 1-3 habits (name + 10/20/30/45/60 min) or taps Rilo's suggestions. With it on, every day at midnight all blocked apps are locked until all of today's habits are done. Home shows today's habits as big cards with progress ("1 of 2 done"). Works with all 3 plans. FlowCheck tests. Mark [phone] for the lock.
+
+- [ ] Habits first: doing a habit
+  done when: tapping a habit starts a Rilo timer screen (Rilo cheering, big countdown, pause, "i'm done" only enabled when the timer ends, optional "snap a pic" proof). Leaving Rilo doesn't stop the timer (it continues from the start time). Finishing marks it done, gives XP + the bonus minutes, and when all habits are done the apps unlock with a celebration ("apps unlocked. you earned it."). Bonus minutes add to today's limit (limit plan), opens (15 min = 1 open), or nothing during block windows. 60 min/day cap. FlowCheck tests.
+
+- [ ] Habits first: shield + emergency pass
+  done when: tapping a blocked app before habits are done -> shield -> open rilo -> Rilo shows today's habits left ("read my bible, 20 min, then you're in") with a start button, and the emergency pass under it (with mad Rilo). Wording short and clear.
+
+- [ ] Habits first: report + switch back
+  done when: build passes on habits-first, FlowCheck passes, committed. Then write a "## Habits First report" at the bottom of QUEUE.md (what was built, what needs the phone, how to try it, the HealthKit note), commit it, and run `git checkout` back to the branch you started from (the one with all the work above) so Ethan tests the current app first. Write both branch names in the report.

@@ -65,7 +65,7 @@ extension YouView {
         /* daily limit / block time: the plan apps aren't "free", they're on the plan */
         let n = state.planApps.count
         if state.planRule.kind == "daily" && n > 0 {
-            return "\(n) app\(n == 1 ? "" : "s") lock at \(Plan.fmtMins(Double(state.planRule.dailyMins))) of total screen time"
+            return "\(n) app\(n == 1 ? "" : "s") share \(Plan.fmtMins(Double(state.planRule.dailyMins))) a day"
         }
         if state.planRule.kind == "blocktime" && n > 0 {
             let times = state.bedtime.on || state.school.on ? "locked at set times" : "pick your locked hours"
@@ -138,7 +138,7 @@ extension YouView {
     private var goalCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             GoalStepper(time: state.time, setTime: { state.setGoal($0) }, floor: Plan.GOAL_FLOOR_HOURS)
-            Text("your whole phone's total screen time, each day. your plan follows it.")
+            Text("your blocked apps, all together, each day. your plan follows it.")
                 .font(.inter(12.5, 600))
                 .foregroundStyle(RC.ink2)
                 .fixedSize(horizontal: false, vertical: true)

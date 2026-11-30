@@ -167,7 +167,7 @@ struct RiloSessionLiveActivity: Widget {
 
     private func note(_ context: ActivityViewContext<RiloSessionAttributes>) -> String {
         if over(context) { return "rilo locked it again." }
-        if context.attributes.dailyPool == true { return "left today · total screen time" }
+        if context.attributes.dailyPool == true { return "left today · your apps together" }
         if context.attributes.opensPerDay != nil { return "left on this open" }
         return "left, then it locks again"
     }

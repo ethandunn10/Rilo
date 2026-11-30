@@ -63,7 +63,6 @@ struct HomeView: View {
             hero
             PassesToday()
             scoreCard
-            if state.realScreenTime && state.planRule.kind == "daily" { WholePhoneCard() }
             nextCard
             appsList
         }

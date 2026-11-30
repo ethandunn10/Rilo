@@ -15,12 +15,13 @@ extension HomeView {
     /// the number). Without it, the locked-apps card below.
     @ViewBuilder var scoreCard: some View {
         if state.realScreenTime && RiloReportContext.installed {
-            /* labeled: it's the WHOLE phone's time against the goal, not
-               the locked apps' pool */
+            /* THE FINAL RULE: the WHOLE phone, info only ("6h 54m today"),
+               and under it the blocked apps' limit, the one that locks */
             VStack(alignment: .leading, spacing: 6) {
                 cardLabel("TOTAL SCREEN TIME")
                 ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
-                    .frame(height: 64)
+                    .frame(height: 44)
+                if state.planRule.kind == "daily" { blockedLine }
             }
                 .homeCard()
                 .tourTarget("score", radius: 22)
@@ -30,9 +31,17 @@ extension HomeView {
         }
     }
 
+    /// "your blocked apps: 1h 12m left of 3h" (the daily limit's one line)
+    var blockedLine: some View {
+        Text("your blocked apps: \(Plan.fmtMins(Double(state.dailyLimitLeft))) left of \(Plan.fmtMins(Double(state.planRule.dailyMins)))")
+            .font(.inter(13, 600))
+            .foregroundStyle(Color(hex: "#52715A"))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     /// what Rilo can count itself: time in the apps it locks
     private var lockedAppsCard: some View {
-        let used = state.usedTotalToday
+        let used = state.planRule.kind == "daily" ? state.blockedUsedToday : state.usedTotalToday
         let goal = Double(state.appsGoalMins)
         /* a scoreboard, never a lock */
         let pct = goal != 0 ? min(100, (used / goal * 100).rounded()) : 0
@@ -40,7 +49,7 @@ extension HomeView {
 
         return VStack(alignment: .leading, spacing: 0) {
             /* Rilo's own count: only the apps it locks */
-            cardLabel("YOUR LOCKED APPS")
+            cardLabel("YOUR BLOCKED APPS")
                 .padding(.bottom, 6)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(Plan.fmtMins(used))
@@ -48,7 +57,7 @@ extension HomeView {
                     .webLineHeight(34, 1)
                     .foregroundStyle(over ? Color(hex: "#C2541F") : RC.ink)
                 /* real Screen Time: Rilo only sees the apps it locks */
-                Text("of \(Plan.fmtMins(goal)) on your apps today")
+                Text("of \(Plan.fmtMins(goal)) today, all together")
                     .font(.inter(14, 600))
                     .foregroundStyle(Color(hex: "#52715A"))
             }
@@ -153,7 +162,7 @@ extension HomeView {
     }
 }
 
-/// "1:29:42 left today · total screen time", ticking (iOS draws it)
+/// "1:29:42 left today · your apps together", ticking (iOS draws it)
 struct PoolCountdown: View {
     let end: Double
     var body: some View {
@@ -162,7 +171,7 @@ struct PoolCountdown: View {
             Text(timerInterval: Date()...max(Date(), endDate), countsDown: true)
                 .monospacedDigit()
                 .fixedSize()
-            Text(" left today · total screen time")
+            Text(" left today · your apps together")
         }
         .font(.inter(12, 600))
         .foregroundStyle(Color(hex: "#52715A"))

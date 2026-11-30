@@ -20,13 +20,15 @@ struct GoalPickView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 RiloView(skin: AppState.OG_SKIN, mood: "coach", size: 150, talks: true)
-                Text("what do you want to get it down to?")
+                Text("how much time on your blocked apps?")
                     .font(.fredoka(28, 700))
                     .foregroundStyle(RC.ink)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                Text("rilo suggests about \(Plan.fmtMins(suggested * 60)). you pick.")
+                Text("all of them together, per day. rilo suggests \(Plan.fmtMins(suggested * 60)).")
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.ink2)
                 Text(Plan.fmtMins(goal * 60) + " a day")
@@ -37,7 +39,7 @@ struct GoalPickView: View {
                     .animation(.easeOut(duration: 0.15), value: goal)
                 Slider(value: $goal, in: Self.MIN...top, step: 0.5)
                     .tint(RC.greenDeep)
-                    .accessibilityLabel("daily goal")
+                    .accessibilityLabel("daily limit for your blocked apps")
                     .accessibilityValue(Plan.fmtMins(goal * 60))
                 HStack {
                     Text("30m").font(.fredoka(14, 600))
@@ -46,7 +48,7 @@ struct GoalPickView: View {
                 }
                 .foregroundStyle(RC.ink2)
                 Spacer(minLength: 0)
-                PillButton(title: "that's my goal", fill: RC.greenDeep, textColor: .white) {
+                PillButton(title: "that's my limit", fill: RC.greenDeep, textColor: .white) {
                     state.goalPicked(goal)
                 }
             }

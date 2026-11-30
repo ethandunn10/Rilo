@@ -16,7 +16,7 @@ nonisolated let reportLog = Logger(subsystem: "com.ethandunn.Rilo", category: "r
 /// itself, so everything worked out from them is worked out (and drawn)
 /// here. Nothing leaves the phone.
 ///
-///   rilo.totalToday     Home: TOTAL screen time today (every app) vs goal
+///   rilo.totalToday     Home: TOTAL screen time today (every app), info only
 ///   rilo.weekAverage    onboarding: the daily average over the last 7 days,
 ///                       what that is in days a year and years of life, and
 ///                       Rilo's suggestion (about half)
@@ -206,39 +206,26 @@ struct NoDataNote: View {
     }
 }
 
-/// Home's score card, the same look: "2h 10m of 3h today" and a bar.
+/// Home's TOTAL SCREEN TIME card: the whole phone today, info only
+/// ("6h 54m today"). No goal on it: the limit is for the blocked apps
+/// (THE FINAL RULE), and Home says that on the line under this.
 struct TotalTodayView: View {
     let today: TotalToday
 
     var body: some View {
         if let used = today.minutes {
-            let goal = today.goal
-            let isOver = goal > 0 && used > goal
-            let pct = goal > 0 ? min(1, used / goal) : 0
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(Look.fmt(used))
-                        .font(Look.fredoka(34, 700))
-                        .foregroundStyle(isOver ? Look.over : Look.ink)
-                    Text(goal > 0 ? "of \(Look.fmt(goal)) today" : "on your phone today")
-                        .font(Look.fredoka(15, 600))
-                        .foregroundStyle(Look.ink2)
-                }
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Look.ink.opacity(0.09))
-                        Capsule().fill(isOver ? Look.overBar : Look.greenDeep)
-                            .frame(width: g.size.width * pct)
-                    }
-                }
-                .frame(height: 8)
-                .clipShape(Capsule())
-                .padding(.top, 12)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(Look.fmt(used))
+                    .font(Look.fredoka(34, 700))
+                    .foregroundStyle(Look.ink)
+                Text("today")
+                    .font(Look.fredoka(15, 600))
+                    .foregroundStyle(Look.ink2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(Look.card)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(goal > 0 ? "total screen time, \(Look.fmt(used)) of \(Look.fmt(goal)) today" : "total screen time, \(Look.fmt(used)) today")
+            .accessibilityLabel("total screen time, \(Look.fmt(used)) today")
         } else {
             NoDataNote()
         }

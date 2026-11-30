@@ -107,7 +107,7 @@ extension AppState {
         }
         if !apps.isEmpty { out.append("apps the user picked: \(apps.joined(separator: ", ")).") }
         switch planRule.kind {
-        case "daily": out.append("plan: total screen time, \(planRule.dailyMins) min a day of the whole phone's screen time, \(dailyLimitLeft) min left today. every picked app is locked; at the number they all lock till midnight.")
+        case "daily": out.append("plan: daily limit, \(planRule.dailyMins) min a day for the blocked apps all together (not the whole phone), \(dailyLimitLeft) min left today. every blocked app is locked; at 0 they all lock till midnight.")
         case "blocktime": out.append("plan: block time. apps fully locked at bedtime and school; any other time each unlock is 15 min.")
         default: out.append("plan: open limit, 15 min per open. every app is locked; each open goes through rilo.")
         }

@@ -22,7 +22,7 @@ struct PlanCards: View {
     @State private var editing: String? = nil
 
     static let CARDS: [(kind: String, icon: String, title: String)] = [
-        ("daily", "hourglass", "total screen time"),
+        ("daily", "hourglass", "daily limit"),
         ("opens", "hand.tap.fill", "open limit"),
         ("blocktime", "moon.zzz.fill", "block time"),
     ]
@@ -203,11 +203,11 @@ struct PlanCards: View {
         ZStack {
             RC.card.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
-                Text(kind == "daily" ? "total screen time" : "block time")
+                Text(kind == "daily" ? "daily limit" : "block time")
                     .font(.fredoka(26, 700))
                     .foregroundStyle(RC.ink)
                 if kind == "daily" {
-                    Text("your whole phone's screen time, each day. at this number your apps lock till midnight.")
+                    Text("your blocked apps, all together, each day. at 0 they lock till tomorrow.")
                         .font(.fredoka(17, 600))
                         .foregroundStyle(RC.ink2)
                     HStack(spacing: 18) {
