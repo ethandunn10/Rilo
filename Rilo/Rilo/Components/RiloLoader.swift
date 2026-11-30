@@ -15,17 +15,22 @@ struct RiloLoader: View {
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 let rock = sin(t * 4) * 8
                 let bob = abs(sin(t * 4)) * -4
-                ZStack(alignment: .top) {
+                /* the leaf sits INSIDE the loader's own frame (top right,
+                   above Rilo's head), so a parent with a tight height
+                   never cuts it off */
+                ZStack {
                     RiloView(skin: state.chosenRilo, mood: "coach", size: size, motion: .none)
                         .rotationEffect(.degrees(reduce ? 0 : rock), anchor: .bottom)
                         .offset(y: reduce ? 0 : bob)
+                        .frame(width: size * 1.3, height: size * 1.4, alignment: .bottom)
                     Image(systemName: "leaf.fill")
-                        .font(.system(size: size * 0.32, weight: .bold))
+                        .font(.system(size: size * 0.3, weight: .bold))
                         .foregroundStyle(RC.greenDeep)
                         .rotationEffect(.degrees(reduce ? 0 : (t * 220).truncatingRemainder(dividingBy: 360)))
-                        .offset(x: size * 0.42, y: -size * 0.22)
+                        .frame(width: size * 0.44, height: size * 0.44)
+                        .frame(width: size * 1.3, height: size * 1.4, alignment: .topTrailing)
                 }
-                .frame(width: size * 1.3, height: size * 1.1)
+                .frame(width: size * 1.3, height: size * 1.4)
             }
             if let text {
                 Text(text)

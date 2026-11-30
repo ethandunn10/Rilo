@@ -785,7 +785,8 @@ enum FlowCheck {
         at("a shield over 10 min ago → stays home", .home)
         /* the instead */
         ok("rilo's suggestion comes from their own picks", Profile.quickInstead(state.about).map { idea in
-            IdeaBank.ALL.contains { $0.text == idea && IdeaBank.isTheirs($0, state.about) } } ?? true)
+            IdeaBank.known(state.about).contains { $0.text == idea }
+            || IdeaBank.ALL.contains { IdeaBank.filled($0, state.about)?.text == idea && IdeaBank.isTheirs($0, state.about) } } ?? true)
         state.checkIn(shieldApp, via: "flowcheck"); await settle()
         let xpI = state.xp
         state.checkInDidInstead(shieldApp, task: "test"); await settle()
@@ -1460,8 +1461,8 @@ enum FlowCheck {
         var hasThing = About(on: [:]); hasThing.tiles = ["sports"]; hasThing.details = ["sports": ["basketball"]]
         hasThing.whys = ["get better at my thing"]; hasThing.facts = ["building a soccer app"]
         let named = IdeaBank.ALL.filter { $0.text.contains("{") }.compactMap { IdeaBank.filled($0, hasThing) }
-        ok("…with it, they name it ('practice basketball for 15 min?', 'work on your soccer app')",
-           named.contains { $0.text == "practice basketball for 15 min?" } && named.contains { $0.text == "work on your soccer app for 15 min?" }, "\(named.map(\.text).prefix(3))")
+        ok("…with it, they name it ('practice basketball for 15 min', 'your soccer app')",
+           named.contains { $0.text == "practice basketball for 15 min" } && named.contains { $0.text == "build one small piece of your soccer app in 15 min" }, "\(named.map(\.text).prefix(3))")
 
         lines.append("— learning")
         SuggestFeedback.clearAll()
@@ -1492,6 +1493,28 @@ enum FlowCheck {
         ok("👍 done ones lead", Profile.quickInstead(state.about) == liked)
         SuggestFeedback.lastShown = liked
         ok("never the same idea twice in a row", Profile.quickInstead(state.about) != liked)
+        /* Nov 30: nothing on a screen, and every idea is specific */
+        let onePmFC = Calendar.current.date(bySettingHour: 13, minute: 0, second: 0, of: Date()) ?? Date()
+        ok("no screen ideas (video games, tv, youtube, levels, speedruns, texting)",
+           !IdeaBank.ALL.contains { JS.test("video game|youtube|\\btv\\b|netflix|speedrun|\\blevels?\\b|online|scroll|\\btext |\\bcall |tablet|ipad|xbox|playstation|console|watch (a|one|5|how|someone)", $0.text) })
+        ok("every idea has an amount or a time (a number or 'one')",
+           IdeaBank.ALL.allSatisfy { JS.test("\\d|\\bone\\b", $0.text) })
+        ok("no vague ideas (skills, something new, rough version, read something)",
+           !IdeaBank.ALL.contains { JS.test("skills?\\b|something|rough version|work on your project|\\?$", $0.text) })
+        let tileCounts = Dictionary(grouping: IdeaBank.ALL.filter { $0.tile != "why" }, by: { "\($0.tile)/\($0.detail ?? "-")\($0.needsHome ? "/home" : "")" }).mapValues(\.count)
+        ok("10+ ideas for every tile and every detail", tileCounts.values.allSatisfy { $0 >= 10 }, "\(tileCounts.filter { $0.value < 10 })")
+        var knower = About(on: [:]); knower.tiles = ["sports", "reading"]; knower.details = ["sports": ["basketball"]]
+        knower.facts = ["working on in basketball: my free throws", "basketball position: guard", "reads fantasy"]
+        let heldScores = SuggestFeedback.scores, heldSkips = SuggestFeedback.skippedAt, heldLast = SuggestFeedback.lastShown
+        SuggestFeedback.scores = [:]; SuggestFeedback.skippedAt = [:]; SuggestFeedback.lastShown = nil
+        let knownIdeas = IdeaBank.ranked(knower, now: onePmFC, busy: false)
+        SuggestFeedback.scores = heldScores; SuggestFeedback.skippedAt = heldSkips; SuggestFeedback.lastShown = heldLast
+        ok("what rilo knows comes first ('practice your free throws for 15 min')",
+           IdeaBank.known(knower).contains { $0.text == "practice your free throws for 15 min" }
+           && IdeaBank.known(knower).contains { $0.text.contains("crossovers") }
+           && IdeaBank.known(knower).map(\.text).contains(knownIdeas.first?.text ?? ""), "\(knownIdeas.prefix(2).map(\.text))")
+        ok("reading ideas name their book ('the fantasy book you're on')",
+           knownIdeas.contains { $0.text.contains("the fantasy book you're on") })
         ok("no chore ideas anywhere (tidy, pack, sort, clean up, to-do lists)",
            !IdeaBank.ALL.contains { JS.test("tidy|pack your|sort your|clean up|to-do|fix something|lay out", $0.text) })
         var hooper = About(on: [:]); hooper.tiles = ["sports"]; hooper.details = ["sports": ["basketball"]]

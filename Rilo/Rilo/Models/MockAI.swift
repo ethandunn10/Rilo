@@ -87,9 +87,10 @@ nonisolated enum MockAI {
     ]
 
     private static let DOING: [String: String] = [
-        "gym": "gym", "studying": "30 min of studying", "sports": "practice",
-        "friends": "see your friends", "making": "make something", "reading": "20 pages",
-        "skill": "20 min on a new skill",
+        "gym": "a 45 min gym session", "studying": "30 min on the homework due soonest",
+        "sports": "30 min of drills", "friends": "1 hour at a friend's house",
+        "making": "30 min on your project", "reading": "20 pages of your book",
+        "skill": "20 min of practice",
     ]
 
     static func insteadPlan(picks: [String] = [], apps: [String] = []) -> [InsteadSwap] {
@@ -106,7 +107,7 @@ nonisolated enum MockAI {
             out.append(InsteadSwap(id: id, when: slot.at, what: what, instead: out.isEmpty ? worst : second))
         }
         if out.isEmpty {
-            out.append(InsteadSwap(id: "any", when: "tonight, 7–8pm", what: "anything but scrolling", instead: worst))
+            out.append(InsteadSwap(id: "any", when: "tonight, 7–8pm", what: "a 15 min walk, phone at home", instead: worst))
         }
         return out
     }

@@ -34,7 +34,8 @@ struct ScreenTimeReport: View {
                             .font(.fredoka(16, 600))
                             .foregroundStyle(RC.ink2)
                     } else {
-                        RiloLoader(size: 40, text: loading)
+                        /* 30 × 1.4 = 42: fits the 44pt report row, leaf and all */
+                        RiloLoader(size: 30, text: loading)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
