@@ -1178,6 +1178,19 @@ enum FlowCheck {
         state.goalPicked(1.5); await settle()
         ok("the goal is the one they picked (no halving)", state.time.goal == 1.5 && state.goalMins == 90
            && RiloShared.goalMins == 90 && state.screen == .connect)
+        /* the onboarding limit question: the blocked apps, all together */
+        ok("rilo suggests about half the estimate, rounded to 30m, min 30m",
+           GoalPickView.suggest(7) == 3.5 && GoalPickView.suggest(5) == 2.5 && GoalPickView.suggest(1.5) == 1
+           && GoalPickView.suggest(1) == 0.5 && GoalPickView.suggest(0.5) == 0.5 && GoalPickView.suggest(9) == 4.5)
+        let rule1 = state.planRule
+        state.goalPicked(3); await settle()
+        state.planRule = PlanRule(); state.applyPlanRule("daily")
+        ok("picked 3h in onboarding → the daily limit runs 3h, and its card says the blocked apps",
+           state.planRule.dailyMins == 180 && state.planNumber("daily") == "3h a day"
+           && state.planShort("daily") == "your blocked apps, all together. then they lock till tomorrow."
+           && state.planLine("daily") == "3h a day on your blocked apps, all together. then they lock till tomorrow.",
+           "\(state.planRule.dailyMins) \(state.planLine("daily"))")
+        state.planRule = rule1; state.time = time0
         state.goTo(screen0); await settle()
         RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey); RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
         RiloShared.noteDailyUsed(45)

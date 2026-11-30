@@ -10,7 +10,10 @@ struct GoalPickView: View {
     static let MIN: Double = 0.5
 
     private var top: Double { max(1, state.time.now > 0 ? state.time.now : 4) }
-    private var suggested: Double { max(Self.MIN, ((top / 2) / 0.5).rounded() * 0.5) }
+    private var suggested: Double { Self.suggest(top) }
+
+    /// about half of their estimate, rounded to 30m, at least 30m
+    static func suggest(_ estimate: Double) -> Double { max(MIN, ((estimate / 2) / 0.5).rounded() * 0.5) }
 
     var body: some View {
         ZStack {
