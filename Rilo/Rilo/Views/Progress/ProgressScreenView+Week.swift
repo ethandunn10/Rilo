@@ -53,7 +53,6 @@ struct ProgressWeekCard: View {
         let goodDays = bars.dropLast().filter { $0.real && $0.hit }.count
         let finishedDays = bars.dropLast().filter(\.real).count
         let color = Self.barColor(theme.id)
-        let ink2 = RC.ink2
 
         VStack(alignment: .leading, spacing: 10) {
             if !kept.isEmpty {

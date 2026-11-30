@@ -165,6 +165,61 @@ extension AppState {
     func deletePlanItem(_ id: String) {
         planItems.removeAll { $0.id == id }
     }
+
+    // MARK: calendar / reminder items, changed from the Plan tab's editor
+
+    /// Change a calendar event or reminder from the editor: in Calendar /
+    /// Reminders itself (the SAME item, no copy) when iOS lets Rilo. If it
+    /// won't, Rilo's own plan for today changes instead and he says so.
+    @discardableResult
+    func changeOutside(_ item: TodayItem, title: String, start: String?, end: String?) -> String {
+        let cal = item.source == .calendar
+        let raw = String(item.id.dropFirst(4))
+        let t = title.trimmingCharacters(in: .whitespaces)
+        let ok: Bool
+        if cal {
+            let s = start ?? item.start ?? "09:00"
+            ok = calendarService.updateEvent(raw, title: t, start: todayAt(s), end: end.map(todayAt))
+        } else {
+            ok = calendarService.updateReminder(raw, title: t, due: start.map(todayAt))
+        }
+        if ok {
+            if cal { reloadCalendar() } else {
+                if let i = remindersToday.firstIndex(where: { $0.id == item.id }) {
+                    remindersToday[i].title = t.lowercased()
+                    if let start { remindersToday[i].start = start }
+                }
+                reloadReminders()
+            }
+            followUpTick += 1
+            track("plan", "changed in \(cal ? "calendar" : "reminders")")
+            return "changed it in rilo and in your \(cal ? "calendar" : "reminders")"
+        }
+        hideToday(item.id)
+        addPlanItem(PlanItem(title: t.lowercased(), start: start ?? item.start ?? "", end: end, date: dateKey))
+        track("plan", "changed in rilo only (\(cal ? "calendar" : "reminders") said no)")
+        return "changed it in rilo. your \(cal ? "calendar" : "reminders") wouldn't let me change it there"
+    }
+
+    /// Delete a calendar event (today's one) or reminder from the editor.
+    /// If iOS won't, it comes off Rilo's plan for today only.
+    @discardableResult
+    func deleteOutsideItem(_ item: TodayItem) -> Bool {
+        let cal = item.source == .calendar
+        let raw = String(item.id.dropFirst(4))
+        if cal ? calendarService.deleteEvent(raw) : calendarService.deleteReminder(raw) {
+            if cal { reloadCalendar() } else {
+                remindersToday.removeAll { $0.id == item.id }
+                reloadReminders()
+            }
+            planItems.removeAll { $0.isOn(dateKey: dateKey, weekday: weekdayKey) && Self.sameName($0.title) == Self.sameName(item.title) }
+            followUpTick += 1
+            track("plan", "deleted in \(cal ? "calendar" : "reminders") (editor)")
+            return true
+        }
+        hideToday(item.id)
+        return false
+    }
 }
 
 extension AppState {

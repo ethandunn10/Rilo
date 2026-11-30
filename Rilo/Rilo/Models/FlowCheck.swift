@@ -1333,6 +1333,58 @@ enum FlowCheck {
             r = await tell("remove piano at 8pm")
             ok("after that one yes: 'remove piano at 8pm' deletes it from the calendar, no asking again",
                !demo.week.contains { $0.title == "piano" } && r.1 == "deleted piano, in rilo and in your calendar.", r.1)
+            /* the Plan tab's editor: edit, delete and add, on ANY item */
+            lines.append("— plan tab: edit and add")
+            demo.week = [CalendarEvent(day: state.weekdayKey, at: "19:00", title: "study group", kind: "study",
+                                       end: "20:00", id: "ev3")]
+            demo.reminders = [TodayItem(id: "rem-r2", title: "change aligners", start: "21:30", end: nil, source: .reminder)]
+            state.remindersToday = demo.reminders
+            state.planItems = []
+            if let ev = state.todayItems.first(where: { $0.title == "study group" }) {
+                let said = state.changeOutside(ev, title: "math study", start: "18:00", end: "19:30")
+                ok("edit a calendar event → changed IN the calendar: title, start, end, same event",
+                   demo.week.count == 1 && demo.week[0].id == "ev3" && demo.week[0].title == "math study"
+                   && demo.week[0].at == "18:00" && demo.week[0].end == "19:30"
+                   && said == "changed it in rilo and in your calendar", "\(demo.week) · \(said)")
+                ok("…and the Plan tab shows it ONCE, changed (no copy, nothing left at the old time)",
+                   state.todayItems.filter { $0.source == .calendar }.map { "\($0.title) \($0.start ?? "")" } == ["math study 18:00"]
+                   && state.planItems.isEmpty)
+            } else { ok("the calendar event is on the Plan tab", false) }
+            if let rem = state.todayItems.first(where: { $0.source == .reminder }) {
+                state.changeOutside(rem, title: "aligners", start: "22:00", end: nil)
+                ok("edit a reminder → changed IN reminders, same reminder",
+                   demo.reminders.count == 1 && demo.reminders[0].id == "rem-r2" && demo.reminders[0].title == "aligners"
+                   && demo.reminders[0].start == "22:00"
+                   && state.todayItems.filter { $0.source == .reminder }.map(\.title) == ["aligners"])
+                state.deleteOutsideItem(state.todayItems.first { $0.source == .reminder } ?? rem)
+                ok("delete a reminder from the editor → gone from reminders and the Plan tab",
+                   demo.reminders.isEmpty && !state.todayItems.contains { $0.source == .reminder })
+            } else { ok("the reminder is on the Plan tab", false) }
+            if let ev = state.todayItems.first(where: { $0.source == .calendar }) {
+                state.deleteOutsideItem(ev)
+                ok("delete a calendar event from the editor → gone from the calendar and the Plan tab",
+                   demo.week.isEmpty && !state.todayItems.contains { $0.source == .calendar })
+            }
+            demo.week = [CalendarEvent(day: state.weekdayKey, at: "19:00", title: "study group", kind: "study",
+                                       end: "20:00", id: "ev4")]
+            demo.writable = false
+            if let ev = state.todayItems.first(where: { $0.title == "study group" }) {
+                let said = state.changeOutside(ev, title: "study group", start: "18:30", end: nil)
+                ok("calendar says no → changed in rilo only, ONE study group shown, and he says so",
+                   demo.week[0].at == "19:00" && state.todayItems.filter { $0.title == "study group" }.map(\.start) == ["18:30"]
+                   && said == "changed it in rilo. your calendar wouldn't let me change it there", said)
+            }
+            demo.writable = true
+            state.planItems = []
+            state.addPlanItem(PlanItem(title: "walk the dog", start: "17:00", end: "17:30", date: d))
+            ok("add something → it's on today's plan", state.todayItems.contains { $0.title == "walk the dog" && $0.source == .mine })
+            if var mine = state.planItems.first {
+                mine.title = "walk the dog twice"; mine.start = "16:00"
+                state.updatePlanItem(mine)
+                ok("edit your own item → changed, still one", state.todayItems.filter { $0.source == .mine }.map { "\($0.title) \($0.start ?? "")" } == ["walk the dog twice 16:00"])
+                state.deletePlanItem(mine.id)
+                ok("delete your own item → gone", !state.todayItems.contains { $0.source == .mine })
+            }
             UserDefaults.standard.removeObject(forKey: AppState.DELETE_OUTSIDE_OK)
             UserDefaults.standard.removeObject(forKey: AppState.HIDDEN_TODAY)
             UserDefaults.standard.set(remOn0, forKey: AppState.REMINDERS_ON)

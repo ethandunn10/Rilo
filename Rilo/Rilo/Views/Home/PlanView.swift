@@ -18,6 +18,8 @@ struct PlanView: View {
     /* DEBUG -newplanitem: the "what is it?" editor already open */
     @State private var editingItem: PlanItem? = DemoSeed.flag("-newplanitem")
         ? PlanItem(title: "", start: TodayItem.hhmm(Date().addingTimeInterval(3600))) : nil
+    /// a calendar event / reminder open in the editor (changed in place)
+    @State private var editingOutside: TodayItem? = nil
     @State private var tell = ""
     @State private var thinking = false
     @State private var reply: String? = nil
@@ -55,6 +57,12 @@ struct PlanView: View {
                 .keyboardSafe()
                 .presentationDetents([.medium, .large])
         }
+        .sheet(item: $editingOutside) { item in
+            PlanItemEditor(item: PlanItem(id: item.id, title: item.title, start: item.start ?? "", end: item.end),
+                           isNew: false, outside: item)
+                .keyboardSafe()
+                .presentationDetents([.medium, .large])
+        }
         /* back from the Calendar app: what changed there shows here */
         .onChange(of: scenePhase) { _, p in
             if p == .active { state.reloadCalendar(); state.reloadReminders() }
@@ -62,6 +70,13 @@ struct PlanView: View {
         .onAppear {
             state.reloadCalendar(); state.reloadReminders()
             #if DEBUG
+            /* -editcal: edit mode, the editor open on today's calendar event */
+            if DemoSeed.flag("-editcal") {
+                editing = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    editingOutside = state.todayItems.first { $0.source == .calendar }
+                }
+            }
             if let t = DemoSeed.arg("-tell") {
                 tell = t
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { send() }
@@ -135,8 +150,10 @@ struct PlanView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(RC.ink2)
                 .accessibilityLabel(Self.sourceName(item.source))
-            if editing && item.source == .mine {
-                Button { state.deletePlanItem(item.id) } label: {
+            if editing {
+                Button {
+                    if item.source == .mine { state.deletePlanItem(item.id) } else { state.deleteOutsideItem(item) }
+                } label: {
                     Image(systemName: "trash").font(.system(size: 15, weight: .semibold)).foregroundStyle(RC.ink)
                         .frame(width: 36, height: 36)
                 }
@@ -147,8 +164,12 @@ struct PlanView: View {
         .frame(minHeight: 52)
         .contentShape(Rectangle())
         .onTapGesture {
-            guard editing, item.source == .mine, let mine = state.planItems.first(where: { $0.id == item.id }) else { return }
-            editingItem = mine
+            guard editing else { return }
+            if item.source == .mine {
+                if let mine = state.planItems.first(where: { $0.id == item.id }) { editingItem = mine }
+            } else {
+                editingOutside = item
+            }
         }
     }
 
@@ -303,7 +324,12 @@ struct PlanItemEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var item: PlanItem
     let isNew: Bool
+    /// a calendar event / reminder: saving changes it THERE (the same
+    /// item), and the editor says where the change goes
+    var outside: TodayItem? = nil
     @State private var hasEnd = false
+    /// a reminder with no time: off until they give it one
+    @State private var hasTime = true
 
     private func date(_ hhmm: String) -> Date {
         let m = Addons.toMins(hhmm)
@@ -313,10 +339,23 @@ struct PlanItemEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let outside {
+                    Section {
+                        Label(outside.source == .calendar ? "from your calendar" : "from your reminders",
+                              systemImage: PlanView.icon(outside.source))
+                            .foregroundStyle(RC.ink2)
+                    } footer: {
+                        Text("changes here change it in your \(outside.source == .calendar ? "calendar" : "reminders") too.")
+                    }
+                }
                 TextField("what is it?", text: $item.title)
-                DatePicker("starts", selection: Binding(get: { date(item.start) },
+                if outside?.source == .reminder { Toggle("has a time", isOn: $hasTime) }
+                if hasTime {
+                DatePicker("starts", selection: Binding(get: { date(item.start.isEmpty ? "09:00" : item.start) },
                                                         set: { item.start = TodayItem.hhmm($0) }),
                            displayedComponents: .hourAndMinute)
+                }
+                if outside?.source != .reminder {
                 Toggle("ends", isOn: $hasEnd)
                     .onChange(of: hasEnd) { _, on in
                         /* an end an hour after the start, not the start itself
@@ -328,6 +367,8 @@ struct PlanItemEditor: View {
                                                              set: { item.end = TodayItem.hhmm($0) }),
                                displayedComponents: .hourAndMinute)
                 }
+                }
+                if outside == nil {
                 Section("repeats on (none = just today)") {
                     HStack {
                         ForEach(Addons.SCHOOL_DAYS, id: \.self) { d in
@@ -342,8 +383,12 @@ struct PlanItemEditor: View {
                         }
                     }
                 }
+                }
                 if !isNew {
-                    Button("delete", role: .destructive) { state.deletePlanItem(item.id); dismiss() }
+                    Button("delete", role: .destructive) {
+                        if let outside { state.deleteOutsideItem(outside) } else { state.deletePlanItem(item.id) }
+                        dismiss()
+                    }
                 }
             }
             .navigationTitle(isNew ? "add to today" : "change it")
@@ -352,6 +397,14 @@ struct PlanItemEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("save") {
+                        if let outside {
+                            var end = hasEnd ? item.end : nil
+                            if let e = end, Addons.toMins(e) <= Addons.toMins(item.start) { end = nil }
+                            if item.start.isEmpty && hasTime { item.start = "09:00" }
+                            state.changeOutside(outside, title: item.title, start: hasTime ? item.start : nil, end: end)
+                            dismiss()
+                            return
+                        }
                         var i = item
                         i.title = i.title.trimmingCharacters(in: .whitespaces).lowercased()
                         if !hasEnd { i.end = nil }
@@ -365,6 +418,9 @@ struct PlanItemEditor: View {
                 }
             }
         }
-        .onAppear { hasEnd = item.end != nil }
+        .onAppear {
+            hasEnd = item.end != nil
+            hasTime = !(outside?.source == .reminder && item.start.isEmpty)
+        }
     }
 }

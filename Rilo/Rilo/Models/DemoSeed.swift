@@ -62,6 +62,7 @@ import Foundation
 ///   -openbanner [-unlockapp k] / -savednote   Home's "you're all set" banner
 ///                    / "relocked early" toast (both go by themselves in 3s)
 ///   -apps N / -usedmins N   Home with N watched apps / that much used today
+///   -editcal         (with -screen plan -planday -calendaron) the editor open on the calendar event
 ///   -planday         (with -screen plan) aligners, basketball, practice today;
 ///                    -tell "<words>" types and sends it to "tell rilo" (with
 ///                    -tellnow HH:MM as the time now)
