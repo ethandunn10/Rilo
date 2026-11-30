@@ -58,9 +58,17 @@ struct HabitTimerView: View {
                 Spacer(minLength: 0)
                 RiloView(skin: state.chosenRilo, mood: ready ? "proud" : "coach", size: 140,
                          motion: running ? .jump : .idle, talks: true)
-                Text(ready ? "you did it!" : running ? "you got this." : started ? "paused." : "let's go.")
-                    .font(.fredoka(20, 600))
-                    .foregroundStyle(RC.ink2)
+                if let reset = state.habitWasReset(h.id) ? state.habitResetLine : nil, !running {
+                    Text(reset)
+                        .font(.fredoka(18, 600))
+                        .foregroundStyle(Color(hex: "#C2541F"))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(ready ? "time's up!" : running ? "you got this." : started ? "paused." : "let's go.")
+                        .font(.fredoka(20, 600))
+                        .foregroundStyle(RC.ink2)
+                }
                 Text("\(Habits.emoji(h.name)) \(h.name)")
                     .font(.fredoka(28, 700))
                     .foregroundStyle(RC.ink)
@@ -76,9 +84,16 @@ struct HabitTimerView: View {
                     .font(.inter(14, 600))
                     .foregroundStyle(RC.ink2)
                 if !ready {
-                    Text("you can leave rilo. the timer keeps going.")
+                    Text("the timer keeps going if you leave rilo.\nopening a blocked app starts it over.")
                         .font(.inter(13, 600))
                         .foregroundStyle(RC.ink2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                /* an app-time habit (bible, duolingo…): pick its app and iOS
+                   counts the real minutes instead of the timer */
+                if h.track == "app" && state.realScreenTime && !started {
+                    HabitAppPickButton(habitId: h.id)
                 }
                 Spacer(minLength: 0)
                 photoButton(h)
@@ -111,12 +126,13 @@ struct HabitTimerView: View {
             Spacer(minLength: 0)
             RiloView(skin: state.chosenRilo, mood: "coach", size: 140, motion: .idle, talks: true)
             HabitCard(habit: h)
-            Text("open the app and do \(h.mins) min.\nrilo counts it, even when closed.")
+            Text("open the app and spend \(h.mins) min in it.\nrilo counts it, even when closed.")
                 .font(.fredoka(18, 600))
                 .foregroundStyle(RC.ink2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            HabitAppPickButton(habitId: h.id)
             PillButton(title: "check now", fill: RC.greenDeep, textColor: .white) {
                 state.pullHabitsDoneByApp()
             }
@@ -146,22 +162,29 @@ struct HabitTimerView: View {
         }
     }
 
-    // MARK: done
+    // MARK: done: the reward screen
 
+    /// Rilo celebrating, "you did it. +10 min of scrolling", one big
+    /// "claim +10 min". After claiming (or with nothing to claim: block
+    /// time, or today's 45 min used up): what's next.
     private func doneView(_ h: Habit) -> some View {
         let all = state.habitsLeft.isEmpty
         let next = state.habitsLeft.first
+        let claim = state.habitToClaim(h.id)
+        let words = state.habitClaimWords(h.id)
         return VStack(spacing: 16) {
+            BackButton { state.goTo(.home, dir: .back) }
+                .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
-            RiloView(skin: state.chosenRilo, mood: "proud", size: 170, motion: .jump, talks: true)
-            Text(all ? "apps unlocked. you earned it." : "nice. \(h.name) is done.")
+            RiloView(skin: state.chosenRilo, mood: "proud", size: 160, motion: .jump, talks: true)
+            Text(claim ? "you did it." : all ? "apps unlocked. you earned it." : "nice. \(h.name) is done.")
                 .font(.fredoka(30, 700))
                 .foregroundStyle(RC.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(state.habitRewardLine(h).isEmpty ? "+\(Habits.XP) xp" : "+\(Habits.XP) xp · " + state.habitRewardLine(h).replacingOccurrences(of: "earns ", with: "earned "))
-                .font(.fredoka(17, 600))
+            Text(claim ? words : sub(h, all: all))
+                .font(.fredoka(claim ? 24 : 17, claim ? 700 : 600))
                 .foregroundStyle(RC.greenDeep)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -170,22 +193,40 @@ struct HabitTimerView: View {
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            if let next {
-                PillButton(title: "next: \(next.name)", fill: RC.greenDeep, textColor: .white) {
-                    state.openHabit(next.id)
+            if claim {
+                PillButton(title: "claim \(state.habitClaimText(h.id))", fill: RC.greenDeep, textColor: .white) {
+                    state.claimHabitReward(h.id)
+                    Haptics.success()
                 }
-            }
-            PillButton(title: all ? "let's go" : "home", fill: all ? RC.greenDeep : RC.card,
-                       textColor: all ? .white : RC.ink) {
-                state.habitsJustUnlocked = false
-                state.goTo(.home, dir: .back)
+            } else {
+                if let next {
+                    PillButton(title: "next: \(next.name)", fill: RC.greenDeep, textColor: .white) {
+                        state.openHabit(next.id)
+                    }
+                }
+                PillButton(title: all ? "let's go" : "home", fill: all ? RC.greenDeep : RC.card,
+                           textColor: all ? .white : RC.ink) {
+                    state.habitsJustUnlocked = false
+                    state.goTo(.home, dir: .back)
+                }
             }
         }
         .padding(.top, WebLayout.top(56))
         .padding(.horizontal, 24)
         .padding(.bottom, WebLayout.bottom(28))
+    }
+
+    /// after claiming: "+15 xp · +10 min bonus today" (block time: "+15 xp";
+    /// today's 45 min used up: says so)
+    private func sub(_ h: Habit, all: Bool) -> String {
+        var parts = ["+\(Habits.XP) xp"]
+        let kind = state.planRule.kind
+        if kind == "daily" || kind == "opens" {
+            if !state.habitBonusLine.isEmpty { parts.append(state.habitBonusLine) }
+            else { parts.append(kind == "daily" ? "today's 45 min bonus max is used up" : "today's 3 open bonus max is used up") }
+        }
+        return parts.joined(separator: " · ")
     }
 }

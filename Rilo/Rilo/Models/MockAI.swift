@@ -87,9 +87,9 @@ nonisolated enum MockAI {
     ]
 
     private static let DOING: [String: String] = [
-        "gym": "a 45 min gym session", "studying": "30 min on the homework due soonest",
+        "gym": "a 45 min gym session", "studying": "30 min studying for 1 class",
         "sports": "30 min of drills", "friends": "1 hour at a friend's house",
-        "making": "30 min on your project", "reading": "20 pages of your book",
+        "making": "30 min making something", "reading": "20 pages of a book",
         "skill": "20 min of practice",
     ]
 

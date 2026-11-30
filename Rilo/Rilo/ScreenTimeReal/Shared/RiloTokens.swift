@@ -48,8 +48,8 @@ nonisolated enum RiloTokens {
     }
 
     static func hasHabitApp(_ id: String) -> Bool {
-        let s = habitSelection(id)
-        return !s.applicationTokens.isEmpty || !s.categoryTokens.isEmpty || !s.webDomainTokens.isEmpty
+        /* apps only: a category or website would count time outside the habit's app */
+        !habitSelection(id).applicationTokens.isEmpty
     }
 
     /// iOS counts the real minutes in each habit's app, every day (midnight
@@ -61,8 +61,8 @@ nonisolated enum RiloTokens {
         for w in watch where hasHabitApp(w.id) && w.mins > 0 {
             let sel = habitSelection(w.id)
             events[.riloHabit(w.id)] = DeviceActivityEvent(
-                applications: sel.applicationTokens, categories: sel.categoryTokens,
-                webDomains: sel.webDomainTokens, threshold: DateComponents(minute: w.mins),
+                applications: sel.applicationTokens, categories: [],
+                webDomains: [], threshold: DateComponents(minute: w.mins),
                 includesPastActivity: true)
         }
         guard !events.isEmpty else { return }

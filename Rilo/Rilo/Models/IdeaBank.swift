@@ -113,7 +113,7 @@ nonisolated enum IdeaBank {
             ("do 3 rounds of ladder footwork on chalk lines", 15, .out, .day),
             ("do 50 pushups in as few sets as you can", 15, .home, .any),
             ("practice your stance and first step, 20 reps", 5, .either, .day),
-            ("draw 3 plays from your playbook on paper", 15, .home, .any),
+            ("draw 3 football plays on paper", 15, .home, .any),
             ("do 10 sprints of 20 yards out of your stance", 15, .out, .day),
             ("do 3 sets of 20 squats and 10 jump squats", 5, .home, .day),
             ("jog 5 min with the ball tucked, switch hands every 30 sec", 5, .out, .day),
@@ -212,7 +212,7 @@ nonisolated enum IdeaBank {
             ("learn the first 8 bars of a song you like", 30, .home, .day),
             ("play or sing one full song start to finish", 5, .home, .day),
             ("play the part you always mess up 10 times, slow", 15, .home, .day),
-            ("learn the intro of the song on repeat, 15 min", 15, .home, .day),
+            ("learn the intro of one song you like, 15 min", 15, .home, .day),
             ("practice your scales for 10 min", 15, .home, .day),
             ("write 4 lines of lyrics on paper", 15, .home, .any),
             ("clap and count the rhythm of 3 songs you know", 5, .home, .any),
@@ -239,7 +239,7 @@ nonisolated enum IdeaBank {
             ("sight-read one short piece, 2 times through", 15, .home, .day),
             ("play one song you know, all the way through", 5, .home, .day),
             ("practice chord inversions in 3 keys for 10 min", 15, .home, .any),
-            ("practice the left hand alone, 5 times slow", 15, .home, .any),
+            ("play one piece left hand alone, 5 times slow", 15, .home, .any),
             ("learn 4 new chords and play them in a loop", 15, .home, .any),
             ("play one slow song with headphones on", 15, .home, .night),
             ("play 5 min of soft arpeggios with headphones on", 5, .home, .night),
@@ -258,11 +258,11 @@ nonisolated enum IdeaBank {
         ]),
         t("music", "making beats", [
             ("make a 4-bar drum loop from scratch", 15, .home, .any),
-            ("finish the beat you started last time, 30 min", 30, .home, .any),
+            ("make one 4-bar drum loop from scratch, 30 min", 30, .home, .any),
             ("make a drum pattern with only 3 sounds", 15, .home, .any),
             ("write your next drum pattern on paper, 16 steps", 15, .home, .any),
             ("hum 3 melody ideas and write the notes down", 15, .home, .any),
-            ("make an 8-bar bassline for one of your loops", 15, .home, .any),
+            ("make one 8-bar bassline, 15 min", 15, .home, .any),
             ("record 5 sounds around your house for your next beat", 15, .home, .day),
             ("finger drum 2 patterns on a table for 5 min", 5, .home, .day),
             ("beatbox one pattern for 5 min until it's clean", 5, .home, .day),
@@ -297,7 +297,7 @@ nonisolated enum IdeaBank {
             ("paint one small flower using just 1 color", 15, .home, .day),
             ("mix 10 colors and make a swatch page", 15, .home, .any),
             ("paint the view out your window, 30 min", 30, .home, .day),
-            ("finish the painting you started, 30 min", 30, .home, .day),
+            ("paint one small sky or sunset, 30 min", 30, .home, .day),
             ("paint a 10 min landscape from memory on a small card", 15, .home, .any),
             ("fill one sheet with 20 different brush strokes", 15, .home, .any),
             ("paint 3 tiny sunsets on one scrap of paper", 5, .home, .any),
@@ -374,10 +374,10 @@ nonisolated enum IdeaBank {
             ("cut one clip down to 15 sec", 15, .home, .any),
             ("sync one clip to a beat with 10 cuts", 15, .home, .any),
             ("color grade one shot 2 different ways", 15, .home, .any),
-            ("finish the edit you left halfway, 30 min", 30, .home, .any),
-            ("add captions to the first 30 sec of your last video", 15, .home, .any),
+            ("film 5 clips around your house and cut them into a 30-sec video", 30, .home, .any),
+            ("film a 30-sec clip and add captions to it", 15, .home, .any),
             ("make a 10-sec intro for your videos", 15, .home, .any),
-            ("trim 10 sec of dead air from your last video", 15, .home, .any),
+            ("film 1 min of talking, then cut it down to 30 sec", 15, .home, .any),
             ("edit one clip 3 ways: fast, slow and on the beat", 15, .home, .any),
             ("plan your next edit on paper: 8 cuts in order", 15, .home, .night),
             ("sketch 3 title designs for your next video on paper", 15, .home, .night),
@@ -402,7 +402,7 @@ nonisolated enum IdeaBank {
             ("sit outside for 10 min with no headphones", 15, .out, .day),
             ("take a 20 min walk down a street you've never been on", 30, .out, .day),
             ("find 3 birds or bugs you can name, 15 min", 15, .out, .day),
-            ("ride your bike around the block 3 times", 15, .out, .day),
+            ("walk around the block 3 times", 15, .out, .day),
             ("watch the sunset outside, all 15 min of it", 15, .out, .day),
             ("step outside for 5 min of fresh air", 5, .out, .day),
             ("collect 5 different leaves and name the trees", 15, .out, .day),
@@ -433,10 +433,10 @@ nonisolated enum IdeaBank {
             ("build a marble run out of 5 paper towel tubes", 30, .home, .day),
             ("build a paper bridge that holds 10 coins", 15, .home, .any),
             ("build a card tower 3 stories tall", 15, .home, .any),
-            ("write the next 3 steps of your build on paper", 5, .home, .night),
+            ("plan one build on paper in 3 steps", 5, .home, .night),
             ("draw a blueprint for a treehouse, 15 min", 15, .home, .night),
         ]),
-        /* {project} = what they said they're building, else "your app" */
+        /* {project} = what they said they're building; unknown → these never show */
         t("building", "coding", [
             ("code one small button for {project}", 15, .home, .any),
             ("fix one bug in {project}", 15, .home, .any),
@@ -451,11 +451,11 @@ nonisolated enum IdeaBank {
         ]),
         t("building", "lego/models", [
             ("build with lego for 15 min, no instructions", 15, .home, .any),
-            ("finish the set you started, 30 min", 30, .home, .any),
+            ("build one small thing from loose pieces, 30 min", 30, .home, .any),
             ("build a lego house with 4 walls and a roof", 30, .home, .any),
             ("build a lego car and roll it 10 feet", 15, .home, .any),
             ("build a tiny version of your room in 30 min", 30, .home, .any),
-            ("rebuild your last build a new way, 20 min", 30, .home, .any),
+            ("build a car from loose pieces in 20 min", 30, .home, .any),
             ("build a lego animal in exactly 5 min", 5, .home, .any),
             ("build a lego tower 30 bricks tall that stands", 15, .home, .any),
             ("build a lego marble course with 3 turns", 30, .home, .day),
@@ -463,16 +463,16 @@ nonisolated enum IdeaBank {
         ]),
         // MARK: their why
         why("better grades", [
-            ("do 10 min of the homework due soonest", 15, .home, .any),
+            ("pick 1 class and review it for 10 min", 15, .home, .any),
             ("review today's notes for 10 min", 15, .home, .any),
-            ("make 10 flash cards for your next test", 15, .home, .any),
-            ("start the assignment due soonest and do 25 min", 30, .home, .any),
+            ("make 10 flash cards for 1 class", 15, .home, .any),
+            ("study 1 class for 25 min, phone in another room", 30, .home, .any),
             ("quiz yourself on tomorrow's topic, 10 questions", 15, .home, .any),
             ("explain today's lesson out loud in 2 min", 5, .home, .any),
-            ("write every assignment due this week on one page", 5, .home, .any),
+            ("write down what you need to do for school this week, on 1 page", 5, .home, .any),
             ("do 5 practice problems from your hardest class", 15, .home, .any),
             ("read 5 pages of your textbook and write 3 notes", 15, .home, .any),
-            ("go through your flash cards 2 times before bed", 5, .home, .night),
+            ("go through 10 flash cards 2 times before bed", 5, .home, .night),
         ]),
         /* {thing} = their own thing (basketball, guitar…); no thing known →
            these never show */
@@ -503,12 +503,12 @@ nonisolated enum IdeaBank {
         why("more time with people", [
             ("ask someone at home how their day was, 5 min", 5, .home, .any),
             ("play 3 rounds of cards with someone at home", 30, .home, .any),
-            ("eat dinner with your family, no phones, 30 min", 30, .home, .day),
+            ("eat dinner with someone at home, no phones, 30 min", 30, .home, .day),
             ("teach someone at home one card trick", 15, .home, .any),
             ("go for a 15 min walk with someone at home", 15, .out, .day),
             ("cook one snack with someone at home", 15, .home, .any),
             ("knock on a friend's door and hang out for 30 min", 30, .out, .day),
-            ("play one board game with your family", 30, .home, .any),
+            ("play one board game with someone at home", 30, .home, .any),
             ("help cook dinner at home for 20 min", 30, .home, .day),
             ("write a 5-line thank-you note to someone at home", 15, .home, .night),
         ]),
@@ -622,15 +622,15 @@ nonisolated enum IdeaBank {
         return t == i.text ? i : Idea(text: t, minutes: i.minutes, place: i.place, when: i.when, tile: i.tile, detail: i.detail, needsHome: i.needsHome)
     }
 
-    /// what they're building, in their words ("your soccer app"): from the
-    /// chat ("building …"), else coding → "your app", else nil
+    /// what they're building, in their words ("your soccer app"): only from
+    /// what they said ("building …"), else nil
     static func project(_ a: About) -> String? {
         if let f = a.facts.first(where: { $0.hasPrefix("building ") }) {
             var p = String(f.dropFirst(9)).trimmingCharacters(in: .whitespaces)
             for art in ["a ", "an ", "my ", "the "] where p.hasPrefix(art) { p = String(p.dropFirst(art.count)) }
             return p.isEmpty ? nil : "your \(p)"
         }
-        if AboutModel.hobbies(a).contains(where: { $0.contains("coding") || $0.contains("app") }) { return "your app" }
+        /* (coding alone doesn't mean they're building an app: never assume) */
         return nil
     }
 

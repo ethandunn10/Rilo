@@ -80,8 +80,8 @@ extension AppState {
     }
 
     /// Move a calendar event or reminder: in the calendar / Reminders
-    /// itself when iOS lets Rilo, otherwise in Rilo's own plan for today
-    /// (a copy at the new time) and he says the calendar didn't change.
+    /// itself when iOS lets Rilo. Otherwise nothing moves (never a copy)
+    /// and he says the calendar didn't change.
     /// The reply always says what really happened.
     func moveOutside(_ item: TodayItem, to start: String) -> String {
         let cal = item.source == .calendar
@@ -97,17 +97,11 @@ extension AppState {
             track("plan", "moved in \(cal ? "calendar" : "reminders")")
             return "moved \(item.title) to \(at), in rilo and in your \(cal ? "calendar" : "reminders")"
         }
-        /* couldn't write: Rilo's own plan moves, theirs doesn't */
-        var end: String? = nil
-        if let s = item.start, let e = item.end {
-            let len = Addons.toMins(e) - Addons.toMins(s)
-            if len > 0 { end = PlanTell.hhmm(min(Addons.toMins(start) + len, 23 * 60 + 59)) }
-        }
-        hideToday(item.id)
-        addPlanItem(PlanItem(title: item.title, start: start, end: end, date: dateKey))
-        track("plan", "moved in rilo only (\(cal ? "calendar" : "reminders") said no)")
+        /* couldn't write: nothing changes (Rilo's plan always matches the
+           real calendar, so no copy), and he says so */
+        track("plan", "move refused by \(cal ? "calendar" : "reminders")")
         let was = item.start.map { Addons.fmtClock($0) } ?? "no time"
-        return "moved it in rilo. your \(cal ? "calendar still says" : "reminders still say") \(was)"
+        return "your \(cal ? "calendar" : "reminders") wouldn't let me move \(item.title), so it's still at \(was). change it in the \(cal ? "calendar" : "reminders") app"
     }
 
     /// the next real thing today that starts within `withinMins` (Home's
@@ -170,7 +164,7 @@ extension AppState {
 
     /// Change a calendar event or reminder from the editor: in Calendar /
     /// Reminders itself (the SAME item, no copy) when iOS lets Rilo. If it
-    /// won't, Rilo's own plan for today changes instead and he says so.
+    /// won't, nothing changes and he says so.
     @discardableResult
     func changeOutside(_ item: TodayItem, title: String, start: String?, end: String?) -> String {
         let cal = item.source == .calendar
@@ -195,14 +189,12 @@ extension AppState {
             track("plan", "changed in \(cal ? "calendar" : "reminders")")
             return "changed it in rilo and in your \(cal ? "calendar" : "reminders")"
         }
-        hideToday(item.id)
-        addPlanItem(PlanItem(title: t.lowercased(), start: start ?? item.start ?? "", end: end, date: dateKey))
-        track("plan", "changed in rilo only (\(cal ? "calendar" : "reminders") said no)")
-        return "changed it in rilo. your \(cal ? "calendar" : "reminders") wouldn't let me change it there"
+        track("plan", "change refused by \(cal ? "calendar" : "reminders")")
+        return "your \(cal ? "calendar" : "reminders") wouldn't let me change it, so nothing changed. change it in the \(cal ? "calendar" : "reminders") app"
     }
 
     /// Delete a calendar event (today's one) or reminder from the editor.
-    /// If iOS won't, it comes off Rilo's plan for today only.
+    /// If iOS won't, nothing changes (false).
     @discardableResult
     func deleteOutsideItem(_ item: TodayItem) -> Bool {
         let cal = item.source == .calendar
@@ -217,7 +209,6 @@ extension AppState {
             track("plan", "deleted in \(cal ? "calendar" : "reminders") (editor)")
             return true
         }
-        hideToday(item.id)
         return false
     }
 }
@@ -231,6 +222,8 @@ extension AppState {
             let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
             return (c.hour ?? 0) * 60 + (c.minute ?? 0)
         }()
+        /* "sync my calendar" / "i updated my calendar, check it" */
+        if PlanTell.isSync(text) { return .say(syncCalendarNow()) }
         let items = todayItems
         if let out = PlanTell.understand(text, items: items, nowMins: now) { return confirmOutsideDelete(out) }
         guard let edit = await brain.planEdit(text, today: items, context: brainContext) else {
@@ -293,9 +286,7 @@ extension AppState {
                         continue
                     }
                 }
-                hideToday(id)
-                said.append("took \(ext.title) off rilo's plan for today. it's still in your \(cal ? "calendar" : "reminders")"
-                            + (edit.deleteOutside ? " (it wouldn't let me delete it)" : ""))
+                said.append("your \(cal ? "calendar" : "reminders") wouldn't let me delete \(ext.title), so it's still there")
                 continue
             }
             let title = planItems.first { $0.id == id }?.title

@@ -33,7 +33,8 @@ extension HomeView {
 
     /// "your blocked apps: 1h 12m left of 3h" (the daily limit's one line)
     var blockedLine: some View {
-        Text("your blocked apps: \(Plan.fmtMins(Double(state.dailyLimitLeft))) left of \(Plan.fmtMins(Double(state.dailyLimitToday)))")
+        Text("your blocked apps: \(Plan.fmtMins(Double(state.dailyLimitLeft))) left of \(Plan.fmtMins(Double(state.dailyLimitToday)))"
+             + (state.habitBonusToday > 0 ? " (+\(state.habitBonusToday) min bonus)" : ""))
             .font(.inter(13, 600))
             .foregroundStyle(Color(hex: "#52715A"))
             .fixedSize(horizontal: false, vertical: true)

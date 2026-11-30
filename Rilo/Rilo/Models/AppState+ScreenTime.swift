@@ -71,6 +71,8 @@ extension AppState {
         session = s
         if let app = s.app {
             screenTimeService.startSession(ScreenTimeSession(app: app, minutes: s.cap, kind: s.kind, startedAt: s.startedAt))
+            /* they left to scroll: a timer habit that's going starts over */
+            resetHabitTimersForUnlock()
         }
         /* the unlock flow's "you're in" stays up; otherwise the timer screen */
         if !holdSessionScreen { goToSoon(.appopen) }

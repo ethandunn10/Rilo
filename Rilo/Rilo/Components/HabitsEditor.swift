@@ -29,7 +29,7 @@ struct HabitsEditor: View {
                 }
                 HabitTile(emoji: "➕", label: "add your own", sub: nil, on: false) {
                     isNew = true
-                    editing = Habit(name: "", mins: 20, track: "timer")
+                    editing = Habit(name: "", mins: 20)
                 }
             }
         }
@@ -43,8 +43,9 @@ struct HabitsEditor: View {
 
     private func save(_ h: Habit) {
         var h = h
-        h.name = h.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        h.name = Habits.specific(h.name)
         guard !h.name.isEmpty else { return }
+        if !h.trackSet { h.track = Habits.guessTrack(h.name) }
         if let i = list.firstIndex(where: { $0.id == h.id }) { list[i] = h }
         else if list.count < Habits.MAX { list.append(h) }
     }
@@ -158,11 +159,11 @@ struct HabitEditSheet: View {
 
     private var minutesPart: some View {
         let items: [ChoiceChip] = Habits.LENGTHS.map { (m: Int) -> ChoiceChip in
-            ChoiceChip(value: String(m), label: String(m), say: "\(m) minutes")
+            ChoiceChip(value: String(m), label: "\(m) min", say: "\(m) minutes")
         } + [ChoiceChip(value: "custom", label: "other", say: "other amount")]
         return VStack(spacing: 10) {
             question("how long?")
-            ChoiceChips(items: items, on: custom ? "custom" : String(habit.mins)) { (v: String) in
+            ChoiceChips(items: items, on: custom ? "custom" : String(habit.mins), columns: 3) { (v: String) in
                 if v == "custom" {
                     custom = true
                     customText = String(habit.mins)
@@ -209,23 +210,27 @@ struct HabitEditSheet: View {
             question("how much does it earn?")
             if state.planRule.kind == "opens" {
                 let items: [ChoiceChip] = Habits.REWARD_OPENS.map { (o: Double) -> ChoiceChip in
-                    ChoiceChip(value: String(o), label: "+" + Habits.half(o), say: Habits.half(o) + " extra opens")
+                    ChoiceChip(value: String(o), label: Habits.opensText(o), say: Habits.half(o) + " extra open")
                 }
                 ChoiceChips(items: items, on: String(habit.rewardOpens)) { (v: String) in
                     habit.rewardOpens = Double(v) ?? 1
                     habit.rewardSet = true
                 }
-                Text("extra opens").font(.inter(13, 600)).foregroundStyle(RC.ink2)
+                Text("bonus opens (15 min each), up to 3 a day")
+                    .font(.inter(13, 600)).foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
             } else {
                 let fit: [Int] = Habits.REWARD_MINS.filter { $0 <= max(habit.mins, Habits.REWARD_MINS[0]) }
                 let items: [ChoiceChip] = fit.map { (m: Int) -> ChoiceChip in
-                    ChoiceChip(value: String(m), label: "+" + String(m), say: "\(m) extra minutes")
+                    ChoiceChip(value: String(m), label: "+\(m) min", say: "\(m) extra minutes")
                 }
                 ChoiceChips(items: items, on: String(Habits.rewardMins(habit))) { (v: String) in
                     habit.rewardMins = Int(v) ?? 10
                     habit.rewardSet = true
                 }
-                Text("extra minutes").font(.inter(13, 600)).foregroundStyle(RC.ink2)
+                Text("bonus scrolling time, up to 45 min a day")
+                    .font(.inter(13, 600)).foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
             }
         }
     }
@@ -260,16 +265,26 @@ struct ChoiceChip: Hashable {
     let say: String
 }
 
-/// one row of choice chips, centered
+/// choice chips, centered: one row, or a grid of `columns` (so "45 min"
+/// never gets squeezed on an iPhone SE)
 struct ChoiceChips: View {
     let items: [ChoiceChip]
     let on: String
+    var columns: Int? = nil
     let pick: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(items, id: \.value) { (c: ChoiceChip) in
-                chip(c, isOn: c.value == on)
+        if let columns {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+                ForEach(items, id: \.value) { (c: ChoiceChip) in
+                    chip(c, isOn: c.value == on)
+                }
+            }
+        } else {
+            HStack(spacing: 6) {
+                ForEach(items, id: \.value) { (c: ChoiceChip) in
+                    chip(c, isOn: c.value == on)
+                }
             }
         }
     }
@@ -282,7 +297,7 @@ struct ChoiceChips: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Capsule().fill(isOn ? RC.greenDeep : Color.white))
                 .overlay(Capsule().strokeBorder(isOn ? RC.greenDeep : RC.line, lineWidth: 2))
         }

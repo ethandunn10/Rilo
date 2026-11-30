@@ -1,26 +1,54 @@
 import SwiftUI
 
-/// Home, habits first on: one small row per habit.
-///     📖 bible · 30 min ........ ✓ done
-///     🏀 basketball · 20 min .... not done
-/// Tapping a "not done" row starts its timer. All done: one row,
-/// "habits done ✓ apps unlocked".
+/// Home, habits on: one row per habit, everything in words (RILO_RULES §9).
+///     🎹 practice piano · 20 min
+///     not done yet · earns +10 min                    [start]
+///     🏀 shoot hoops · 20 min
+///     in progress · 18:32 left                        [open]
+///     📖 read a book · 20 min
+///     done ✓                                [claim +10 min]
+/// A finished habit's reward waits on its row as "claim +10 min" until
+/// midnight. Under the rows: what today's claimed rewards added
+/// ("+10 min bonus today"), and a timer that started over because they
+/// left to scroll says so on top.
 struct HabitsHomeCard: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
         let _ = state.tick
+        let allDone = !state.habitsLocked
+        let claims = state.habits.list.contains { state.habitToClaim($0.id) }
         VStack(alignment: .leading, spacing: 0) {
-            if state.habitsLocked {
+            if let reset = state.habitResetLine {
+                Text(reset)
+                    .font(.fredoka(15, 600))
+                    .foregroundStyle(Color(hex: "#C2541F"))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 6)
+            }
+            if allDone && !claims {
+                Text("habits done ✓ your apps are unlocked")
+                    .font(.fredoka(16, 600))
+                    .foregroundStyle(RC.greenDeep)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            } else {
+                if !allDone {
+                    Text("do these first. your blocked apps unlock when they're done.")
+                        .font(.inter(13, 600))
+                        .foregroundStyle(RC.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 4)
+                }
                 ForEach(Array(state.habits.list.enumerated()), id: \.element.id) { i, h in
                     if i > 0 { Divider().overlay(HomeView.cardLine) }
                     row(h)
                 }
-            } else {
-                Text("habits done ✓ apps unlocked")
-                    .font(.fredoka(16, 600))
+            }
+            if !state.habitBonusLine.isEmpty {
+                Text(state.habitBonusLine)
+                    .font(.fredoka(15, 700))
                     .foregroundStyle(RC.greenDeep)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .padding(.top, 6)
             }
         }
         .homeCard(v: 8, h: 16)
@@ -28,33 +56,61 @@ struct HabitsHomeCard: View {
 
     @ViewBuilder private func row(_ h: Habit) -> some View {
         let done = state.habitDone(h.id)
-        let line = HStack(spacing: 8) {
+        let claim = state.habitToClaim(h.id)
+        let text = VStack(alignment: .leading, spacing: 2) {
             Text("\(Habits.emoji(h.name)) \(h.name) · \(h.mins) min")
-                .font(.fredoka(16, 600))
+                .font(.fredoka(17, 600))
                 .foregroundStyle(RC.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 8)
+                .fixedSize(horizontal: false, vertical: true)
             Text(status(h, done: done))
                 .font(.inter(13, 700))
                 .monospacedDigit()
                 .foregroundStyle(done ? RC.greenDeep : RC.ink2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        if done {
-            line.accessibilityElement(children: .combine)
-        } else {
-            Button { state.startHabitNow(h.id) } label: { line }
-                .buttonStyle(.tap)
-                .accessibilityHint("starts the timer")
+        HStack(spacing: 10) {
+            text
+            Spacer(minLength: 6)
+            if claim {
+                small("claim \(state.habitClaimText(h.id))", filled: true) {
+                    state.claimHabitReward(h.id)
+                    Haptics.success()
+                }
+            } else if !done {
+                small(state.habitRunning(h.id) ? "open" : "start", filled: false) {
+                    state.startHabitNow(h.id)
+                }
+            }
         }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
     }
 
-    /// "✓ done", "12:04 left", "not done"
+    private func small(_ title: String, filled: Bool, tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(title)
+                .font(.fredoka(15, 700))
+                .foregroundStyle(filled ? Color.white : RC.greenDeep)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 14)
+                .frame(minHeight: 40)
+                .background(Capsule().fill(filled ? RC.greenDeep : Color.white))
+                .overlay(Capsule().strokeBorder(RC.greenDeep, lineWidth: 2))
+        }
+        .buttonStyle(.tap)
+    }
+
+    /// "not done yet · earns +10 min", "in progress · 18:32 left", "done ✓"
     private func status(_ h: Habit, done: Bool) -> String {
-        if done { return "✓ done" }
-        if state.habitRunning(h.id) { return "\(HabitTimerView.clock(state.habitRemaining(h.id))) left" }
-        return "not done"
+        if done { return "done ✓" }
+        if state.habitRunning(h.id) {
+            return "in progress · \(HabitTimerView.clock(state.habitRemaining(h.id))) left"
+        }
+        if state.habitElapsed(h.id) > 0 {
+            return "paused · \(HabitTimerView.clock(state.habitRemaining(h.id))) left"
+        }
+        let reward = state.habitRewardLine(h)
+        return reward.isEmpty ? "not done yet" : "not done yet · \(reward)"
     }
 }

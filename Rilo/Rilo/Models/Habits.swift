@@ -5,12 +5,14 @@ import Foundation
 /// normal plan runs (open limit / total time / block time). The emergency
 /// pass still works.
 ///
-/// Each habit earns a reward in the PLAN's own unit, picked when it's made:
-///   open limit   +½, +1 or +2 opens (default +1)
-///   total time   +5, +10, +15 or +20 min on today's limit (default +10,
-///                never more than the habit's own minutes)
+/// Each habit earns a reward in the PLAN's own unit, picked when it's made
+/// (RILO_RULES.md §9):
+///   open limit   +½ or +1 open (15 min an open, so never more than 15 min)
+///   total time   +5, +10 or +15 min on today's limit (never more than the
+///                habit's own minutes)
 ///   block time   nothing: finishing them just unlocks the day
-/// At most 60 earned min or 4 earned opens a day. Gone at midnight.
+/// At most 45 earned min (3 opens) a day. Finishing one shows the reward
+/// screen; the reward counts once they tap "claim". Gone at midnight.
 ///
 /// How each habit is tracked (picked from its name, they can change it):
 ///   app      it happens in an app (bible, podcast, duolingo, kindle…): they
@@ -30,9 +32,9 @@ nonisolated struct Habit: Codable, Equatable, Identifiable, Sendable {
     var track: String = "timer"
     /// they picked how it's tracked themselves (typing no longer changes it)
     var trackSet = false
-    /// open limit's reward: 0.5, 1 or 2
+    /// open limit's reward: 0.5 or 1
     var rewardOpens: Double = 1
-    /// total time's reward: 5, 10, 15 or 20 (never more than `mins`)
+    /// total time's reward: 5, 10 or 15 (never more than `mins`)
     var rewardMins: Int = 10
     /// they picked the reward themselves (changing the minutes no longer
     /// changes it); until then it's Rilo's suggestion for the minutes
@@ -83,6 +85,11 @@ nonisolated struct HabitDay: Codable, Equatable, Sendable {
     var photos: [String: String] = [:]
     /// times they skipped their habits with a pass today (the night check-in says so)
     var skips = 0
+    /// finished habits whose reward hasn't been claimed yet (gone at midnight)
+    var toClaim: [String] = []
+    /// timer habits that started over because they left to scroll (the
+    /// card and the timer say so until it's started again)
+    var resetIds: [String] = []
 
     init(date: String = "") { self.date = date }
 
@@ -96,6 +103,8 @@ nonisolated struct HabitDay: Codable, Equatable, Sendable {
         bonusOpens = try c.decodeIfPresent(Double.self, forKey: .bonusOpens) ?? 0
         photos = try c.decodeIfPresent([String: String].self, forKey: .photos) ?? [:]
         skips = try c.decodeIfPresent(Int.self, forKey: .skips) ?? 0
+        toClaim = try c.decodeIfPresent([String].self, forKey: .toClaim) ?? []
+        resetIds = try c.decodeIfPresent([String].self, forKey: .resetIds) ?? []
     }
 }
 
@@ -109,17 +118,44 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
     /// "custom" minutes stay in here
     static let MIN_MINS = 1
     static let MAX_MINS = 180
-    /// at most this much earned a day
-    static let CAP_MINS = 60
-    static let CAP_OPENS: Double = 4
-    /// the reward choices
-    static let REWARD_OPENS: [Double] = [0.5, 1, 2]
-    static let REWARD_MINS = [5, 10, 15, 20]
+    /// at most this much earned a day (45 min = 3 opens of 15 min)
+    static let CAP_MINS = 45
+    static let CAP_OPENS: Double = 3
+    /// the reward choices (never more than 15 min a habit)
+    static let REWARD_OPENS: [Double] = [0.5, 1]
+    static let REWARD_MINS = [5, 10, 15]
     /// xp for each finished habit
     static let XP = 15
 
     /// "read my bible, 20 min"
     static func label(_ h: Habit) -> String { "\(h.name), \(h.mins) min" }
+
+    /// a name that's just one vague word gets made specific ("piano" →
+    /// "practice piano"); anything they typed with 2+ words stays theirs
+    static func specific(_ name: String) -> String {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !n.contains(" ") else { return n }
+        return SPECIFIC[n] ?? n
+    }
+    static let SPECIFIC: [String: String] = [
+        "piano": "practice piano", "guitar": "practice guitar", "drums": "practice drums",
+        "violin": "practice violin", "sing": "practice singing", "singing": "practice singing",
+        "basketball": "shoot hoops", "soccer": "practice soccer", "football": "practice football",
+        "baseball": "practice baseball", "tennis": "practice tennis", "golf": "practice golf",
+        "volleyball": "practice volleyball", "hockey": "practice hockey",
+        "gym": "work out at the gym", "workout": "do a workout", "run": "go for a run",
+        "running": "go for a run", "walk": "go for a walk", "draw": "draw something",
+        "drawing": "draw something", "paint": "paint something", "painting": "paint something",
+        "photos": "take photos outside", "photography": "take photos outside",
+        "film": "film a video", "filming": "film a video", "edit": "edit a video",
+        "editing": "edit a video", "code": "work on a coding project", "coding": "work on a coding project",
+        "build": "build something", "read": "read a book", "reading": "read a book",
+        "cook": "cook something", "cooking": "cook something", "outside": "go outside",
+        "homework": "do homework", "study": "study for school", "stretch": "do a stretch routine",
+        "yoga": "do yoga", "meditate": "meditate quietly", "pray": "take time to pray",
+        "bible": "read my bible", "chores": "do chores", "podcast": "listen to a podcast",
+        "duolingo": "do a duolingo lesson", "journal": "write in a journal", "write": "write something",
+    ]
 
     // MARK: tracking
 
@@ -139,12 +175,14 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
         return "timer"
     }
 
-    /// the card's "how it's tracked" line
-    static func trackLine(_ track: String) -> String {
+    /// the card's "how it's tracked" line. `counted`: iOS is really counting
+    /// its app (an app picked, real Screen Time); otherwise it's the timer,
+    /// and the line never claims more than that.
+    static func trackLine(_ track: String, counted: Bool = false) -> String {
         switch track {
-        case "app": return "counts your time in the app"
-        case "health": return "apple health · coming soon"
-        default: return "rilo timer"
+        case "app" where counted: return "counts your real time in its app"
+        case "health": return "timer for now · apple health coming soon"
+        default: return "timer · on your honor"
         }
     }
 
@@ -167,14 +205,14 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
     }
 
     /// Rilo's suggested reward for a habit this long (total time): about
-    /// half its minutes. 10 → +5, 15 or 20 → +10, 30 → +15, 45+ → +20
+    /// half its minutes. 10 → +5, 15 or 20 → +10, 30+ → +15
     static func suggestedMins(_ mins: Int) -> Int {
-        mins <= 10 ? 5 : mins <= 20 ? 10 : mins <= 30 ? 15 : 20
+        mins <= 10 ? 5 : mins <= 20 ? 10 : 15
     }
 
-    /// …and on the open limit: up to 15 min → +½, up to 30 → +1, more → +2
+    /// …and on the open limit: up to 20 min → +½ open, more → +1 open
     static func suggestedOpens(_ mins: Int) -> Double {
-        mins <= 15 ? 0.5 : mins <= 30 ? 1 : 2
+        mins <= 20 ? 0.5 : 1
     }
 
     /// total time's reward, never more than the habit's own minutes
@@ -183,31 +221,41 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
         return min(h.rewardMins, fit.last ?? REWARD_MINS[0])
     }
 
-    /// "earns +1 open" / "earns +10 min of scrolling" / "" (block time)
-    static func rewardLine(_ h: Habit, plan: String) -> String {
+    /// "+1 open", "+½ open", "+10 min" (nothing on block time)
+    static func rewardAmount(_ h: Habit, plan: String) -> String {
         switch plan {
-        case "opens": return "earns +\(half(h.rewardOpens)) open\(h.rewardOpens > 1 ? "s" : "")"
-        case "daily": return "earns +\(rewardMins(h)) min of scrolling"
+        case "opens": return opensText(h.rewardOpens)
+        case "daily": return "+\(rewardMins(h)) min"
         default: return ""
         }
+    }
+
+    /// "+½ open", "+1 open", "+1½ opens"
+    static func opensText(_ o: Double) -> String { "+\(half(o)) open\(o > 1 ? "s" : "")" }
+
+    /// "earns +1 open" / "earns +10 min" / "" (block time)
+    static func rewardLine(_ h: Habit, plan: String) -> String {
+        let a = rewardAmount(h, plan: plan)
+        return a.isEmpty ? "" : "earns " + a
     }
 
     /// a habit tile for each hobby word they picked in onboarding
     /// (AboutModel.hobbies): short name + minutes. Not here (gaming,
     /// friends) = not a habit.
     static let FROM_HOBBY: [String: (String, Int)] = [
-        "basketball": ("basketball", 20), "soccer": ("soccer", 20), "football": ("football", 20),
-        "golf": ("golf", 20), "baseball": ("baseball", 20), "tennis": ("tennis", 20),
-        "gym": ("gym", 30), "running": ("run", 20), "home workouts": ("workout", 20),
-        "guitar": ("guitar", 20), "piano": ("piano", 20), "singing": ("sing", 20), "making beats": ("make beats", 30),
-        "drawing": ("draw", 20), "painting": ("paint", 20), "photography": ("photos", 20),
-        "filming": ("film", 20), "editing": ("edit", 20), "making videos": ("make a video", 30),
-        "coding": ("code", 30), "lego/models": ("build", 30), "building stuff": ("build", 30),
-        "reading": ("read", 20), "cooking": ("cook", 30), "outside": ("go outside", 20),
+        "basketball": ("shoot hoops", 20), "soccer": ("practice soccer", 20), "football": ("practice football", 20),
+        "golf": ("practice golf", 20), "baseball": ("practice baseball", 20), "tennis": ("practice tennis", 20),
+        "gym": ("work out at the gym", 30), "running": ("go for a run", 20), "home workouts": ("do a home workout", 20),
+        "guitar": ("practice guitar", 20), "piano": ("practice piano", 20), "singing": ("practice singing", 20),
+        "making beats": ("make a beat", 30),
+        "drawing": ("draw something", 20), "painting": ("paint something", 20), "photography": ("take photos outside", 20),
+        "filming": ("film a video", 20), "editing": ("edit a video", 20), "making videos": ("film a video", 30),
+        "coding": ("work on a coding project", 30), "lego/models": ("build a model", 30), "building stuff": ("build something", 30),
+        "reading": ("read a book", 20), "cooking": ("cook something", 30), "outside": ("go outside", 20),
     ]
     /// …and for the goals they picked
     static let FROM_GOAL: [String: (String, Int)] = [
-        "better grades": ("homework", 30), "build something": ("build", 30),
+        "better grades": ("do homework", 30), "build something": ("build something", 30),
     ]
 
     /// a little picture for the card, from the name
@@ -220,8 +268,8 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
             ("tennis", "🎾"), ("golf", "⛳"), ("\\brun|jog|mile", "🏃"), ("walk|steps", "🚶"),
             ("gym|lift|pushup|push-up|squat|workout|work out", "💪"), ("stretch|yoga", "🧘"),
             ("guitar", "🎸"), ("piano", "🎹"), ("sing|music|song|instrument|drum", "🎵"),
-            ("draw|sketch|paint|art", "🎨"), ("photo", "📷"), ("film|video", "🎥"), ("\\bedit", "✂️"),
-            ("beats", "🎧"), ("lego|\\bbuild", "🛠️"), ("outside", "🌳"), ("code|coding|app", "💻"), ("homework|study|flash card|math", "📚"),
+            ("draw|sketch|paint|art", "🎨"), ("photo", "📷"), ("\\bedit", "✂️"), ("film|video", "🎥"),
+            ("\\bbeat", "🎧"), ("lego|\\bbuild", "🛠️"), ("outside", "🌳"), ("code|coding|app", "💻"), ("homework|study|flash card|math", "📚"),
             ("chore|clean|dishes|laundry|room", "🧹"), ("meditat|breath|calm", "🌿"), ("cook|bake", "🍳"),
         ]
         return map.first { JS.test($0.0, n) }?.1 ?? "✅"

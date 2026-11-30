@@ -3,7 +3,7 @@ import DeviceActivity
 
 /// A RiloReport report (drawn by iOS from the phone's own Screen Time) with
 /// Rilo's states around it, so it is never blank and never loading forever:
-///   waiting      RiloLoader, behind the report (the report covers it when
+///   waiting      "getting your screen time…" in plain words, behind the report (the report covers it when
 ///                it draws; it has its own solid background)
 ///   20s, nothing "couldn't load screen time — tap to try again" (a tap
 ///                asks iOS for the report again)
@@ -34,8 +34,11 @@ struct ScreenTimeReport: View {
                             .font(.fredoka(16, 600))
                             .foregroundStyle(RC.ink2)
                     } else {
-                        /* 30 × 1.4 = 42: fits the 44pt report row, leaf and all */
-                        RiloLoader(size: 30, text: loading)
+                        /* plain words, no spinning leaf: this row is only 44pt
+                           tall and the leaf got cut off (RILO_RULES.md §5) */
+                        Text(loading)
+                            .font(.fredoka(16, 600))
+                            .foregroundStyle(RC.ink2)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

@@ -1,3 +1,5 @@
+Before ANY change to Rilo, read RILO_RULES.md. Every change must follow it. A task isn't done until a reviewer agent checks it against RILO_RULES.md. When Ethan decides something new, add it to RILO_RULES.md.
+
 # Rilo: rules for Claude (read AGENTS.md too)
 
 The real app is the SwiftUI iPhone app in Rilo/. The web demo (app*/ folders) is old; don't work on it unless a job says so.

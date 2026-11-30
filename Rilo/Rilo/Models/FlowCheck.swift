@@ -1249,6 +1249,7 @@ enum FlowCheck {
         func tell(_ t: String, now: Int = 15 * 60) async -> (PlanTell.Outcome, String) {
             let out = await state.tellPlan(t, nowMins: now)
             if case .edit(let e) = out { return (out, state.applyPlanEdit(e)) }
+            if case .say(let m) = out { return (out, m) }
             return (out, "")
         }
         func item(_ t: String) -> PlanItem? { state.planItems.first { $0.title.contains(t) } }
@@ -1353,10 +1354,10 @@ enum FlowCheck {
             state.planItems.removeAll { $0.title == "reminder: change aligners" }
             demo.writable = false
             r = await tell("move study group to 9")
-            ok("calendar said no → moved in rilo only, and he says the calendar didn't change",
+            ok("calendar said no → nothing moves (no rilo-only copy), and he says so",
                demo.week[0].at == "22:00"
-               && state.todayItems.filter { $0.title == "study group" }.map(\.start) == ["21:00"]
-               && r.1 == "moved it in rilo. your calendar still says 10:00pm.", r.1)
+               && state.todayItems.filter { $0.title == "study group" }.map(\.start) == ["22:00"]
+               && r.1 == "your calendar wouldn't let me move study group, so it's still at 10:00pm. change it in the calendar app.", r.1)
             ok("never 'rilo only reads it, change it yourself'", !r.1.contains("only reads"))
             demo.writable = true
             /* delete: in Rilo AND in Calendar/Reminders, with a one-time yes */
@@ -1411,11 +1412,34 @@ enum FlowCheck {
             demo.writable = false
             if let ev = state.todayItems.first(where: { $0.title == "study group" }) {
                 let said = state.changeOutside(ev, title: "study group", start: "18:30", end: nil)
-                ok("calendar says no → changed in rilo only, ONE study group shown, and he says so",
-                   demo.week[0].at == "19:00" && state.todayItems.filter { $0.title == "study group" }.map(\.start) == ["18:30"]
-                   && said == "changed it in rilo. your calendar wouldn't let me change it there", said)
+                ok("calendar says no → nothing changes, ONE study group at its real time, and he says so",
+                   demo.week[0].at == "19:00" && state.todayItems.filter { $0.title == "study group" }.map(\.start) == ["19:00"]
+                   && said == "your calendar wouldn't let me change it, so nothing changed. change it in the calendar app", said)
             }
             demo.writable = true
+            /* "sync my calendar": re-read it, say what changed today */
+            lines.append("— calendar sync")
+            ok("'sync my calendar' / 'i updated my calendar, check it' are understood as sync",
+               ["sync my calendar", "i updated my calendar, check it", "check my calendar", "refresh my calendar",
+                "my calendar changed"].allSatisfy(PlanTell.isSync)
+               && !PlanTell.isSync("move practice to 7") && !PlanTell.isSync("add guitar 5-6"))
+            _ = state.syncCalendarNow()
+            demo.week.append(CalendarEvent(day: state.weekdayKey, at: "17:00", title: "practice", kind: "other", end: "18:00", id: "ev5"))
+            demo.week[0].at = "20:30"
+            r = await tell("i updated my calendar, check it")
+            ok("sync → replies with exactly what changed today",
+               r.1 == "checked your calendar: added practice at 5:00pm, moved study group to 8:30pm.", r.1)
+            r = await tell("sync my calendar")
+            ok("sync again, nothing new → says so", r.1 == "checked your calendar. nothing changed today.", r.1)
+            state.planItems.append(PlanItem(title: "practice", start: "16:00", date: d))
+            _ = state.syncCalendarNow()
+            ok("an old rilo copy of a calendar event is dropped on sync (the calendar wins)",
+               !state.planItems.contains { $0.title == "practice" }
+               && state.todayItems.filter { $0.title == "practice" }.map(\.start) == ["17:00"])
+            r = await tell("blorp the wibble")
+            ok("not understood → 'didn't get that' with an example, never something unrelated",
+               r.1.hasPrefix("didn't get that. try"), r.1)
+            demo.week.removeAll { $0.id == "ev5" }
             state.planItems = []
             state.addPlanItem(PlanItem(title: "walk the dog", start: "17:00", end: "17:30", date: d))
             ok("add something → it's on today's plan", state.todayItems.contains { $0.title == "walk the dog" && $0.source == .mine })
@@ -1665,12 +1689,12 @@ enum FlowCheck {
         state.habits = Habits()
         state.applyPlanRule("daily"); state.setDailyLimit(120)
         let hApp = state.planApps.first ?? state.tracked.first ?? "tiktok"
-        state.setHabits([Habit(id: "a", name: "  Read My Bible ", mins: 20), Habit(id: "b", name: "basketball", mins: 25),
-                         Habit(id: "c", name: "podcast", mins: 30), Habit(id: "d", name: "one too many", mins: 10),
+        state.setHabits([Habit(id: "a", name: "  Read My Bible ", mins: 20), Habit(id: "b", name: "piano", mins: 20),
+                         Habit(id: "c", name: "listen to a podcast", mins: 30), Habit(id: "d", name: "one too many", mins: 10),
                          Habit(id: "e", name: "   ", mins: 10)])
-        ok("setup: at most 3 habits, names tidy, lengths from 10/15/20/30/45/60",
-           state.habits.list.map(\.name) == ["read my bible", "basketball", "podcast"]
-           && state.habits.list.map(\.mins) == [20, 20, 30], "\(state.habits.list)")
+        ok("setup: at most 3 habits, names tidy and specific ('piano' → 'practice piano')",
+           state.habits.list.map(\.name) == ["read my bible", "practice piano", "listen to a podcast"]
+           && state.habits.list.map(\.mins) == [20, 20, 30], "\(state.habits.list.map(\.name))")
         ok("switch off → nothing locked by habits", !state.habitsLocked && state.lockOf(hApp).kind != "habits")
         state.setHabitsOn(true)
         for k in AppState.PLAN_KINDS {
@@ -1686,7 +1710,7 @@ enum FlowCheck {
         ok("pass: mad rilo says habits first, madder each time", AppState.passMood(0, habits: true).line == "bro. habits first!"
            && AppState.passMood(2, habits: true).shake)
         ok("shield/check-in says what's left", CheckInView.stuckTitle(state.lockOf(hApp)) == "habits first."
-           && state.habitsLeftLine == "read my bible, 20 min + basketball, 20 min + podcast, 30 min, then you're in.",
+           && state.habitsLeftLine == "read my bible, 20 min + practice piano, 20 min + listen to a podcast, 30 min, then you're in.",
            state.habitsLeftLine)
         let now0 = JS.nowMs
         state.startHabit("a", now: now0 - 5 * 60_000)
@@ -1696,55 +1720,78 @@ enum FlowCheck {
         state.pauseHabit("a", now: now0)
         ok("pause keeps the 5 min, the clock stops", !state.habitRunning("a")
            && abs(state.habitElapsed("a", now: now0 + 600_000) - 300) < 1)
-        state.startHabit("a", now: now0 - 15 * 60_000)
+        /* leaving to scroll: a blocked app opens (pass or unlock) → the timer starts over */
+        state.startHabit("b", now: now0 - 4 * 60_000)
+        state.resetHabitTimersForUnlock()
+        ok("unlocking a blocked app mid-habit: its timer resets, rilo says so",
+           !state.habitRunning("b") && state.habitElapsed("b") == 0 && state.habitElapsed("a") == 0
+           && state.habitResetLine == "you left to scroll, so read my bible and practice piano start over.",
+           state.habitResetLine ?? "nil")
+        state.startHabit("a", now: now0 - 20 * 60_000)
+        ok("…starting it again clears its note", state.habitResetLine == "you left to scroll, so practice piano starts over.",
+           state.habitResetLine ?? "nil")
         ok("…carrying on: it counts from when it started (rilo closed or not) → ready",
            state.habitReady("a", now: now0))
         let b1 = state.finishHabit("a", now: now0)
-        ok("total time: finish one → +10 min (its reward), 1 of 3 done, still locked",
-           b1 == 10 && state.habitsProgressText == "1 of 3 done" && state.habitsLocked
-           && state.dailyLimitToday == 130 && state.dailyLimitLeft == 130, "\(String(describing: b1)) \(state.dailyLimitToday)")
-        ok("total time: the minutes add to today's limit everywhere",
-           state.homeStatus(hApp) == "locked till your habits are done"
-           && state.habitBonusLine == "+10 min of scrolling today", state.habitBonusLine)
+        ok("total time: finish one → '+10 min' to claim, nothing added till they claim",
+           b1 == 10 && state.habitToClaim("a") && state.habitClaimText("a") == "+10 min"
+           && state.habitClaimWords("a") == "+10 min of scrolling"
+           && state.habitsProgressText == "1 of 3 done" && state.habitsLocked && state.dailyLimitToday == 120,
+           "\(String(describing: b1)) \(state.dailyLimitToday)")
+        let c1 = state.claimHabitReward("a")
+        ok("claim +10 min → today's limit goes up, home says '+10 min bonus today'",
+           c1 == 10 && !state.habitToClaim("a") && state.dailyLimitToday == 130 && state.dailyLimitLeft == 130
+           && state.habitBonusLine == "+10 min bonus today", state.habitBonusLine)
+        ok("can't claim twice", state.claimHabitReward("a") == 0 && state.dailyLimitToday == 130)
         state.startHabit("b", now: now0 - 20 * 60_000); state.finishHabit("b", now: now0)
         let xpH = state.xp
         state.habitsJustUnlocked = false
         state.startHabit("c", now: now0 - 30 * 60_000)
         let b3 = state.finishHabit("c", now: now0)
-        ok("last habit done → apps unlock, celebration, +xp, its reward (30 min → +15)",
+        ok("last habit done → apps unlock, celebration, +xp, its reward waits (30 min → +15 min)",
            !state.habitsLocked && state.habitsJustUnlocked && state.xp == xpH + Habits.XP && b3 == 15
-           && state.lockOf(hApp).kind != "habits" && state.habitBonusToday == 35
+           && state.lockOf(hApp).kind != "habits" && state.habitToClaim("b") && state.habitToClaim("c")
            && state.homeStatus(hApp).hasSuffix("your apps together"), state.homeStatus(hApp))
+        state.claimHabitReward("b"); state.claimHabitReward("c")
+        ok("all claimed: 10 + 10 + 15 = +35 min", state.habitBonusToday == 35)
         ok("can't finish the same habit twice", state.finishHabit("c", now: now0) == nil && state.habitBonusToday == 35)
-        var capDay = state.habits.day; capDay.bonusMins = 55; capDay.done = []; state.habits.day = capDay
+        var capDay = state.habits.day; capDay.bonusMins = 40; capDay.done = []; state.habits.day = capDay
         state.startHabit("c", now: now0 - 30 * 60_000)
-        ok("total time: caps at 60 earned min a day", state.finishHabit("c", now: now0) == 5 && state.habitBonusToday == 60)
+        state.finishHabit("c", now: now0)
+        ok("total time: caps at 45 bonus min a day", state.claimHabitReward("c") == 5 && state.habitBonusToday == 45)
         /* the reward is picked per habit, in the plan's unit */
         var hl = state.habits.list
         hl[0].rewardOpens = 0.5; hl[1].rewardOpens = 1; hl[2].rewardOpens = 2
-        hl[0].rewardMins = 20; hl[0].mins = 15
+        hl[0].rewardMins = 20; hl[0].mins = 10
         for i in hl.indices { hl[i].rewardSet = true }
         state.setHabits(hl)
-        ok("total time: the reward is never more than the habit's own time (15 min → +15)",
-           Habits.rewardMins(state.habits.list[0]) == 15 && state.habits.list[0].rewardMins == 15)
-        ok("card lines: total time 'earns +10 min of scrolling'",
-           state.habitRewardLine(state.habits.list[1]) == "earns +10 min of scrolling", state.habitRewardLine(state.habits.list[1]))
+        ok("rewards: only +5/+10/+15 min and +½/+1 open (a +2 or +20 from an old save is fixed)",
+           state.habits.list.allSatisfy { Habits.REWARD_MINS.contains($0.rewardMins) && Habits.REWARD_OPENS.contains($0.rewardOpens) }
+           && Habits.REWARD_MINS == [5, 10, 15] && Habits.REWARD_OPENS == [0.5, 1], "\(state.habits.list)")
+        ok("total time: the reward is never more than the habit's own time (10 min → +10 at most)",
+           Habits.rewardMins(state.habits.list[0]) <= 10)
+        ok("card lines: total time 'earns +10 min'",
+           state.habitRewardLine(state.habits.list[1]) == "earns +10 min", state.habitRewardLine(state.habits.list[1]))
         state.habits.day = HabitDay(date: state.dateKey)
         state.applyPlanRule("opens")
         let base = state.settingOf(hApp).opens
-        ok("open limit: cards say 'earns +½ open', '+1 open', '+2 opens'",
-           state.habits.list.map(state.habitRewardLine) == ["earns +½ open", "earns +1 open", "earns +2 opens"],
+        ok("open limit: cards say 'earns +½ open' / 'earns +1 open'",
+           state.habitRewardLine(state.habits.list[0]) == "earns +½ open"
+           && state.habitRewardLine(state.habits.list[1]) == "earns +1 open",
            "\(state.habits.list.map(state.habitRewardLine))")
         for id in ["a", "b", "c"] {
             let m = Double(state.habit(id)?.mins ?? 0)
             state.startHabit(id, now: now0 - m * 60_000); state.finishHabit(id, now: now0)
+            state.claimHabitReward(id)
         }
-        ok("open limit: ½ + 1 + 2 = +3½ opens on each app, minutes untouched",
-           state.totalOpensFor(hApp) == base + 3.5 && state.habitBonusToday == 0 && state.dailyLimitToday == state.planRule.dailyMins
-           && state.habitBonusLine == "+3½ opens on each app today", "\(state.totalOpensFor(hApp)) vs \(base), \(state.habitBonusLine)")
-        var capO = state.habits.day; capO.done = ["a", "b"]; state.habits.day = capO
-        state.startHabit("c", now: now0 - 30 * 60_000)
-        ok("open limit: caps at 4 earned opens a day", state.finishHabit("c", now: now0) == 0.5 && state.habits.day.bonusOpens == 4)
+        let earnedO = state.habits.list.reduce(0.0) { $0 + $1.rewardOpens }
+        ok("open limit: claimed opens go on each app, minutes untouched",
+           state.totalOpensFor(hApp) == base + earnedO && state.habitBonusToday == 0 && state.dailyLimitToday == state.planRule.dailyMins
+           && state.habitBonusLine == Habits.opensText(earnedO) + " bonus on each app today",
+           "\(state.totalOpensFor(hApp)) vs \(base), \(state.habitBonusLine)")
+        var capO = state.habits.day; capO.done = ["a", "b"]; capO.bonusOpens = 2.5; state.habits.day = capO
+        state.startHabit("c", now: now0 - 30 * 60_000); state.finishHabit("c", now: now0)
+        ok("open limit: caps at 3 bonus opens a day (45 min)", state.claimHabitReward("c") == 0.5 && state.habits.day.bonusOpens == 3)
         state.habits.day = HabitDay(date: state.dateKey)
         state.applyPlanRule("blocktime")
         ok("block time: no reward line, finishing just unlocks",
@@ -1753,61 +1800,67 @@ enum FlowCheck {
             let m = Double(state.habit(id)?.mins ?? 0)
             state.startHabit(id, now: now0 - m * 60_000); state.finishHabit(id, now: now0)
         }
-        ok("block time: all done → unlocked, nothing earned",
-           !state.habitsLocked && state.day.bonusOpens == 0 && state.habitBonusToday == 0 && state.habitBonusLine.isEmpty)
+        ok("block time: all done → unlocked, nothing to claim, nothing earned",
+           !state.habitsLocked && state.day.bonusOpens == 0 && state.habitBonusToday == 0 && state.habitBonusLine.isEmpty
+           && !state.habits.list.contains { state.habitToClaim($0.id) })
         state.applyPlanRule("daily")
+        var unclaimed = HabitDay(date: state.dateKey); unclaimed.done = ["a"]; unclaimed.toClaim = ["a"]
+        state.habits.day = unclaimed
+        ok("an unclaimed reward stays on the card", state.habitToClaim("a"))
         var oldH = state.habits.day; oldH.date = "2000-01-01"; state.habits.day = oldH
-        ok("a new day (midnight): everything locks again, rewards gone", state.habitsLocked && state.habitBonusToday == 0
-           && state.lockOf(hApp).kind == "habits" && state.dailyLimitToday == 120)
+        ok("a new day (midnight): everything locks again, rewards (and unclaimed ones) gone", state.habitsLocked && state.habitBonusToday == 0
+           && !state.habitToClaim("a") && state.lockOf(hApp).kind == "habits" && state.dailyLimitToday == 120)
         /* how each habit is tracked, from its name */
-        let guesses = ["read 1 chapter of your bible": "app", "podcast": "app", "do one duolingo lesson": "app",
+        let guesses = ["read 1 chapter of your bible": "app", "listen to a podcast": "app", "do one duolingo lesson": "app",
                        "kindle": "app", "audiobook": "app", "basketball": "health", "run 1 mile": "health",
                        "shoot 100 shots": "health", "read my book": "timer", "pray": "timer", "guitar": "timer",
                        "chores": "timer"]
         ok("tracking picked from the name (bible/podcast/duolingo → app time, sports/runs → apple health, else timer)",
            guesses.allSatisfy { Habits.guessTrack($0.key) == $0.value },
            "\(guesses.filter { Habits.guessTrack($0.key) != $0.value }.map(\.key))")
-        ok("card says how it's tracked", Habits.trackLine("app") == "counts your time in the app"
-           && Habits.trackLine("timer") == "rilo timer" && Habits.trackLine("health") == "apple health · coming soon")
+        ok("card never claims app time it isn't counting", Habits.trackLine("app") == "timer · on your honor"
+           && Habits.trackLine("app", counted: true) == "counts your real time in its app"
+           && Habits.trackLine("timer") == "timer · on your honor"
+           && Habits.trackLine("health") == "timer for now · apple health coming soon")
         ok("they can change it (it sticks)", Habit(name: "read my bible", mins: 15, track: "timer").track == "timer"
            && Habit(name: "read my bible", mins: 15, track: "timer").trackSet)
-        let oldJSON = #"{"id":"x","name":"podcast","mins":20}"#.data(using: .utf8) ?? Data()
+        let oldJSON = #"{"id":"x","name":"podcast","mins":30}"#.data(using: .utf8) ?? Data()
         let oldHabit = try? JSONDecoder().decode(Habit.self, from: oldJSON)
-        ok("an old saved habit still loads (tracking guessed, +1 open / +10 min)",
-           oldHabit?.track == "app" && oldHabit?.rewardOpens == 1 && oldHabit?.rewardMins == 10)
+        ok("an old saved habit still loads (tracking guessed, +1 open / +15 min)",
+           oldHabit?.track == "app" && oldHabit?.rewardOpens == 1 && oldHabit?.rewardMins == 15)
         /* app time: iOS counted the minutes while Rilo was closed */
         let appH = Habit(id: "ap", name: "read 1 chapter of your bible", mins: 15)
-        state.setHabits([appH, Habit(id: "tm", name: "pray", mins: 10)])
+        state.setHabits([appH, Habit(id: "tm", name: "take time to pray", mins: 10)])
         state.habits.day = HabitDay(date: state.dateKey)
         state.syncHabitWatch()
         let lastOne = RiloShared.noteHabitDoneByApp("ap")
         ok("monitor: an app-time habit's minutes reached → done (not the last one yet)",
            !lastOne && RiloShared.habitWatch.done.contains("ap"))
         state.pullHabitsDoneByApp()
-        ok("back in rilo: it counts as done, with its reward", state.habitDone("ap") && state.habitBonusToday == 10
+        ok("back in rilo: it counts as done, its reward waits to be claimed", state.habitDone("ap") && state.habitToClaim("ap")
            && state.habitsProgressText == "1 of 2 done")
         ok("…the last one done by the monitor would unlock the apps", { () -> Bool in
             var w = RiloShared.habitWatch; w.done = ["tm"]; RiloShared.habitWatch = w
             return RiloShared.noteHabitDoneByApp("ap") }())
         RiloShared.habitWatch = HabitWatch()
         /* rilo suggests what each habit earns; they can change it */
-        ok("suggested reward follows the time: 10 → +5, 20 → +10, 30 → +15, 60 → +20 min; ½ / 1 / 2 opens",
-           [10, 20, 30, 60].map(Habits.suggestedMins) == [5, 10, 15, 20]
-           && [10, 20, 45].map(Habits.suggestedOpens) == [0.5, 1, 2])
+        ok("suggested reward follows the time: 10 → +5, 20 → +10, 30+ → +15 min; ½ / 1 open",
+           [10, 20, 30, 60].map(Habits.suggestedMins) == [5, 10, 15, 15]
+           && [10, 20, 45].map(Habits.suggestedOpens) == [0.5, 0.5, 1])
         let typed = Habit(name: "learn my lines", mins: 20)
         ok("their own typed habit gets rilo's suggested reward", typed.rewardMins == 10 && !typed.rewardSet)
-        var picked = typed; picked.rewardMins = 20; picked.rewardSet = true
+        var picked = typed; picked.rewardMins = 15; picked.rewardSet = true
         state.setHabits([picked])
-        ok("…and keeps the amount they pick", state.habits.list.first?.rewardMins == 20)
+        ok("…and keeps the amount they pick", state.habits.list.first?.rewardMins == 15)
         /* rilo's ideas: specific, from what rilo knows */
         let aboutH = state.about
         var hooperH = About(on: [:]); hooperH.tiles = ["sports", "reading"]; hooperH.details = ["sports": ["basketball"]]
         state.about = hooperH
-        ok("habit tiles come only from what they picked ('basketball', 'read'), 4 at most",
-           state.habitSuggestions.map(\.name) == ["basketball", "read"],
+        ok("habit tiles come only from what they picked ('shoot hoops', 'read a book'), 4 at most",
+           state.habitSuggestions.map(\.name) == ["shoot hoops", "read a book"],
            "\(state.habitSuggestions.map(\.name))")
-        ok("…short: 1-3 words each",
-           state.habitSuggestions.allSatisfy { (1...3).contains($0.name.split(separator: " ").count) })
+        ok("…specific: never one vague word",
+           state.habitSuggestions.allSatisfy { $0.name.split(separator: " ").count >= 2 })
         state.about = aboutH
         state.strict.on = true
         ok("strict: habits first can't be turned off", !state.setHabitsOn(false) && state.habits.on)
@@ -1822,7 +1875,7 @@ enum FlowCheck {
         state.goTo(screenH, dir: .back); await settle()
         state.habitsOnboardingDone([Habit(name: "stretch", mins: 10)]); await settle()
         ok("onboarding step: their habits, habits first on, then on to home/paywall",
-           state.habits.on && state.habits.list.map(\.name) == ["stretch"] && [.home, .paywall, .levelup].contains(state.screen), "\(state.screen)")
+           state.habits.on && state.habits.list.map(\.name) == ["do a stretch routine"] && [.home, .paywall, .levelup].contains(state.screen), "\(state.screen)")
         state.habits = hab0; state.planRule = rule0h; state.strict = strict0h
         state.bedtime = bed0h; state.school = school0h; state.focus = focus0h; state.day.bonusOpens = 0
         state.goTo(screenH, dir: .back); await settle()

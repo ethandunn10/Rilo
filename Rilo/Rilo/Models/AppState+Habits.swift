@@ -35,6 +35,83 @@ extension AppState {
     /// the card's reward line on THIS plan ("earns +1 open", "" on block time)
     func habitRewardLine(_ h: Habit) -> String { Habits.rewardLine(h, plan: planRule.kind) }
 
+    // MARK: claiming (finish → reward screen → "claim +10 min")
+
+    /// finished, reward not claimed yet
+    func habitToClaim(_ id: String) -> Bool { habitDay.toClaim.contains(id) && habitClaimValue(id) > 0 }
+
+    /// what claiming it gives right now, in the plan's unit, after today's
+    /// 45 min (3 opens) cap; 0 on block time or when the cap is used up
+    func habitClaimValue(_ id: String) -> Double {
+        guard let h = habit(id) else { return 0 }
+        switch planRule.kind {
+        case "opens": return max(0, min(Habits.CAP_OPENS - habitDay.bonusOpens, h.rewardOpens))
+        case "daily": return Double(max(0, min(Habits.CAP_MINS - habitDay.bonusMins, Habits.rewardMins(h))))
+        default: return 0
+        }
+    }
+
+    /// "+10 min", "+½ open" (what the claim button gives)
+    func habitClaimText(_ id: String) -> String {
+        let v = habitClaimValue(id)
+        guard v > 0 else { return "" }
+        return planRule.kind == "opens" ? Habits.opensText(v) : "+\(Int(v)) min"
+    }
+
+    /// the reward line in words: "+10 min of scrolling", "+1 open on each app"
+    func habitClaimWords(_ id: String) -> String {
+        let t = habitClaimText(id)
+        guard !t.isEmpty else { return "" }
+        return planRule.kind == "opens" ? t + " on each app" : t + " of scrolling"
+    }
+
+    /// "claim +10 min": today's limit (or each app's opens) goes up now.
+    /// Returns what it added (0 if nothing to claim).
+    @discardableResult
+    func claimHabitReward(_ id: String) -> Double {
+        guard habitDay.toClaim.contains(id) else { return 0 }
+        let v = habitClaimValue(id)
+        let kind = planRule.kind
+        editHabitDay {
+            $0.toClaim.removeAll { $0 == id }
+            if kind == "opens" { $0.bonusOpens += v }
+            if kind == "daily" { $0.bonusMins += Int(v) }
+        }
+        applyHabitBonus()
+        track("habits", "claimed +\(v) \(kind)")
+        syncScreenTime(force: true)
+        return v
+    }
+
+    // MARK: leaving to scroll resets the timer
+
+    /// A blocked app just opened (a normal unlock or an emergency pass):
+    /// any timer habit that's going starts over, and Rilo says so.
+    func resetHabitTimersForUnlock() {
+        guard habitsActive else { return }
+        let going = habits.list.filter { h in
+            !habitDone(h.id) && !habitCountedByApp(h) && (habitRunning(h.id) || habitElapsed(h.id) > 0)
+        }
+        guard !going.isEmpty else { return }
+        editHabitDay { d in
+            for h in going {
+                d.startedAt[h.id] = nil
+                d.banked[h.id] = nil
+                if !d.resetIds.contains(h.id) { d.resetIds.append(h.id) }
+            }
+        }
+        track("habits", "timer reset: left to scroll")
+    }
+
+    /// "you left to scroll, so practice piano starts over." (nil: nothing reset)
+    var habitResetLine: String? {
+        let names = habits.list.filter { habitDay.resetIds.contains($0.id) && !habitDone($0.id) }.map(\.name)
+        guard !names.isEmpty else { return nil }
+        return "you left to scroll, so \(names.joined(separator: " and ")) start\(names.count == 1 ? "s" : "") over."
+    }
+
+    func habitWasReset(_ id: String) -> Bool { habitDay.resetIds.contains(id) && !habitDone(id) }
+
     /// "read my bible, 20 min, then you're in" (the shield / check-in line)
     var habitsLeftLine: String {
         let left = habitsLeft
@@ -90,7 +167,10 @@ extension AppState {
 
     func startHabit(_ id: String, now: Double = JS.nowMs) {
         guard habit(id) != nil, !habitDone(id), !habitRunning(id) else { return }
-        editHabitDay { $0.startedAt[id] = now }
+        editHabitDay {
+            $0.startedAt[id] = now
+            $0.resetIds.removeAll { $0 == id }
+        }
         track("habits", "start \(habit(id)?.name ?? "")")
     }
 
@@ -103,10 +183,10 @@ extension AppState {
         }
     }
 
-    /// "i'm done": only when the timer has run out. Marks it done, gives xp
-    /// and its reward; when it's the last one the apps unlock.
-    /// Returns what it earned in the plan's unit (minutes, opens, or 0 on
-    /// block time), nil if it couldn't finish.
+    /// "i'm done": only when the timer has run out. Marks it done, gives xp,
+    /// and its reward waits to be claimed; when it's the last one the apps
+    /// unlock. Returns what it can claim in the plan's unit (minutes, opens,
+    /// or 0 on block time), nil if it couldn't finish.
     @discardableResult
     func finishHabit(_ id: String, now: Double = JS.nowMs) -> Double? {
         guard let h = habit(id), !habitDone(id), habitReady(id, now: now) else { return nil }
@@ -114,30 +194,22 @@ extension AppState {
     }
 
     /// done, however it was counted (Rilo's timer, or iOS counting the
-    /// minutes in its app): the reward in the plan's own unit, capped
+    /// minutes in its app). The reward (plan's unit, capped) waits for
+    /// "claim" (claimHabitReward); block time has none.
     @discardableResult
     func completeHabit(_ h: Habit) -> Double {
         guard !habitDone(h.id) else { return 0 }
-        var earned: Double = 0
-        switch planRule.kind {
-        case "opens":
-            earned = min(max(0, Habits.CAP_OPENS - habitDay.bonusOpens), h.rewardOpens)
-        case "daily":
-            earned = Double(min(max(0, Habits.CAP_MINS - habitDay.bonusMins), Habits.rewardMins(h)))
-        default:
-            earned = 0
-        }
         let kind = planRule.kind
         editHabitDay {
             $0.done.append(h.id)
             $0.startedAt[h.id] = nil
             $0.banked[h.id] = Double(h.mins * 60)
-            if kind == "opens" { $0.bonusOpens += earned }
-            if kind == "daily" { $0.bonusMins += Int(earned) }
+            $0.resetIds.removeAll { $0 == h.id }
+            if kind == "opens" || kind == "daily" { $0.toClaim.append(h.id) }
         }
-        applyHabitBonus()
+        let earned = habitClaimValue(h.id)
         awardXp(Habits.XP)
-        track("habits", "done \(h.name) (+\(earned) \(kind))")
+        track("habits", "done \(h.name) (+\(earned) \(kind) to claim)")
         if habitsLeft.isEmpty {
             habitsJustUnlocked = true
             track("habits", "all done: apps unlocked")
@@ -155,15 +227,15 @@ extension AppState {
         if d != day { day = d }
     }
 
-    /// what today's habits earned, in words ("+10 min of scrolling today")
+    /// what today's claimed rewards add, in words ("+10 min bonus today")
     var habitBonusLine: String {
         switch planRule.kind {
         case "daily":
             let b = habitBonusToday
-            return b > 0 ? "+\(b) min of scrolling today" : ""
+            return b > 0 ? "+\(b) min bonus today" : ""
         case "opens":
             let o = habitDay.bonusOpens
-            return o > 0 ? "+\(Habits.half(o)) open\(o > 1 ? "s" : "") on each app today" : ""
+            return o > 0 ? Habits.opensText(o) + " bonus on each app today" : ""
         default: return ""
         }
     }
@@ -239,7 +311,7 @@ extension AppState {
             guard !name.isEmpty else { return nil }
             let mins = min(Habits.MAX_MINS, max(Habits.MIN_MINS, h.mins))
             var out = h
-            out.name = String(name.prefix(40))
+            out.name = String(Habits.specific(name).prefix(40))
             out.mins = mins
             if !Habits.TRACKS.contains(out.track) { out.track = Habits.guessTrack(out.name) }
             /* not picked by them: Rilo's suggestion for the (snapped) minutes */
@@ -267,15 +339,17 @@ extension AppState {
     func habitSuggestions(excluding have: [Habit]) -> [Habit] {
         var out: [Habit] = []
         for w in AboutModel.hobbies(about) {
-            if let x = Habits.FROM_HOBBY[w] { out.append(Habit(name: x.0, mins: x.1, track: "timer")) }
+            if let x = Habits.FROM_HOBBY[w] { out.append(Habit(name: x.0, mins: x.1)) }
             else if !AboutModel.TILES.contains(where: { $0.id == w }) && OptionTiles.emoji(w) == nil,
                     (1...3).contains(w.split(separator: " ").count), w.count <= 24 {
-                out.append(Habit(name: w.lowercased(), mins: 20, track: "timer"))
+                out.append(Habit(name: w.lowercased(), mins: 20))
             }
         }
         for g in AboutModel.goals(about) {
-            if let x = Habits.FROM_GOAL[g] { out.append(Habit(name: x.0, mins: x.1, track: "timer")) }
+            if let x = Habits.FROM_GOAL[g] { out.append(Habit(name: x.0, mins: x.1)) }
         }
+        /* a one-word hobby they typed gets made specific ("piano" → "practice piano") */
+        out = out.map { h in var h = h; h.name = Habits.specific(h.name); return h }
         var seen = Set<String>()
         return out
             .filter { seen.insert($0.name).inserted }

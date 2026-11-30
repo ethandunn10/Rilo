@@ -449,22 +449,29 @@ enum DemoSeed {
         if let r = arg("-planrule") {
             state.applyPlanRule(r)
         }
-        /* -habits: habits first on with 2 habits; -habitsdone N: the first
-           N done; -habitrunning: the first one's timer 5 min in (and the
-           timer screen shows it) */
-        if arguments.contains("-habits") {
-            state.habits = Habits(on: true, list: [Habit(id: "h1", name: "read my bible", mins: 20),
-                                                   Habit(id: "h2", name: "basketball", mins: 20)],
-                                  day: HabitDay(date: state.dateKey))
+        /* -habits: habits on with 2 habits (-habits3: 3); -habitsdone N: the
+           first N done, their rewards waiting ("claim +10 min", the reward
+           screen); -habitsclaimed: …and claimed; -habitrunning: the next
+           one's timer 5 min in (the timer screen shows it); -habitreset:
+           it started over because they opened a blocked app */
+        if arguments.contains("-habits") || arguments.contains("-habits3") {
+            var list = [Habit(id: "h1", name: "read my bible", mins: 20),
+                        Habit(id: "h2", name: "shoot hoops", mins: 20)]
+            if arguments.contains("-habits3") { list.append(Habit(id: "h3", name: "practice piano", mins: 30)) }
+            state.habits = Habits(on: true, list: list, day: HabitDay(date: state.dateKey))
             state.habitOpen = "h1"
             let n = arg("-habitsdone").flatMap(Int.init) ?? 0
             for h in state.habits.list.prefix(n) {
                 state.startHabit(h.id, now: JS.nowMs - Double(h.mins) * 60_000)
                 state.finishHabit(h.id)
+                if arguments.contains("-habitsclaimed") { state.claimHabitReward(h.id) }
             }
-            if arguments.contains("-habitrunning") {
-                state.startHabit("h1", now: JS.nowMs - 5 * 60_000)
+            let next = state.habits.list.dropFirst(n).first?.id ?? "h1"
+            if arguments.contains("-habitrunning") || arguments.contains("-habitreset") {
+                state.habitOpen = next
+                state.startHabit(next, now: JS.nowMs - 5 * 60_000)
             }
+            if arguments.contains("-habitreset") { state.resetHabitTimersForUnlock() }
         }
         /* -calendaron [-calsources Notes,Reminders]: the demo calendar connected */
         if arguments.contains("-calendaron") {

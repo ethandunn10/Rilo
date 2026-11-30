@@ -20,7 +20,16 @@ nonisolated enum PlanTell {
         case say(String)
     }
 
-    static let DIDNT_GET = "i didn't get that. try \u{201C}move homework to 7\u{201D}, \u{201C}add guitar 5-6\u{201D} or \u{201C}delete practice\u{201D}."
+    static let DIDNT_GET = "didn't get that. try \u{201C}move practice to 7\u{201D}, \u{201C}add guitar 5-6\u{201D} or \u{201C}sync my calendar\u{201D}."
+
+    /// "sync my calendar", "i updated my calendar, check it", "check my
+    /// calendar", "refresh calendar", "my calendar changed"
+    static func isSync(_ raw: String) -> Bool {
+        let t = normalize(raw)
+        guard JS.test(#"\b(calendar|cal|schedule)\b"#, t) else { return false }
+        return JS.test(#"\b(sync|resync|re-sync|check|recheck|re-check|refresh|reload|re-read|reread|update|updated|changed|look at|pull)\b"#, t)
+            && !JS.test(#"^(move|change|push|shift|reschedule|put|add|delete|remove|cancel)\s"#, t)
+    }
 
     // MARK: reading the words
 
