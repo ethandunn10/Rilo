@@ -70,6 +70,7 @@ struct RootView: View {
            "building your plan", your number, reality check and "rather"
            steps are gone; a save from one lands on the estimate) */
         case .hours, .crunching, .yournumber, .realitycheck, .rather: EstimateView()
+        case .lifemath: LifeMathView()
         case .goalpick: GoalPickView()
         case .aboutyou: AboutYouView()
         case .notifyask: NotifyAskView()

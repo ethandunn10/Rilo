@@ -19,7 +19,7 @@ struct GoalPickView: View {
         ZStack {
             SkyView(hills: .low)
             VStack(spacing: 16) {
-                BackButton { state.goTo(.hours, dir: .back) }
+                BackButton { state.goTo(.lifemath, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 RiloView(skin: AppState.OG_SKIN, mood: "coach", size: 150, talks: true)

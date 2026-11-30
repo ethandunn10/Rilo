@@ -61,6 +61,11 @@ extension AppState {
     func estimatePicked(_ hours: Double) {
         time = TimeGoal(now: hours, goal: time.goal)
         track("estimate", GoalStepper.fmtHours(hours))
+        go(.lifemath)
+    }
+
+    /// "what your screen time adds up to" → the limit question
+    func lifeMathDone() {
         go(.goalpick)
     }
 

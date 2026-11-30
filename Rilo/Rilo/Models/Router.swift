@@ -3,7 +3,7 @@ import Foundation
 /// Every screen the web's router knows (App.jsx `render()`), by the same name.
 nonisolated enum Screen: String, CaseIterable, Codable, Sendable {
     /* onboarding, in order */
-    case welcome, name, pickapps, permission, notifyask, hours, goalpick, aboutyou, connect, crunching, rather, yournumber, realitycheck, yourplan, limitsonboard
+    case welcome, name, pickapps, permission, notifyask, hours, lifemath, goalpick, aboutyou, connect, crunching, rather, yournumber, realitycheck, yourplan, limitsonboard
     case paywall
     /* the same paywall, opened from a locked feature: it hands you back */
     case upgrade
@@ -15,9 +15,9 @@ nonisolated enum Screen: String, CaseIterable, Codable, Sendable {
     /// App.jsx ONBOARDING — loosening a limit here never asks "are you sure"
     static let onboarding: [Screen] = [
         /* the order: welcome → name → screen time permission → notifications
-           → pick apps → screen time estimate → goal → calendar → about you
+           → pick apps → screen time estimate → what it adds up to → goal → calendar → about you
            (tiles → follow-ups → why, up to 3) → plan */
-        .welcome, .name, .permission, .notifyask, .pickapps, .hours, .goalpick, .connect, .aboutyou, .yourplan,
+        .welcome, .name, .permission, .notifyask, .pickapps, .hours, .lifemath, .goalpick, .connect, .aboutyou, .yourplan,
         .limitsonboard, .paywall,
         /* old steps, only so a save from mid-onboarding restores (→ .hours) */
         .crunching, .yournumber, .realitycheck, .rather,

@@ -52,8 +52,8 @@ enum FlowCheck {
         // welcome → name → screen time → notifications → pick apps →
         // estimate → goal → about you (hobbies, goals, scroll times) → plan
         lines.append("— onboarding")
-        ok("the order", Array(Screen.onboarding.prefix(10)) == [.welcome, .name, .permission, .notifyask, .pickapps,
-                                                                .hours, .goalpick, .connect, .aboutyou, .yourplan])
+        ok("the order", Array(Screen.onboarding.prefix(11)) == [.welcome, .name, .permission, .notifyask, .pickapps,
+                                                                .hours, .lifemath, .goalpick, .connect, .aboutyou, .yourplan])
         at("starts on welcome", .welcome)
         state.go(.name); await settle()
         at("welcome → name", .name)
@@ -80,10 +80,21 @@ enum FlowCheck {
         state.pickAppsDoneReal(); await settle()
         at("pick apps → screen time estimate", .hours)
         state.estimatePicked(5); await settle()
-        ok("estimate → goal, their answer kept", state.screen == .goalpick && state.time.now == 5)
+        ok("estimate → what it adds up to, their answer kept", state.screen == .lifemath && state.time.now == 5)
         state.goTo(.hours, dir: .back); await settle()
-        at("goal back → estimate", .hours)
+        at("life math back → estimate", .hours)
         state.estimatePicked(7); await settle()
+        ok("life math: 7h → 106 days a year, 44% of waking hours, 106 dots",
+           LifeMathView.daysAYear(7) == 106 && LifeMathView.wakingPct(7) == 44 && LifeMathView.hoursText(7) == "7 hours a day")
+        ok("life math for every pick is the real math (hours × 365 / 24, hours / 16)",
+           EstimateView.CHIPS.map { LifeMathView.daysAYear($0.hours) } == [23, 46, 76, 106, 137]
+           && EstimateView.CHIPS.map { LifeMathView.wakingPct($0.hours) } == [9, 19, 31, 44, 56]
+           && LifeMathView.hoursText(1.5) == "1.5 hours a day")
+        state.lifeMathDone(); await settle()
+        at("life math → goal", .goalpick)
+        state.goTo(.lifemath, dir: .back); await settle()
+        at("goal back → life math", .lifemath)
+        state.lifeMathDone(); await settle()
         state.goalPicked(3); await settle()
         ok("goal → calendar, THEIR goal (3h of 7h)", state.screen == .connect && state.time.goal == 3 && state.time.now == 7)
         state.go(.aboutyou); await settle()
