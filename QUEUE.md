@@ -575,5 +575,46 @@ Opens plan: shows opens left. Block time plan: shows locked / unlocked + the win
   done when: on the Plan tab, tapping "edit" then any item (including ones with the calendar icon) opens an editor where you can change the title, start and end time, or delete it, and saving really changes it (in Apple Calendar/Reminders too if it came from there, same item, no duplicates). "add something" opens the same editor and adds a new item. Calendar items say "from your calendar" in the editor so it's clear where the change goes. FlowCheck tests for edit, delete, add.
   DONE: in edit mode, tapping ANY item opens the editor, including calendar and reminder items (before, only your own items did anything). Calendar/reminder items show "from your calendar" / "from your reminders" and "changes here change it in your calendar too." Save changes the SAME event or reminder in Apple Calendar/Reminders (title, start, end; for a repeating event only today's one changes), no copy. If iOS refuses, Rilo changes his own plan for today and says so. Delete works on every row (trash button) and in the editor. "add something" uses the same editor. FlowCheck tests cover editing and deleting a calendar event, editing and deleting a reminder, the "calendar said no" case, and adding/editing/deleting your own item. Needs your iPhone to prove real Calendar/Reminders writes.
 
-- [ ] Final check + report
+- [x] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, where the 1h 30m came from, exactly how total screen time time-left is calculated now and what iOS limits there are, what needs Ethan's iPhone ([phone]), what got blocked, and the 3 most important things to test first.
+  DONE: build passes, FlowCheck 392 ok, all passed. Report below.
+
+## Report Nov 29 (night)
+
+Branch: queue/1129-2029 (on top of queue/1129-1637). Nothing pushed. Build passes, FlowCheck: 392 checks, all passed.
+
+**Where the "1h 30m" came from.** "Time left" was your number minus the time iOS counted on your PICKED apps only, counted from midnight. So 2h 30m of Instagram/TikTok earlier in the day turned a 4h plan into "1h 30m left" on every app, the session bar and the toast. That logic is gone.
+
+**How time left works now (total screen time plan).** Time left = your number minus your whole phone's real screen time today. Example: 4h plan, phone at 30m → "about 3h 30m left today · total screen time". Home's app cards, the session bar, the Live Activity, the unlock screens and the relock toast all use this one number.
+
+**What iOS allows (honest version).**
+- Rilo can't read the exact total screen time number. Only the report extension can draw it (that's Home's TOTAL SCREEN TIME card), and it isn't allowed to send it back.
+- What Rilo CAN do: ask iOS to tap the background monitor on the shoulder every 5 minutes of screen time ("at least 35m now"). Rilo saves that number, which is why the app says "about".
+- iOS has no "every app" option for this. So Home shows a one-time card, "COUNT YOUR WHOLE PHONE": tap it, tick "All Apps & Categories", done. That's only counted, never locked. Until you do it, Rilo counts just your picked apps.
+- At your number, iOS tells the monitor and every picked app locks, even with Rilo closed. If you're already over, they lock right away and only emergency passes work.
+- A 2-minute unlock counts right away, without waiting for the next 5-minute tap.
+
+**What got fixed**
+1. The 1h 30m: explained above, and removed.
+2. Total screen time uses the whole phone (the 5-minute counts, the lock at your number, the "count your whole phone" card).
+3. Relock keeps the right time: 1h 30m left, use 2 min, relock → 1h 28m everywhere, and the next unlock starts at 1h 28m.
+4. Each plan shows only its own thing:
+   - Total screen time: "3h 30m left today · total screen time".
+   - Opens: circles plus "2 opens left · 15 min each".
+   - Block time: "open · locks at 10:00pm" or "locked till 7:00am".
+   - Switching plans changes Home instantly.
+5. Plan tab: in edit mode, tap any item, including calendar and reminder ones. You can change the title, start and end, or delete it. Saving changes the same item in Apple Calendar/Reminders (no copies). The editor says "from your calendar" so you know where the change goes. "add something" uses the same editor.
+
+**Needs your iPhone ([phone])**
+- The whole-phone counting and the lock at your number.
+- The "count your whole phone" card (the simulator can't run real Screen Time).
+- The relock numbers on a real phone.
+- Calendar/Reminders edits in the real apps.
+
+**Blocked:** nothing.
+
+**Test these 3 first**
+1. Pick total screen time at 4h. On Home, tap "COUNT YOUR WHOLE PHONE", tick "All Apps & Categories", done. Within a few minutes the apps should say "about Xh Ym left today", where X+Y ≈ 4h minus the number on the TOTAL SCREEN TIME card.
+2. Unlock Instagram, use it 2 minutes, relock. The toast and Home should both show 2 minutes less than before. Unlock again: the timer should start from that number.
+3. Plan tab → edit → tap a calendar event, change its time and save. It should move in Apple Calendar too, with only one copy.
+
