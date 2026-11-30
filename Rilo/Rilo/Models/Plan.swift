@@ -140,7 +140,7 @@ nonisolated struct StartPlan: Equatable, Sendable {
 
     /// "one pool for all your apps. used up = locked till tomorrow."
     var why: String {
-        "one pool for all your apps. when it's used up, they lock till tomorrow."
+        "your whole phone's screen time. when it reaches your number, your apps lock till tomorrow."
     }
 
     /// "2h together is 8 opens of 15 min, so 4 each for your 2 apps."

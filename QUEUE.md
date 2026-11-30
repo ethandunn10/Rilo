@@ -545,3 +545,31 @@ Branch: queue/1129-1637 (on top of queue/1129-1313). Nothing pushed. Build passe
 1. Start over, go through onboarding, swipe to "total screen time" and press "let's do it". Home must say "3h left today · all your apps together" (no opens), and unlocking Instagram must count that down.
 2. Swipe to block time in onboarding, then back to total screen time. At 10pm your apps must NOT lock for bedtime.
 3. On the Plan tab, type "remove <a reminder> at <its time>". Say yes once, and it should be gone from the Reminders app too.
+
+## Tasks (Nov 29 night: total screen time = REAL phone screen time, relock, plan edits)
+
+Rules: Ethan is away. Don't ask questions, make the call and write it down. Never change the mascot, logo, skins art, grass theme, signing, entitlements, bundle IDs or the .xcodeproj. Every task: build, check, commit. Be honest in the report about what iOS does and doesn't allow.
+
+### FINAL RULE for the total screen time plan (replaces the "pool for locked apps" idea)
+The number the user picks (e.g. 4h) is their goal for their WHOLE PHONE's real screen time (same number as Home's TOTAL SCREEN TIME card). Time left = goal minus their real total screen time today. Example: goal 4h, phone shows 30m used -> "3h 30m left today". If they're already over (5h 54m of 4h) -> 0 left -> all locked apps are locked, only emergency passes work. Every place that shows time left (Home app cards, session bar, Live Activity, unlock screens, relock toast) shows this SAME number. The "1h 30m" pool must be gone everywhere.
+Opens plan: shows opens left. Block time plan: shows locked / unlocked + the window times. Each plan only ever shows its own thing.
+
+### Tasks
+- [x] Find where "1h 30m" comes from and kill it
+  done when: you found why a 4h total screen time plan showed "1h 30m left today" on every app, the session bar and the toast, explained it in one line under this task, and removed that logic completely. FlowCheck test: 4h plan never shows 1h 30m.
+  WHY: "time left" was 4h minus the time iOS counted on your PICKED apps only, counted from midnight (including time before you picked the plan), so 2h 30m of Instagram/TikTok earlier that day made it "1h 30m left" everywhere. That "picked apps pool" (dailyPoolUsed) is gone: time left is now your number minus the WHOLE phone's screen time (totalUsedToday), one line (dailyLeftText) for every screen. FlowCheck: "4h plan, 2h 30m on the picked apps: never 1h 30m", "phone at 30m → 3h 30m left", "5h 54m of 4h → all locked, pass only".
+
+- [ ] Total screen time plan uses REAL total screen time
+  done when: time left = goal - real total phone screen time today, everywhere (same source as Home's TOTAL SCREEN TIME card). When real total screen time reaches the goal, every locked app locks (RiloActivityMonitor threshold event on ALL activity / all categories at the goal, not just the picked apps), even if Rilo isn't open. Already over goal = locked right away, emergency passes only. HONEST NOTE: iOS may not let the main app read the exact total number live (it lives in the report extension). If so: use DeviceActivity threshold events every 5 minutes of total usage to keep a "used so far" number in the App Group, show "about Xh Ym left today", and have the report extension draw the exact number wherever it can. Write exactly what you did and why under this task. Mark [phone].
+
+- [ ] Relock keeps the right time
+  done when: unlocking at 1h 30m left, using it 2 minutes, then relocking shows "1h 28m left today" (not back to 1h 30m), and the next unlock starts from 1h 28m. Session bar, Home, Live Activity and toast all agree. Same check for the opens plan (relock = half/full open used). FlowCheck tests. Mark [phone].
+
+- [ ] Each plan shows only its own thing
+  done when: total screen time plan -> Home app cards say "3h 30m left today · total screen time" (no opens, no 15 min). Opens plan -> opens + circles + "15 min each". Block time -> "locked till 7:00am" or "open · locks at 10:00pm". Switching plans in "your plan" changes all of it instantly. FlowCheck test per plan.
+
+- [ ] Plan tab: edit and add actually work
+  done when: on the Plan tab, tapping "edit" then any item (including ones with the calendar icon) opens an editor where you can change the title, start and end time, or delete it, and saving really changes it (in Apple Calendar/Reminders too if it came from there, same item, no duplicates). "add something" opens the same editor and adds a new item. Calendar items say "from your calendar" in the editor so it's clear where the change goes. FlowCheck tests for edit, delete, add.
+
+- [ ] Final check + report
+  done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, where the 1h 30m came from, exactly how total screen time time-left is calculated now and what iOS limits there are, what needs Ethan's iPhone ([phone]), what got blocked, and the 3 most important things to test first.

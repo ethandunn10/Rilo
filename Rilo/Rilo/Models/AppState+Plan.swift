@@ -4,13 +4,13 @@ import Foundation
 ///
 ///   opens      the picked apps are Limited: X opens a day, Y min each.
 ///              The shield is up all the time; every open is a check-in.
-///   daily      ONE shared pool for every picked app (THE PLAN RULES).
-///              The shield is always up; each unlock is a "daily" session
-///              that counts down what's left of the pool ("1h 32m left
-///              today"); relocking early leaves the rest in the pool. iOS
-///              also counts the total (a DeviceActivity event on all of
-///              them, even with Rilo closed); at 0 they all lock until
-///              midnight ("dailylimit"), emergency pass only.
+///   daily      total screen time (THE FINAL RULE): their number is a goal
+///              for the WHOLE phone's real screen time. Left = number minus
+///              today's total (totalUsedToday). The shield is always up;
+///              each unlock is a "daily" session that runs till it's 0.
+///              iOS counts the whole phone (DeviceActivity events, even with
+///              Rilo closed); at the number they all lock until midnight
+///              ("dailylimit"), emergency pass only.
 ///   blocktime  locked during school hours and bedtime (School + Bedtime,
 ///              iOS schedules), emergency pass only. Outside the windows
 ///              the shield is STILL up: each unlock is 15 min, any number.
@@ -160,34 +160,50 @@ extension AppState {
         syncScreenTime(force: true)
     }
 
-    /// The pool ran out today: iOS said the picked apps' total reached the
-    /// limit (the monitor saves the day it happened), or Rilo's own count
-    /// of today's sessions did.
+    /// The total screen time plan ran out today: iOS said the WHOLE
+    /// phone's screen time reached the number (the monitor saves the day it
+    /// happened), or Rilo's own count did.
     var dailyLimitHit: Bool {
         guard planRule.kind == "daily", planRule.dailyMins > 0 else { return false }
-        let u = RiloShared.dailyUse
-        /* only a hit at THIS limit, today: raising the limit unlocks */
+        let u = RiloShared.totalUse
+        /* only a hit at THIS number, today: raising it unlocks */
         if u.date == dateKey && u.hitLimit == planRule.dailyMins { return true }
         return dailyLimitLeft <= 0
     }
 
-    /// the pool used today: the larger of what iOS reported (15-minute
-    /// steps) and Rilo's own sessions on the picked apps
-    var dailyPoolUsed: Double {
-        let ios = RiloShared.dailyUse.date == dateKey ? Double(RiloShared.dailyUse.usedMins) : 0
-        let own = day.date == dateKey ? planApps.reduce(0) { $0 + (day.used[$1] ?? 0) } : 0
-        return max(ios, own)
+    /// THE FINAL RULE (Nov 29 night): today's REAL total screen time, the
+    /// whole phone (the same thing Home's TOTAL SCREEN TIME card shows).
+    /// iOS only tells the monitor every 5 minutes ("at least 35m"), so the
+    /// minutes of Rilo sessions that ended since iOS's last mark go on top
+    /// (`extraMins`), or a 2-minute unlock would vanish until the next mark.
+    /// Never less than what Rilo timed itself. Demo Screen Time: what Rilo
+    /// timed (the same number the demo's Home card shows).
+    /// (It used to be the PICKED apps only, counted by iOS from midnight:
+    /// 2h 30m of Instagram earlier in the day made a 4h plan "1h 30m left".)
+    var totalUsedToday: Double {
+        let timed = usedTotalToday
+        /* (demo: nothing writes totalUse, so it's what Rilo timed) */
+        let u = RiloShared.totalUse
+        let ios = u.date == dateKey ? Double(u.usedMins) + u.extraMins : 0
+        return max(ios, timed)
     }
 
-    /// minutes of the shared pool left today
+    /// minutes left today on the total screen time plan: the number minus
+    /// today's real total screen time. Every screen shows THIS.
     var dailyLimitLeft: Int {
-        let left = max(0, planRule.dailyMins - Int(dailyPoolUsed.rounded()))
-        /* a pool session running: its end date IS the pool's end (the
+        let left = max(0, planRule.dailyMins - Int(totalUsedToday.rounded()))
+        /* a session running: its end date is when the time runs out (the
            session bar, Home and the Live Activity all count to it) */
         if let end = dailySessionEnd {
             return min(left, max(0, Int(((end - JS.nowMs) / 60_000).rounded(.up))))
         }
         return left
+    }
+
+    /// "3h 30m left today" ("about" on a real phone: iOS counts in 5-minute
+    /// steps). The ONE line every screen uses.
+    var dailyLeftText: String {
+        "\(realScreenTime ? "about " : "")\(Plan.fmtMins(Double(dailyLimitLeft))) left today"
     }
 
     /// ms the running daily-pool session ends, if one is running
@@ -259,7 +275,7 @@ extension AppState {
         }
         switch planRule.kind {
         case "daily":
-            return "\(Plan.fmtMins(Double(dailyLimitLeft))) left today · all your apps together"
+            return "\(dailyLeftText) · total screen time"
         case "blocktime":
             if let next = nextBlockStart { return "\(StartPlan.SESSION_MINS) min an unlock · locks at \(Addons.fmtClock(next))" }
             return "\(StartPlan.SESSION_MINS) min an unlock right now"
@@ -286,7 +302,7 @@ extension AppState {
     func planLine(_ kind: String) -> String {
         switch kind {
         case "daily":
-            return "\(Plan.fmtMins(Double(planRule.dailyMins))) a day for your picked apps together. then they lock till tomorrow."
+            return "\(Plan.fmtMins(Double(planRule.dailyMins))) of total screen time a day. then your apps lock till tomorrow."
         case "blocktime":
             var parts: [String] = []
             if bedtime.on { parts.append("\(Addons.fmtClock(bedtime.from))-\(Addons.fmtClock(bedtime.to))") }
@@ -319,7 +335,7 @@ extension AppState {
     /// the plan cards' one short line under the number
     func planShort(_ kind: String) -> String {
         switch kind {
-        case "daily": return "all your apps together. then they lock till tomorrow."
+        case "daily": return "your whole phone. at your number, your apps lock till tomorrow."
         case "blocktime":
             let sc = bedtime.on && school.on ? "+ school \(Addons.fmtClock(school.from))-\(Addons.fmtClock(school.to)). " : ""
             return "\(sc)other times: \(StartPlan.SESSION_MINS)\u{00A0}min unlocks."

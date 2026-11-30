@@ -33,7 +33,7 @@ extension HomeView {
                     Text("relocked early.")
                         .font(.fredoka(17, 600))
                         .webLineHeight(17, 1.2)
-                    Text(saved.cost == 0 ? "\(Plan.fmtMins(Double(state.dailyLimitLeft))) still left today." : "that cost half an open.")
+                    Text(saved.cost == 0 ? "\(state.dailyLeftText)." : "that cost half an open.")
                         .font(.inter(13, 600))
                         .foregroundStyle(RC.ink2)
                 }

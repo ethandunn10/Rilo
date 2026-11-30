@@ -153,7 +153,7 @@ extension HomeView {
     }
 }
 
-/// "1:29:42 left today · all your apps together", ticking (iOS draws it)
+/// "1:29:42 left today · total screen time", ticking (iOS draws it)
 struct PoolCountdown: View {
     let end: Double
     var body: some View {
@@ -162,7 +162,7 @@ struct PoolCountdown: View {
             Text(timerInterval: Date()...max(Date(), endDate), countsDown: true)
                 .monospacedDigit()
                 .fixedSize()
-            Text(" left today · all your apps together")
+            Text(" left today · total screen time")
         }
         .font(.inter(12, 600))
         .foregroundStyle(Color(hex: "#52715A"))

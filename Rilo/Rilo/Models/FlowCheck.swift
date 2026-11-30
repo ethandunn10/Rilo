@@ -203,7 +203,7 @@ enum FlowCheck {
             state.planRule = PlanRule()
             state.day.used = [:]; state.day.opensUsed = [:]; state.day.lastSession = nil
             state.opens = OpenCounts(date: state.dateKey)
-            RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+            RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey); RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
             state.bedtime.on = false; state.school.on = false
             state.applyPlanRule(state.recommendedRule)
             state.applyPlanRule(k)
@@ -218,7 +218,7 @@ enum FlowCheck {
             switch k {
             case "daily":
                 ok("daily: Home says the pool, nothing about opens",
-                   st == "\(Plan.fmtMins(Double(state.planRule.dailyMins))) left today · all your apps together"
+                   st == "\(Plan.fmtMins(Double(state.planRule.dailyMins))) left today · total screen time"
                    && !st.contains("open") && limited.isEmpty, "\(st) · limited \(limited)")
             case "opens":
                 ok("opens: Home says opens + 15 min each, no pool",
@@ -263,7 +263,7 @@ enum FlowCheck {
         state.applyPlanRule("daily")
         ok("opens → daily: the open's 15-min timer ends, no carry-on, pool on Home",
            state.runningSession() == nil && state.day.lastSession == nil
-           && state.homeStatus(pkApp).hasSuffix("left today · all your apps together")
+           && state.homeStatus(pkApp).hasSuffix("left today · total screen time")
            && state.planApps.allSatisfy { state.settingOf($0).mode != .limited })
         await pkUnlock(pkApp)
         ok("…and the next unlock is the pool", state.session.kind == "daily" && state.session.cap > 15, "\(state.session.cap)")
@@ -878,7 +878,7 @@ enum FlowCheck {
            && state.screenTimeRules.dailyMins == state.planRule.dailyMins)
         /* ONE shared pool: every unlock counts it down */
         state.setDailyLimit(120)
-        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey); RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
         state.day.used = [:]
         let otherApp = state.planApps.first { $0 != ruleApp } ?? ruleApp
         func unlockDaily(_ app: String) async {
@@ -889,7 +889,7 @@ enum FlowCheck {
             await settle()
         }
         ok("daily limit, nothing used → 2h left, unlocked", !state.lockOf(ruleApp).locked
-           && state.homeStatus(ruleApp) == "2h left today · all your apps together", state.homeStatus(ruleApp))
+           && state.homeStatus(ruleApp) == "2h left today · total screen time", state.homeStatus(ruleApp))
         await unlockDaily(ruleApp)
         ok("unlock → breathing → a session on the POOL (2h), not 15 min",
            state.session.kind == "daily" && state.session.cap == 120, "\(state.session)")
@@ -900,7 +900,7 @@ enum FlowCheck {
         ok("daily: no opens, circles or 15-min anywhere (check-in line, Home, timer note)",
            [state.homeStatus(ruleApp), state.homeStatus(otherApp)].allSatisfy { !$0.contains("open") && !$0.contains("15 min") }
            && state.planApps.allSatisfy { state.settingOf($0).mode != .limited && state.sessionKind($0) == "daily" }
-           && state.planLine("daily").contains("2h a day") && !state.planLine("daily").contains("open"))
+           && state.planLine("daily").contains("2h of total screen time a day") && !state.planLine("daily").contains("open"))
         state.finishSession(ruleApp, minutesUsed: 20); await settle()
         ok("relock after 20m → 1h 40m stays in the pool", state.dailyLimitLeft == 100
            && state.savedNote?.cost == 0, "\(state.dailyLimitLeft)")
@@ -908,20 +908,42 @@ enum FlowCheck {
         ok("the other app gets the SAME pool (1h 40m)", state.session.kind == "daily" && state.session.cap == 100, "\(state.session)")
         state.finishSession(otherApp, minutesUsed: 30); await settle()
         ok("using the other app eats the same pool → 1h 10m on both",
-           state.homeStatus(ruleApp) == "1h 10m left today · all your apps together"
+           state.homeStatus(ruleApp) == "1h 10m left today · total screen time"
            && state.homeStatus(otherApp) == state.homeStatus(ruleApp), state.homeStatus(ruleApp))
         state.day.used[otherApp, default: 0] += 70
         ok("pool at 0 → every picked app locked (Rilo's own count)",
            state.planApps.allSatisfy { state.lockOf($0).kind == "dailylimit" && state.screenTimeRules.apps[$0]?.shielded == true })
         state.day.used = [:]
-        RiloShared.noteDailyUsed(75)
-        ok("iOS says 75m used → 45m left", state.homeStatus(ruleApp) == "45m left today · all your apps together", state.homeStatus(ruleApp))
-        RiloShared.noteDailyLimitHit(60)
+        RiloShared.noteTotalUsed(75)
+        ok("iOS says 75m used → 45m left", state.homeStatus(ruleApp) == "45m left today · total screen time", state.homeStatus(ruleApp))
+        RiloShared.noteTotalLimitHit(60)
         ok("BUG: a stale hit at an older 1h limit doesn't lock a 2h limit", !state.lockOf(ruleApp).locked)
-        RiloShared.noteDailyLimitHit(120)
+        RiloShared.noteTotalLimitHit(120)
         ok("hit at the current limit → locked, shield up, 'locked till midnight'",
            state.lockOf(ruleApp).kind == "dailylimit" && state.screenTimeRules.apps[ruleApp]?.shielded == true
            && state.homeStatus(ruleApp) == "locked till midnight")
+        /* THE FINAL RULE: a 4h plan, the whole phone's screen time. The
+           old "1h 30m left" was 4h minus 2h 30m on the PICKED apps only. */
+        lines.append("— total screen time: the whole phone, never the picked apps' pool")
+        state.setDailyLimit(240)
+        state.day.used = [:]
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
+        RiloShared.noteDailyUsed(150)
+        ok("4h plan, 2h 30m on the picked apps: never \"1h 30m left\" (picked apps don't decide it)",
+           !state.homeStatus(ruleApp).contains("1h 30m") && state.dailyLimitLeft != 90, state.homeStatus(ruleApp))
+        state.day.used = [:]
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        RiloShared.noteTotalUsed(30)
+        ok("4h plan, phone at 30m → 3h 30m left today · total screen time",
+           state.dailyLimitLeft == 210 && state.homeStatus(ruleApp) == "3h 30m left today · total screen time", state.homeStatus(ruleApp))
+        RiloShared.noteTotalUsed(354)
+        ok("phone at 5h 54m of 4h → 0 left, every picked app locked, pass only",
+           state.dailyLimitLeft == 0 && state.planApps.allSatisfy { state.lockOf($0).kind == "dailylimit" }
+           && state.lockOf(ruleApp).passable, "\(state.dailyLimitLeft)")
+        RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
+        state.setDailyLimit(120)
+        RiloShared.noteTotalLimitHit(120)
         /* the emergency pass, from a daily-limit lock */
         state.day.passes = 0
         state.checkIn(ruleApp, via: "flowcheck"); await settle()
@@ -1007,7 +1029,7 @@ enum FlowCheck {
         ok("relock event names round-trip", RiloTokens.sessionEvent(.riloTimeUp(ruleApp))?.key == ruleApp
            && RiloTokens.sessionEvent(.riloTimeUp(ruleApp))?.kind == "timeup")
         ok("daily limit can't be set to 0", { state.setDailyLimit(0); return state.planRule.dailyMins >= 15 }())
-        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey); RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
         let bed0 = state.bedtime, school0 = state.school
         state.bedtime.on = false; state.school.on = false
         state.applyPlanRule("blocktime")
@@ -1067,8 +1089,8 @@ enum FlowCheck {
         let p3 = StartPlan.make(goalHours: 3, apps: 2)
         ok("goal 3h, 2 apps → daily limit 3h together (not goal minus 1h), 6 opens each × 15 min",
            p3.dailyMins == 180 && p3.opens == 6 && p3.minutesEach == 15, "\(p3)")
-        ok("the daily why-line: one pool, no made-up 'texts, school and music' hour",
-           p3.why.contains("one pool") && !p3.why.contains("texts"), p3.why)
+        ok("the daily why-line: the whole phone, no made-up 'texts, school and music' hour",
+           p3.why.contains("whole phone") && !p3.why.contains("texts"), p3.why)
         ok("goal 3h, 2 apps → the opens why-line adds up",
            p3.opensWhy == "3h together is 12 opens of 15 min, so 6 each for your 2 apps.", p3.opensWhy)
         let p3b = StartPlan.make(goalHours: 3, apps: 5)
@@ -1097,11 +1119,11 @@ enum FlowCheck {
         ok("the goal is the one they picked (no halving)", state.time.goal == 1.5 && state.goalMins == 90
            && RiloShared.goalMins == 90 && state.screen == .connect)
         state.goTo(screen0); await settle()
-        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey); RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
         RiloShared.noteDailyUsed(45)
         ok("used today takes iOS's measured minutes in real mode only",
            state.realScreenTime ? state.usedTotalToday >= 45 : true)
-        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
+        RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey); RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
         ok("week bar labels are real weekdays (today is the last bar)",
            ProgressWeekCard.dayIndex(6) == Addons.dayIndexOf(Date()))
 

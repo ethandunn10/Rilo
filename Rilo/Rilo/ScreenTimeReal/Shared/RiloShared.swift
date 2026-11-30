@@ -198,6 +198,7 @@ nonisolated enum RiloShared {
         usage = usage.filter { $0.key == today }
         usage[today, default: [:]][app, default: 0] += minutes
         write(USAGE, usage)
+        noteTotalSession(minutes)
     }
 
     static func usageToday() -> [String: Double] {
@@ -238,6 +239,54 @@ nonisolated enum RiloShared {
             if let u = read(key, as: DailyUse.self), u.date == date { return u.usedMins }
         }
         return 0
+    }
+
+    // MARK: the total screen time plan (the WHOLE phone, the monitor writes)
+
+    /// What iOS has told the monitor about today's TOTAL screen time (every
+    /// app, counted by the "whole phone" selection): a mark every 5
+    /// minutes, and the plan's number itself (`hitLimit`). `extraMins` is
+    /// the Rilo sessions that ended since the last mark (the next mark
+    /// already counts them, so it starts over at 0).
+    nonisolated struct TotalUse: Codable, Equatable, Sendable {
+        var date: String = ""
+        var usedMins: Int = 0
+        var extraMins: Double = 0
+        var hitLimit: Int? = nil
+    }
+
+    static var totalUse: TotalUse {
+        get {
+            let u = read("rilo.totalUse", as: TotalUse.self) ?? TotalUse()
+            return u.date == todayKey() ? u : TotalUse(date: todayKey())
+        }
+        set { write("rilo.totalUse", newValue) }
+    }
+
+    /// the monitor heard "the whole phone: at least `mins` today"
+    static func noteTotalUsed(_ mins: Int) {
+        var u = totalUse
+        if mins > u.usedMins {
+            u.usedMins = mins
+            u.extraMins = 0
+        }
+        totalUse = u
+    }
+
+    /// the monitor heard "the whole phone reached the plan's number"
+    static func noteTotalLimitHit(_ limit: Int) {
+        var u = totalUse
+        u.usedMins = max(u.usedMins, limit)
+        u.hitLimit = limit
+        totalUse = u
+    }
+
+    /// a Rilo session just ended: its minutes count now, not at iOS's next mark
+    static func noteTotalSession(_ minutes: Double) {
+        guard minutes > 0 else { return }
+        var u = totalUse
+        u.extraMins = min(u.extraMins + minutes, 5)
+        totalUse = u
     }
 
     /// the monitor heard "at least `mins` today"
