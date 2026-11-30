@@ -89,7 +89,7 @@ struct YourPlanSettingsCard: View {
                 .foregroundStyle(RC.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             if !state.habits.list.isEmpty {
-                Text(state.habits.list.map(Habits.label).joined(separator: " · "))
+                Text(state.habits.list.map { "\(Habits.emoji($0.name)) \(Habits.label($0))" }.joined(separator: " · "))
                     .font(.inter(13, 600))
                     .foregroundStyle(RC.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -113,11 +113,11 @@ struct YourPlanSettingsCard: View {
     private var habitsSheet: some View {
         ZStack {
             RC.card.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(spacing: 14) {
                 Text("your habits")
                     .font(.fredoka(26, 700))
                     .foregroundStyle(RC.ink)
-                Text("1 to 3 a day. each one earns bonus time.")
+                Text("1 to 3 a day. then your apps open.")
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.ink2)
                 ScrollView(showsIndicators: false) {

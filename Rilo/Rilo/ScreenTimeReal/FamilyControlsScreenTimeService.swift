@@ -82,6 +82,15 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
 
     // MARK: rules
 
+    /// the last set iOS was told to count (so it only restarts on a change)
+    private var habitWatchSent: [HabitAppWatch]? = nil
+
+    func watchHabits(_ watch: [HabitAppWatch]) {
+        guard allowed, watch != habitWatchSent else { return }
+        habitWatchSent = watch
+        RiloTokens.startHabitMonitoring(watch)
+    }
+
     func apply(_ rules: ScreenTimeRules) {
         RiloShared.rules = SharedRules(
             dateKey: rules.dateKey,

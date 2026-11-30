@@ -132,12 +132,8 @@ struct CheckInView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if lock.kind == "habits", let next = state.habitsLeft.first {
-                /* habits first: today's habits left, and a start button */
-                line(state.habitsLeftLine)
-                PillButton(title: "start \(next.name)", fill: RC.greenDeep, textColor: .white,
-                           action: tap("start habit") {
-                               state.openHabit(next.id)
-                           })
+                /* habits first: "1 of 2 done", the next habit's card, start */
+                habitsLeftPart(next)
             } else {
                 line(Self.stuckTitle(lock) + " " + Self.stuckLine(lock))
             }
@@ -164,10 +160,7 @@ struct CheckInView: View {
         } else if lock.kind == "habits", let next = state.habitsLeft.first {
             /* no passes left, but the habits still open it */
             title("habits first.")
-            line(state.habitsLeftLine)
-            Color.clear.frame(height: 6)
-            PillButton(title: "start \(next.name)", fill: RC.greenDeep, textColor: .white,
-                       action: tap("start habit") { state.openHabit(next.id) })
+            habitsLeftPart(next)
             textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app, win: false) })
         } else {
             /* bedtime / school / focus end at a time: never "the rest of the day" */
@@ -176,6 +169,17 @@ struct CheckInView: View {
             Color.clear.frame(height: 6)
             PillButton(title: "ok", action: tap("ok") { state.checkInNeverMind(app, win: false) })
         }
+    }
+
+    /// habits first, simple: "1 of 2 done", the next habit as its card, start
+    @ViewBuilder
+    private func habitsLeftPart(_ next: Habit) -> some View {
+        Text(state.habitsProgressText)
+            .font(.fredoka(22, 700))
+            .foregroundStyle(RC.ink)
+        HabitCard(habit: next)
+        PillButton(title: state.habitCountedByApp(next) ? "see it" : "start", fill: RC.greenDeep, textColor: .white,
+                   action: tap("start habit") { state.openHabit(next.id) })
     }
 
     // MARK: one thing instead

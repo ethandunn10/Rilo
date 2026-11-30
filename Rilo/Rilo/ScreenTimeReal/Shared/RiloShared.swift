@@ -66,6 +66,23 @@ nonisolated struct SharedSession: Codable, Equatable, Sendable {
     var endsAt: Date { Date(timeIntervalSince1970: (startedAt + minutes * 60_000) / 1000) }
 }
 
+/// Habits first, for the monitor: which habits there are today, which are
+/// counted in an app (iOS finishes those, even with Rilo closed), and
+/// which are done. The app keeps it in step (AppState.syncHabitWatch).
+nonisolated struct HabitWatch: Codable, Equatable, Sendable {
+    var date = ""
+    var on = false
+    var ids: [String] = []
+    var appIds: [String] = []
+    var done: [String] = []
+}
+
+/// one app-time habit for iOS to count: its id and the minutes to reach
+nonisolated struct HabitAppWatch: Codable, Equatable, Sendable {
+    var id: String
+    var mins: Int
+}
+
 nonisolated struct SharedEvent: Codable, Equatable, Sendable {
     /// 'shieldTapped' | 'sessionEnded'
     var kind: String
@@ -175,6 +192,28 @@ nonisolated enum RiloShared {
         write(EVENTS, [SharedEvent]?.none)
         let now = nowMs
         return list.filter { $0.kind != "shieldTapped" || now - $0.at <= SHIELD_TAP_FRESH_MS }
+    }
+
+    // MARK: habits first (the app writes, the monitor finishes app-time habits)
+
+    private static let HABIT_WATCH = "rilo.habitWatch"
+
+    /// today's habits as the monitor sees them
+    static var habitWatch: HabitWatch {
+        get { read(HABIT_WATCH, as: HabitWatch.self) ?? HabitWatch() }
+        set { write(HABIT_WATCH, newValue) }
+    }
+
+    /// iOS counted an app-time habit's minutes: it's done today. Returns
+    /// true when that was the last one (the apps can unlock).
+    static func noteHabitDoneByApp(_ id: String) -> Bool {
+        var w = habitWatch
+        let today = todayKey()
+        if w.date != today { w.date = today; w.done = [] }
+        guard w.ids.contains(id) else { return false }
+        if !w.done.contains(id) { w.done.append(id) }
+        habitWatch = w
+        return w.on && Set(w.ids).isSubset(of: Set(w.done))
     }
 
     // MARK: kicked out (a session's time ran out)

@@ -55,6 +55,15 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         }
         RiloShared.rules = rules
         reshield()
+        /* habits first: every blocked app starts the day locked again,
+           till today's habits are done */
+        var w = RiloShared.habitWatch
+        if w.on && !w.ids.isEmpty {
+            w.date = RiloShared.todayKey()
+            w.done = []
+            RiloShared.habitWatch = w
+            lockAll("habits")
+        }
     }
 
     override func intervalDidEnd(for activity: DeviceActivityName) {
@@ -95,6 +104,12 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             guard limit > 0, limit == RiloShared.dailyArmedLimit else { return }
             RiloShared.noteTotalLimitHit(limit)
             lockAll("dailylimit")
+            return
+        }
+        /* habits first: a habit's minutes reached in its app → done; the
+           last one unlocks the day (Rilo gives the reward when it opens) */
+        if activity == .riloHabits, let id = RiloTokens.habitEvent(event) {
+            if RiloShared.noteHabitDoneByApp(id) { unlockAll("habits") }
             return
         }
         guard activity == .riloSession, let (kind, key) = RiloTokens.sessionEvent(event) else { return }

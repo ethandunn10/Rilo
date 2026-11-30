@@ -47,6 +47,8 @@ protocol ScreenTimeService: AnyObject {
     /// every save when the rules changed, on app launch/foreground, and on
     /// day roll-over. Strict mode rides along in `rules.strict`.
     func apply(_ rules: ScreenTimeRules)
+    /// habits first: the app-time habits iOS should count (real only)
+    func watchHabits(_ watch: [HabitAppWatch])
 
     // MARK: sessions
 
@@ -240,4 +242,9 @@ enum ScreenTime {
     /// DEBUG seed / check). Screens that differ between the two read this.
     @MainActor
     static func isReal(_ service: any ScreenTimeService) -> Bool { service.usesSystemPicker }
+}
+
+extension ScreenTimeService {
+    /// demo: nothing for iOS to count (the habits use Rilo's timer)
+    func watchHabits(_ watch: [HabitAppWatch]) {}
 }

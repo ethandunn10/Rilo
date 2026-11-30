@@ -24,13 +24,16 @@ extension AppState {
     /// "1 of 2 done"
     var habitsProgressText: String { "\(habitsDoneCount) of \(habits.list.count) done" }
 
-    /// bonus minutes earned today (gone at midnight)
+    /// minutes earned today on the total time plan (gone at midnight)
     var habitBonusToday: Int { habitDay.bonusMins }
 
-    /// the daily limit today: their number plus today's bonus
+    /// the daily limit today: their number plus today's earned minutes
     var dailyLimitToday: Int {
         planRule.dailyMins + (planRule.kind == "daily" ? habitBonusToday : 0)
     }
+
+    /// the card's reward line on THIS plan ("earns +1 open", "" on block time)
+    func habitRewardLine(_ h: Habit) -> String { Habits.rewardLine(h, plan: planRule.kind) }
 
     /// "read my bible, 20 min, then you're in" (the shield / check-in line)
     var habitsLeftLine: String {
@@ -93,51 +96,108 @@ extension AppState {
     }
 
     /// "i'm done": only when the timer has run out. Marks it done, gives xp
-    /// and the bonus minutes; when it's the last one the apps unlock.
-    /// Returns the bonus minutes it earned (nil if it couldn't finish).
+    /// and its reward; when it's the last one the apps unlock.
+    /// Returns what it earned in the plan's unit (minutes, opens, or 0 on
+    /// block time), nil if it couldn't finish.
     @discardableResult
-    func finishHabit(_ id: String, now: Double = JS.nowMs) -> Int? {
+    func finishHabit(_ id: String, now: Double = JS.nowMs) -> Double? {
         guard let h = habit(id), !habitDone(id), habitReady(id, now: now) else { return nil }
-        let room = max(0, Habits.BONUS_CAP - habitDay.bonusMins)
-        let bonus = min(room, Habits.bonusFor(h.mins))
+        return completeHabit(h)
+    }
+
+    /// done, however it was counted (Rilo's timer, or iOS counting the
+    /// minutes in its app): the reward in the plan's own unit, capped
+    @discardableResult
+    func completeHabit(_ h: Habit) -> Double {
+        guard !habitDone(h.id) else { return 0 }
+        var earned: Double = 0
+        switch planRule.kind {
+        case "opens":
+            earned = min(max(0, Habits.CAP_OPENS - habitDay.bonusOpens), h.rewardOpens)
+        case "daily":
+            earned = Double(min(max(0, Habits.CAP_MINS - habitDay.bonusMins), Habits.rewardMins(h)))
+        default:
+            earned = 0
+        }
+        let kind = planRule.kind
         editHabitDay {
-            $0.done.append(id)
-            $0.startedAt[id] = nil
-            $0.banked[id] = Double(h.mins * 60)
-            $0.bonusMins += bonus
+            $0.done.append(h.id)
+            $0.startedAt[h.id] = nil
+            $0.banked[h.id] = Double(h.mins * 60)
+            if kind == "opens" { $0.bonusOpens += earned }
+            if kind == "daily" { $0.bonusMins += Int(earned) }
         }
         applyHabitBonus()
         awardXp(Habits.XP)
-        track("habits", "done \(h.name) (+\(bonus) min)")
+        track("habits", "done \(h.name) (+\(earned) \(kind))")
         if habitsLeft.isEmpty {
             habitsJustUnlocked = true
             track("habits", "all done: apps unlocked")
         }
+        syncHabitWatch()
         syncScreenTime(force: true)
-        return bonus
+        return earned
     }
 
-    /// The bonus on today's plan: daily limit → more minutes (dailyLimitToday);
-    /// open limit → opens (15 min = 1, on each blocked app); block time →
-    /// nothing (outside the windows unlocks are already unlimited).
+    /// Today's earned opens go on each blocked app (open limit only; total
+    /// time adds its minutes through dailyLimitToday; block time: nothing).
     func applyHabitBonus() {
         var d = day
-        d.bonusOpens = planRule.kind == "opens" ? Habits.opensFor(bonusMins: habitBonusToday) : 0
+        d.bonusOpens = planRule.kind == "opens" ? habitDay.bonusOpens : 0
         if d != day { day = d }
     }
 
-    /// what today's bonus did, in words ("+10 min on your daily limit")
+    /// what today's habits earned, in words ("+10 min of scrolling today")
     var habitBonusLine: String {
-        let b = habitBonusToday
-        guard b > 0 else { return "" }
         switch planRule.kind {
-        case "daily": return "+\(b) min on your daily limit today"
+        case "daily":
+            let b = habitBonusToday
+            return b > 0 ? "+\(b) min of scrolling today" : ""
         case "opens":
-            let o = Habits.opensFor(bonusMins: b)
-            let n = o == o.rounded() ? String(Int(o)) : (o < 1 ? "½" : "\(Int(o))½")
-            return o > 0 ? "+\(n) open\(o > 1 ? "s" : "") on each app today" : "+\(b) min earned (15 min = 1 open)"
-        default: return "+\(b) min earned (block time doesn't need it)"
+            let o = habitDay.bonusOpens
+            return o > 0 ? "+\(Habits.half(o)) open\(o > 1 ? "s" : "") on each app today" : ""
+        default: return ""
         }
+    }
+
+    // MARK: app time (iOS counts the minutes in the habit's app)
+
+    /// counted by iOS: tracked by app time, the app picked, real Screen Time
+    func habitCountedByApp(_ h: Habit) -> Bool {
+        h.track == "app" && realScreenTime && RiloTokens.hasHabitApp(h.id)
+    }
+
+    /// What the monitor needs to finish habits with Rilo closed: today's
+    /// habit ids, which are counted in an app, and what's done. iOS is told
+    /// the apps + minutes to watch (only when that changes).
+    func syncHabitWatch() {
+        var w = RiloShared.habitWatch
+        let sameDay = w.date == dateKey
+        w.done = Array(Set(habitDay.done + (sameDay ? w.done : [])).filter { id in habits.list.contains { $0.id == id } })
+        w.date = dateKey
+        w.on = habitsActive
+        w.ids = habits.list.map(\.id)
+        let counted = habits.list.filter(habitCountedByApp)
+        w.appIds = counted.map(\.id)
+        if w != RiloShared.habitWatch { RiloShared.habitWatch = w }
+        let watch = habitsActive ? counted.map { HabitAppWatch(id: $0.id, mins: $0.mins) } : []
+        screenTimeService.watchHabits(watch)
+    }
+
+    /// Back in Rilo: habits iOS finished while it was closed get their
+    /// reward and xp here (the monitor already unlocked the apps).
+    func pullHabitsDoneByApp() {
+        let w = RiloShared.habitWatch
+        guard w.date == dateKey else { return }
+        for id in w.done where !habitDone(id) {
+            if let h = habit(id), h.track == "app" { completeHabit(h) }
+        }
+    }
+
+    /// they picked the habit's app (Apple's picker): iOS starts counting
+    func habitAppPicked(_ id: String) {
+        track("habits", "app picked")
+        syncHabitWatch()
     }
 
     // MARK: setting it up
@@ -159,6 +219,7 @@ extension AppState {
         if !on && strict.on && habits.on { track("habits", "off refused: strict"); return false }
         habits.on = on
         track("habits", on ? "on" : "off")
+        syncHabitWatch()
         syncScreenTime(force: true)
         return true
     }
@@ -169,27 +230,72 @@ extension AppState {
             let name = h.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !name.isEmpty else { return nil }
             let mins = Habits.LENGTHS.min { abs($0 - h.mins) < abs($1 - h.mins) } ?? 20
-            return Habit(id: h.id, name: String(name.prefix(40)), mins: mins)
+            var out = h
+            out.name = String(name.prefix(40))
+            out.mins = mins
+            if !Habits.TRACKS.contains(out.track) { out.track = Habits.guessTrack(out.name) }
+            /* not picked by them: Rilo's suggestion for the (snapped) minutes */
+            if !out.rewardSet {
+                out.rewardOpens = Habits.suggestedOpens(mins)
+                out.rewardMins = Habits.suggestedMins(mins)
+            }
+            if !Habits.REWARD_OPENS.contains(out.rewardOpens) { out.rewardOpens = Habits.suggestedOpens(mins) }
+            if !Habits.REWARD_MINS.contains(out.rewardMins) { out.rewardMins = Habits.suggestedMins(mins) }
+            /* the minutes reward is never more than the habit itself */
+            out.rewardMins = Habits.rewardMins(out)
+            return out
         }
         habits.list = Array(clean.prefix(Habits.MAX))
+        syncHabitWatch()
         syncScreenTime(force: true)
     }
 
-    /// Rilo's ideas: from what rilo knows about them first, then simple ones
+    /// Rilo's ideas, specific (an action + a thing, and the minutes): from
+    /// their tiles, details and why first ("shoot 100 shots · 20 min"),
+    /// then a few simple ones ("read 1 chapter of your bible · 15 min")
     var habitSuggestions: [Habit] {
-        let mine = AboutModel.hobbies(about).prefix(3).map { Habit(name: $0, mins: 20) }
-        let basics = [Habit(name: "read", mins: 20), Habit(name: "go for a walk", mins: 20),
-                      Habit(name: "homework", mins: 30), Habit(name: "stretch", mins: 10)]
-        /* "read" next to "reading" is the same idea: keep the first */
-        var seen: [String] = []
-        return (mine + basics).filter { h in
-            let n = h.name.lowercased()
-            if seen.contains(where: { $0.hasPrefix(n) || n.hasPrefix($0) }) { return false }
-            seen.append(n)
-            return true
+        var mine: [Habit] = []
+        let a = about
+        func d(_ tile: String) -> [String] { a.tiles.contains(tile) ? (a.details[tile] ?? []) : [] }
+        let sports: [String: (String, Int)] = [
+            "basketball": ("shoot 100 shots", 20), "soccer": ("do 100 touches and 30 wall passes", 20),
+            "football": ("throw and catch 50 balls", 15), "baseball": ("take 100 dry swings", 15),
+            "tennis": ("hit 100 balls against a wall", 15), "golf": ("putt 50 balls into a cup", 15),
+        ]
+        for s in d("sports") { if let x = sports[s] { mine.append(Habit(name: x.0, mins: x.1)) } }
+        let music: [String: (String, Int)] = [
+            "guitar": ("learn 8 bars of a song on guitar", 20), "piano": ("play scales and one song on piano", 20),
+            "singing": ("sing scales and 2 songs", 15), "making beats": ("make one 8-bar loop", 30),
+        ]
+        for s in d("music") { if let x = music[s] { mine.append(Habit(name: x.0, mins: x.1)) } }
+        let work: [String: (String, Int)] = [
+            "gym": ("do 3 sets of 15 pushups and squats", 15), "running": ("run 1 mile", 15),
+            "home workouts": ("do 50 pushups and 50 squats", 15),
+        ]
+        for s in d("workout") { if let x = work[s] { mine.append(Habit(name: x.0, mins: x.1)) } }
+        if a.tiles.contains("reading") { mine.append(Habit(name: "read 20 pages of your book", mins: 20)) }
+        if d("art").contains("drawing") || (a.tiles.contains("art") && d("art").isEmpty) {
+            mine.append(Habit(name: "fill one sketchbook page", mins: 20))
         }
+        if d("building").contains("coding") { mine.append(Habit(name: "code one small feature of your app", mins: 30)) }
+        if a.whys.contains("better grades") { mine.append(Habit(name: "do the homework due soonest", mins: 30)) }
+        let basics = [Habit(name: "read 1 chapter of your bible", mins: 15),
+                      Habit(name: "read 20 pages of your book", mins: 20),
+                      Habit(name: "do one duolingo lesson", mins: 10),
+                      Habit(name: "walk around your neighborhood", mins: 20),
+                      Habit(name: "stretch your legs and back", mins: 10)]
+        var seen = Set<String>()
+        return (mine + basics)
+            .filter { seen.insert($0.name).inserted }
             .filter { s in !habits.list.contains { $0.name == s.name } }
             .prefix(5).map { $0 }
+    }
+
+    /// the general ones they can pick instead ("read · 20 min"), minus any
+    /// they already have
+    var habitGeneral: [Habit] {
+        Habits.GENERAL.map { Habit(name: $0.0, mins: $0.1) }
+            .filter { g in !habits.list.contains { $0.name == g.name } }
     }
 
     // MARK: the proof photo (stays on the phone)

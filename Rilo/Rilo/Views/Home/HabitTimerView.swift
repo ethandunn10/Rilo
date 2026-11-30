@@ -21,7 +21,15 @@ struct HabitTimerView: View {
             if let h = state.habit(state.habitOpen) {
                 if state.habitDone(h.id) {
                     doneView(h)
+                } else if state.habitCountedByApp(h) {
+                    appView(h)
                 } else {
+                    /* timer, and "apple health" habits for now.
+                       TODO(HealthKit): when Ethan adds the HealthKit capability
+                       in Xcode, "health" habits read today's workout / steps
+                       minutes here (HKSampleQuery on HKWorkout + stepCount)
+                       and call state.completeHabit(h) when they reach h.mins,
+                       instead of the timer. Until then: Rilo's timer. */
                     timerView(h)
                 }
             } else {
@@ -53,7 +61,7 @@ struct HabitTimerView: View {
                 Text(ready ? "you did it!" : running ? "you got this." : started ? "paused." : "let's go.")
                     .font(.fredoka(20, 600))
                     .foregroundStyle(RC.ink2)
-                Text(h.name)
+                Text("\(Habits.emoji(h.name)) \(h.name)")
                     .font(.fredoka(28, 700))
                     .foregroundStyle(RC.ink)
                     .multilineTextAlignment(.center)
@@ -64,6 +72,9 @@ struct HabitTimerView: View {
                     .monospacedDigit()
                     .foregroundStyle(ready ? RC.greenDeep : RC.ink)
                     .accessibilityLabel("\(Int(left.rounded(.up)) / 60) minutes \(Int(left.rounded(.up)) % 60) seconds left")
+                Text(Habits.trackLine(h.track))
+                    .font(.inter(14, 600))
+                    .foregroundStyle(RC.ink2)
                 if !ready {
                     Text("you can leave rilo. the timer keeps going.")
                         .font(.inter(13, 600))
@@ -89,6 +100,31 @@ struct HabitTimerView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, WebLayout.bottom(28))
         }
+    }
+
+    // MARK: app time: iOS counts it, nothing to start
+
+    private func appView(_ h: Habit) -> some View {
+        VStack(spacing: 14) {
+            BackButton { state.goTo(.home, dir: .back) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
+            RiloView(skin: state.chosenRilo, mood: "coach", size: 140, motion: .idle, talks: true)
+            HabitCard(habit: h)
+            Text("open the app and do \(h.mins) min.\nrilo counts it, even when closed.")
+                .font(.fredoka(18, 600))
+                .foregroundStyle(RC.ink2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            PillButton(title: "check now", fill: RC.greenDeep, textColor: .white) {
+                state.pullHabitsDoneByApp()
+            }
+        }
+        .padding(.top, WebLayout.top(56))
+        .padding(.horizontal, 24)
+        .padding(.bottom, WebLayout.bottom(28))
+        .onAppear { state.pullHabitsDoneByApp() }
     }
 
     private func photoButton(_ h: Habit) -> some View {
@@ -124,13 +160,13 @@ struct HabitTimerView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(state.habitBonusLine.isEmpty ? "+\(Habits.XP) xp" : "+\(Habits.XP) xp · " + state.habitBonusLine)
+            Text(state.habitRewardLine(h).isEmpty ? "+\(Habits.XP) xp" : "+\(Habits.XP) xp · " + state.habitRewardLine(h).replacingOccurrences(of: "earns ", with: "earned "))
                 .font(.fredoka(17, 600))
                 .foregroundStyle(RC.greenDeep)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if !all {
-                Text(state.habitsProgressText + ". " + state.habitsLeftLine)
+                Text(state.habitsProgressText)
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)

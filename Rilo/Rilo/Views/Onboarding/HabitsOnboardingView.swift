@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Onboarding, right after the plan (optional): "want to earn your apps
-/// each day?" Add 1-3 habits (or tap Rilo's ideas) and habits first goes
+/// Onboarding, right after the plan (optional): "habits first?" Add 1-3
+/// habits (or tap Rilo's ideas) and habits first goes
 /// on; "not now" skips it. Either way on to the paywall / home.
 struct HabitsOnboardingView: View {
     @Environment(AppState.self) private var state
@@ -18,14 +18,14 @@ struct HabitsOnboardingView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 14) {
                         RiloView(skin: AppState.OG_SKIN, mood: "coach", size: 110, talks: true)
-                        Text("want to earn your apps each day?")
-                            .font(.fredoka(26, 700))
+                        Text("habits first?")
+                            .font(.fredoka(32, 700))
                             .foregroundStyle(RC.ink)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
-                        Text("do your habits first, then your apps open. each one earns bonus time.")
-                            .font(.fredoka(16, 600))
+                        Text("do them, then your apps open.")
+                            .font(.fredoka(19, 600))
                             .foregroundStyle(RC.ink2)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)

@@ -31,6 +31,52 @@ nonisolated enum RiloTokens {
         }
     }
 
+    // MARK: habits first: each app-time habit's own app (picked once)
+
+    private static func habitKey(_ id: String) -> String { "rilo.habitApp.\(id)" }
+
+    static func habitSelection(_ id: String) -> FamilyActivitySelection {
+        guard let data = AppGroup.defaults.data(forKey: habitKey(id)),
+              let sel = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) else {
+            return FamilyActivitySelection()
+        }
+        return sel
+    }
+
+    static func setHabitSelection(_ id: String, _ sel: FamilyActivitySelection) {
+        if let data = try? JSONEncoder().encode(sel) { AppGroup.defaults.set(data, forKey: habitKey(id)) }
+    }
+
+    static func hasHabitApp(_ id: String) -> Bool {
+        let s = habitSelection(id)
+        return !s.applicationTokens.isEmpty || !s.categoryTokens.isEmpty || !s.webDomainTokens.isEmpty
+    }
+
+    /// iOS counts the real minutes in each habit's app, every day (midnight
+    /// to midnight). Reaching a habit's minutes fires "rilo.habit.<id>" in
+    /// the monitor, which marks it done, even with Rilo closed.
+    static func startHabitMonitoring(_ watch: [HabitAppWatch], center: DeviceActivityCenter = DeviceActivityCenter()) {
+        center.stopMonitoring([.riloHabits])
+        var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
+        for w in watch where hasHabitApp(w.id) && w.mins > 0 {
+            let sel = habitSelection(w.id)
+            events[.riloHabit(w.id)] = DeviceActivityEvent(
+                applications: sel.applicationTokens, categories: sel.categoryTokens,
+                webDomains: sel.webDomainTokens, threshold: DateComponents(minute: w.mins),
+                includesPastActivity: true)
+        }
+        guard !events.isEmpty else { return }
+        let schedule = DeviceActivitySchedule(intervalStart: DateComponents(hour: 0, minute: 0),
+                                              intervalEnd: DateComponents(hour: 23, minute: 59), repeats: true)
+        try? center.startMonitoring(.riloHabits, during: schedule, events: events)
+    }
+
+    /// the habit id behind a "rilo.habit.<id>" event
+    nonisolated static func habitEvent(_ event: DeviceActivityEvent.Name) -> String? {
+        let raw = event.rawValue
+        return raw.hasPrefix("rilo.habit.") ? String(raw.dropFirst("rilo.habit.".count)) : nil
+    }
+
     // MARK: keys
 
     private static func hashKey<T: Encodable>(_ prefix: String, _ token: T) -> String {
@@ -199,6 +245,8 @@ extension DeviceActivityName {
     nonisolated static var riloRelock: Self { Self("rilo.relock") }
     /// one block-time window ("rilo.block.bedtime.bedtime.pm", …)
     nonisolated static func riloBlock(kind: String, id: String) -> Self { Self("rilo.block.\(kind).\(id)") }
+    /// habits first: every day, iOS counting the app-time habits' minutes
+    nonisolated static var riloHabits: Self { Self("rilo.habits") }
 }
 
 extension DeviceActivityEvent.Name {
@@ -213,6 +261,8 @@ extension DeviceActivityEvent.Name {
     nonisolated static func riloTotalUsed(_ mins: Int) -> Self { Self("rilo.totalused.\(mins)") }
     /// the daily-limit rule's progress: `mins` used so far today
     nonisolated static func riloDailyUsed(_ mins: Int) -> Self { Self("rilo.dailyused.\(mins)") }
+    /// habits first: a habit's minutes reached in its app
+    nonisolated static func riloHabit(_ id: String) -> Self { Self("rilo.habit.\(id)") }
 }
 
 extension RiloTokens {

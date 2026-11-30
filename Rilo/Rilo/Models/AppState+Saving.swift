@@ -104,6 +104,9 @@ extension AppState {
         if realScreenTime { RiloShared.kicked = [] }
         syncScreenTime(force: true)
         handleScreenTimeEvents()
+        /* habits first: app-time habits iOS finished while Rilo was closed */
+        pullHabitsDoneByApp()
+        syncHabitWatch()
         /* a shield showed in the last 10 minutes: "unlock <app>?" (the
            shield's "open rilo" lands here), and its backup notification
            isn't needed any more */
