@@ -825,8 +825,9 @@ Rules: do these ONLY after every task above is marked. Ethan wants to test the c
 
 What it is: blocked apps start LOCKED every day until today's habits are done (like the Habits First app). User sets 1-3 daily habits (name + minutes, e.g. "read my bible 20 min", "basketball 20 min", "podcast 30 min"); Rilo suggests habits from what rilo knows. Each finished habit also earns bonus minutes (default 2:1, 20 min -> 10 min, max 60 bonus min/day, expires at midnight). After habits are done, the user's normal plan (blocked-apps limit / opens / block time) runs. Emergency pass still works (mad Rilo). Proof = Rilo timer (honor system) + optional photo that stays on the phone.
 
-- [ ] Make the habits-first branch
+- [x] Make the habits-first branch
   done when: from the current branch (with all the work above), you ran `git checkout -b habits-first` and wrote the starting commit hash under this task.
+  did: branched habits-first from queue/1129-2310 at commit c83facd.
 
 - [ ] Habits first: setup + daily lock
   done when: on branch habits-first: a "habits first" switch in your plan settings + an optional onboarding step after the plan ("want to earn your apps each day?"), where the user adds 1-3 habits (name + 10/20/30/45/60 min) or taps Rilo's suggestions. With it on, every day at midnight all blocked apps are locked until all of today's habits are done. Home shows today's habits as big cards with progress ("1 of 2 done"). Works with all 3 plans. FlowCheck tests. Mark [phone] for the lock.
