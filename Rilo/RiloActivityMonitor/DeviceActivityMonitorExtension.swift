@@ -84,9 +84,16 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             RiloShared.noteDailyUsed(mins)
             return
         }
-        if activity == .riloDaily, let limit = RiloTokens.dailyLimitMins(event) {
+        /* the total screen time plan: the WHOLE phone's progress, and the
+           number itself (only if it's the number Rilo is set to right now;
+           a stale event from an older, lower one is ignored) */
+        if activity == .riloDaily, let mins = RiloTokens.totalUsedMins(event) {
+            RiloShared.noteTotalUsed(mins)
+            return
+        }
+        if activity == .riloDaily, let limit = RiloTokens.totalLimitMins(event) {
             guard limit > 0, limit == RiloShared.dailyArmedLimit else { return }
-            RiloShared.noteDailyLimitHit(limit)
+            RiloShared.noteTotalLimitHit(limit)
             lockAll("dailylimit")
             return
         }

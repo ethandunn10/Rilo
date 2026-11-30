@@ -1024,8 +1024,13 @@ enum FlowCheck {
         ok("progress marks: none for 15m, 15/30/45 for 1h, never a 0 threshold",
            RiloTokens.dailyProgressMarks(15).isEmpty && RiloTokens.dailyProgressMarks(60) == [15, 30, 45]
            && !RiloTokens.dailyProgressMarks(480).contains(0))
-        ok("daily event names round-trip", RiloTokens.dailyLimitMins(.riloDailyLimit(90)) == 90
-           && RiloTokens.dailyUsedMins(.riloDailyUsed(30)) == 30 && RiloTokens.dailyLimitMins(.riloDailyUsed(30)) == nil)
+        ok("daily event names round-trip", RiloTokens.totalLimitMins(.riloTotalLimit(90)) == 90
+           && RiloTokens.dailyUsedMins(.riloDailyUsed(30)) == 30 && RiloTokens.totalLimitMins(.riloDailyUsed(30)) == nil
+           && RiloTokens.totalUsedMins(.riloTotalUsed(35)) == 35 && RiloTokens.dailyUsedMins(.riloTotalUsed(35)) == nil)
+        let marks = RiloTokens.totalMarks()
+        ok("whole phone: a mark every 5 minutes up to 8h, never 0, no repeats",
+           marks.prefix(3) == [5, 10, 15] && marks.contains(480) && !marks.contains(0) && Set(marks).count == marks.count
+           && marks.last == 960, "\(marks.count) marks")
         ok("relock event names round-trip", RiloTokens.sessionEvent(.riloTimeUp(ruleApp))?.key == ruleApp
            && RiloTokens.sessionEvent(.riloTimeUp(ruleApp))?.kind == "timeup")
         ok("daily limit can't be set to 0", { state.setDailyLimit(0); return state.planRule.dailyMins >= 15 }())

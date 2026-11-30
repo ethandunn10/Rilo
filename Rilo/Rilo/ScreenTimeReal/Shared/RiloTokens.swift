@@ -31,6 +31,29 @@ nonisolated enum RiloTokens {
         }
     }
 
+    // MARK: the whole phone (the total screen time plan)
+
+    private static let TOTAL_SELECTION = "rilo.totalSelection"
+
+    /// "All Apps & Categories", picked once in Apple's picker (Home's "count
+    /// your whole phone" card). iOS has no "every app" event, so this is how
+    /// the monitor gets told the WHOLE phone's screen time. Never shielded.
+    static var totalSelection: FamilyActivitySelection {
+        get {
+            guard let data = AppGroup.defaults.data(forKey: TOTAL_SELECTION),
+                  let sel = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) else {
+                return FamilyActivitySelection()
+            }
+            return sel
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) { AppGroup.defaults.set(data, forKey: TOTAL_SELECTION) }
+        }
+    }
+
+    /// they picked the whole phone (any categories in it)
+    static var countsWholePhone: Bool { !totalSelection.categoryTokens.isEmpty }
+
     // MARK: keys
 
     private static func hashKey<T: Encodable>(_ prefix: String, _ token: T) -> String {
@@ -206,18 +229,33 @@ extension DeviceActivityEvent.Name {
     nonisolated static func riloHalf(_ key: String) -> Self { Self("rilo.half.\(key)") }
     /// all of the session's minutes used: shield again
     nonisolated static func riloTimeUp(_ key: String) -> Self { Self("rilo.timeup.\(key)") }
-    /// the daily-limit rule: the picked apps' total today reached the
-    /// limit (its minutes in the name, so a stale one can be told apart)
-    nonisolated static func riloDailyLimit(_ mins: Int) -> Self { Self("rilo.dailylimit.\(mins)") }
+    /// the total screen time plan: the whole phone reached the number (its
+    /// minutes in the name, so a stale one can be told apart)
+    nonisolated static func riloTotalLimit(_ mins: Int) -> Self { Self("rilo.totallimit.\(mins)") }
+    /// the whole phone's progress: `mins` of screen time so far today
+    nonisolated static func riloTotalUsed(_ mins: Int) -> Self { Self("rilo.totalused.\(mins)") }
     /// the daily-limit rule's progress: `mins` used so far today
     nonisolated static func riloDailyUsed(_ mins: Int) -> Self { Self("rilo.dailyused.\(mins)") }
 }
 
 extension RiloTokens {
-    /// the limit behind a "rilo.dailylimit.<mins>" event
-    nonisolated static func dailyLimitMins(_ event: DeviceActivityEvent.Name) -> Int? {
+    /// the number behind a "rilo.totallimit.<mins>" event
+    nonisolated static func totalLimitMins(_ event: DeviceActivityEvent.Name) -> Int? {
         let raw = event.rawValue
-        return raw.hasPrefix("rilo.dailylimit.") ? Int(raw.dropFirst("rilo.dailylimit.".count)) : nil
+        return raw.hasPrefix("rilo.totallimit.") ? Int(raw.dropFirst("rilo.totallimit.".count)) : nil
+    }
+
+    /// the minutes behind a "rilo.totalused.<mins>" event
+    nonisolated static func totalUsedMins(_ event: DeviceActivityEvent.Name) -> Int? {
+        let raw = event.rawValue
+        return raw.hasPrefix("rilo.totalused.") ? Int(raw.dropFirst("rilo.totalused.".count)) : nil
+    }
+
+    /// the whole phone's marks: every 5 minutes up to 8 hours, then every
+    /// 15 up to 16 (iOS only says "at least this much", so 5 minutes is
+    /// as close as Rilo gets; the report extension draws the exact number)
+    nonisolated static func totalMarks() -> [Int] {
+        Array(stride(from: 5, through: 480, by: 5)) + Array(stride(from: 495, through: 960, by: 15))
     }
 
     /// the minutes behind a "rilo.dailyused.<mins>" event
@@ -229,7 +267,7 @@ extension RiloTokens {
     /// progress marks run every 15 minutes up to this (8 hours)
     nonisolated static let PROGRESS_UP_TO = 480
     /// bump when the daily events change, so phones register the new set
-    nonisolated static let DAILY_EVENTS_VERSION = 2
+    nonisolated static let DAILY_EVENTS_VERSION = 3
 
     /// the 15-minute progress marks under a daily limit
     nonisolated static func dailyProgressMarks(_ limit: Int) -> [Int] {

@@ -109,6 +109,16 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         }
     }
 
+    /// They picked "All Apps & Categories" (Home's "count your whole
+    /// phone"): the total screen time plan's events move onto it.
+    func countWholePhone(_ sel: FamilyActivitySelection) {
+        RiloTokens.totalSelection = sel
+        /* a new thing being counted: start the count over (iOS re-sends
+           today from midnight for the new events) */
+        RiloShared.totalUse = RiloShared.TotalUse(date: RiloShared.todayKey())
+        startDailySchedule(force: true)
+    }
+
     /// the daily limit being watched, in minutes (0 = none). Starts from
     /// the saved one, so opening Rilo doesn't register it all over again.
     private var dailyLimit: Int = RiloShared.dailyArmedLimit
@@ -204,12 +214,28 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
                any rule (Rilo can't read usage; iOS tells the monitor as each
                mark passes). Home, Rilo's mood, streaks and "left" use it. */
             for m in RiloTokens.dailyProgressMarks(RiloTokens.PROGRESS_UP_TO + 1) { events[.riloDailyUsed(m)] = event(m) }
-            if dailyLimit > 0 { events[.riloDailyLimit(dailyLimit)] = event(dailyLimit) }
+        }
+        /* the total screen time plan: the WHOLE phone ("All Apps &
+           Categories", picked once). iOS has no "every app" event, so until
+           they pick it the picked apps stand in (Home asks them to). At the
+           number every picked app locks, even with Rilo closed; already
+           over = iOS fires it straight away (past activity counts). */
+        let whole = RiloTokens.countsWholePhone ? RiloTokens.totalSelection : sel
+        if dailyLimit > 0 && (!whole.applicationTokens.isEmpty || !whole.categoryTokens.isEmpty) {
+            func total(_ mins: Int) -> DeviceActivityEvent {
+                DeviceActivityEvent(applications: whole.applicationTokens, categories: whole.categoryTokens,
+                                    webDomains: whole.webDomainTokens,
+                                    threshold: DateComponents(hour: mins / 60, minute: mins % 60),
+                                    includesPastActivity: true)
+            }
+            for m in RiloTokens.totalMarks() { events[.riloTotalUsed(m)] = total(m) }
+            events[.riloTotalLimit(dailyLimit)] = total(dailyLimit)
         }
         /* a new limit starts a clean count: iOS re-sends everything from
            midnight for the new events */
         if RiloShared.dailyArmedLimit != max(0, dailyLimit) {
             RiloShared.dailyUse = RiloShared.DailyUse(date: RiloShared.todayKey())
+            RiloShared.totalUse = RiloShared.TotalUse(date: RiloShared.todayKey())
         }
         RiloShared.dailyArmedLimit = max(0, dailyLimit)
         RiloShared.dailyArmedVersion = RiloTokens.DAILY_EVENTS_VERSION
