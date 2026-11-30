@@ -107,6 +107,8 @@ extension AppState {
                 applySetting(a, s)
             }
         }
+        /* habits first: today's bonus follows the plan (opens ↔ minutes) */
+        applyHabitBonus()
         /* block time: the two presets, on (editable on the plan screen) */
         if kind == "blocktime" && !bedtime.on && !school.on {
             UserDefaults.standard.set(true, forKey: Self.BLOCK_PRESETS_BY_PLAN)

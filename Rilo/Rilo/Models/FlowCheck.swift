@@ -1693,10 +1693,9 @@ enum FlowCheck {
         ok("can't finish the same habit twice", state.finishHabit("c", now: now0) == nil && state.habitBonusToday == 35)
         state.applyPlanRule("opens")
         let base = state.settingOf(hApp).opens
-        state.applyHabitBonus()
         ok("open limit: 35 bonus min → +2 opens on each app (15 min = 1)",
            state.totalOpensFor(hApp) == base + 2 && Habits.opensFor(bonusMins: 10) == 0.5, "\(state.totalOpensFor(hApp)) vs \(base)")
-        state.applyPlanRule("blocktime"); state.applyHabitBonus()
+        state.applyPlanRule("blocktime")
         ok("block time: the bonus changes nothing", state.day.bonusOpens == 0 && state.dailyLimitToday == state.planRule.dailyMins)
         var capDay = state.habits.day; capDay.bonusMins = 55; capDay.done = []; state.habits.day = capDay
         state.applyPlanRule("daily")

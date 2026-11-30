@@ -839,8 +839,15 @@ What it is: blocked apps start LOCKED every day until today's habits are done (l
   - FlowCheck "habits first" section (19 checks), all passed. Shots: screenshots/queue/habits-onboarding.png, habits-home.png, habits-home-1done.png.
   - Phone: whether the real shield + "open rilo" flow behaves with the habits lock. The shield is always up on every plan, so Rilo's unlock screen is where the lock is enforced; the shield text says "habits first. open rilo".
 
-- [ ] Habits first: doing a habit
+- [x] Habits first: doing a habit
   done when: tapping a habit starts a Rilo timer screen (Rilo cheering, big countdown, pause, "i'm done" only enabled when the timer ends, optional "snap a pic" proof). Leaving Rilo doesn't stop the timer (it continues from the start time). Finishing marks it done, gives XP + the bonus minutes, and when all habits are done the apps unlock with a celebration ("apps unlocked. you earned it."). Bonus minutes add to today's limit (limit plan), opens (15 min = 1 open), or nothing during block windows. 60 min/day cap. FlowCheck tests.
+  did:
+  - Tapping a habit opens its timer screen: Rilo cheering, a big countdown, pause/keep going, and "i'm done", which only turns on when the time is up. The timer counts from when it started, so leaving Rilo doesn't stop it.
+  - Finishing gives +15 xp and the bonus (half the habit's minutes, max 60 a day, gone at midnight). The last one shows "apps unlocked. you earned it." and the apps open.
+  - The bonus follows the plan, even if you switch plans mid-day: daily limit gets +minutes on today's limit; open limit gets +1 open on each app per 15 min (in halves); block time gets nothing.
+  - Decided: "snap a pic" is "add a pic (optional)" from the photo library, saved only on the phone (Documents/habit-photos). A live camera needs a camera-permission line in Info.plist, which only you can add in Xcode.
+  - FlowCheck covers: 15:00 left after 5 min, can't finish early, pause keeps time, ready after leaving, +10/+10/+15 bonus, 60 cap, opens bonus, block time unchanged, new day locks again. All passed.
+  - Shots: screenshots/queue/habits-timer.png, habits-done-1.png, habits-done.png.
 
 - [ ] Habits first: shield + emergency pass
   done when: tapping a blocked app before habits are done -> shield -> open rilo -> Rilo shows today's habits left ("read my bible, 20 min, then you're in") with a start button, and the emergency pass under it (with mad Rilo). Wording short and clear.
