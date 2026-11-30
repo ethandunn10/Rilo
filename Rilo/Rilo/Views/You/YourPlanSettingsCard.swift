@@ -117,9 +117,6 @@ struct YourPlanSettingsCard: View {
                 Text("your habits")
                     .font(.fredoka(26, 700))
                     .foregroundStyle(RC.ink)
-                Text("1 to 3 a day. then your apps open.")
-                    .font(.fredoka(16, 600))
-                    .foregroundStyle(RC.ink2)
                 ScrollView(showsIndicators: false) {
                     HabitsEditor(list: $habitList)
                 }

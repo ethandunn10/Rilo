@@ -80,6 +80,14 @@ extension AppState {
         go(.habittimer)
     }
 
+    /// Home's row / the lock screen: open its timer and start it (one
+    /// counted in its app just opens)
+    func startHabitNow(_ id: String) {
+        guard let h = habit(id), !habitDone(id) else { return }
+        openHabit(id)
+        if !habitCountedByApp(h) { startHabit(id) }
+    }
+
     func startHabit(_ id: String, now: Double = JS.nowMs) {
         guard habit(id) != nil, !habitDone(id), !habitRunning(id) else { return }
         editHabitDay { $0.startedAt[id] = now }
@@ -224,12 +232,12 @@ extension AppState {
         return true
     }
 
-    /// their 1-3 habits (blank names dropped, lengths kept to the choices)
+    /// their 1-3 habits (blank names dropped, minutes kept to 1-180)
     func setHabits(_ list: [Habit]) {
         let clean = list.compactMap { h -> Habit? in
             let name = h.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !name.isEmpty else { return nil }
-            let mins = Habits.LENGTHS.min { abs($0 - h.mins) < abs($1 - h.mins) } ?? 20
+            let mins = min(Habits.MAX_MINS, max(Habits.MIN_MINS, h.mins))
             var out = h
             out.name = String(name.prefix(40))
             out.mins = mins
@@ -250,53 +258,40 @@ extension AppState {
         syncScreenTime(force: true)
     }
 
-    /// Rilo's ideas, specific (an action + a thing, and the minutes): from
-    /// their tiles, details and why first ("shoot 100 shots · 20 min"),
-    /// then a few simple ones ("read 1 chapter of your bible · 15 min")
-    var habitSuggestions: [Habit] {
-        var mine: [Habit] = []
-        let a = about
-        func d(_ tile: String) -> [String] { a.tiles.contains(tile) ? (a.details[tile] ?? []) : [] }
-        let sports: [String: (String, Int)] = [
-            "basketball": ("shoot 100 shots", 20), "soccer": ("do 100 touches and 30 wall passes", 20),
-            "football": ("throw and catch 50 balls", 15), "baseball": ("take 100 dry swings", 15),
-            "tennis": ("hit 100 balls against a wall", 15), "golf": ("putt 50 balls into a cup", 15),
-        ]
-        for s in d("sports") { if let x = sports[s] { mine.append(Habit(name: x.0, mins: x.1)) } }
-        let music: [String: (String, Int)] = [
-            "guitar": ("learn 8 bars of a song on guitar", 20), "piano": ("play scales and one song on piano", 20),
-            "singing": ("sing scales and 2 songs", 15), "making beats": ("make one 8-bar loop", 30),
-        ]
-        for s in d("music") { if let x = music[s] { mine.append(Habit(name: x.0, mins: x.1)) } }
-        let work: [String: (String, Int)] = [
-            "gym": ("do 3 sets of 15 pushups and squats", 15), "running": ("run 1 mile", 15),
-            "home workouts": ("do 50 pushups and 50 squats", 15),
-        ]
-        for s in d("workout") { if let x = work[s] { mine.append(Habit(name: x.0, mins: x.1)) } }
-        if a.tiles.contains("reading") { mine.append(Habit(name: "read 20 pages of your book", mins: 20)) }
-        if d("art").contains("drawing") || (a.tiles.contains("art") && d("art").isEmpty) {
-            mine.append(Habit(name: "fill one sketchbook page", mins: 20))
+    /// Up to 4 habit tiles, ONLY from the hobbies and goals they picked in
+    /// onboarding ("basketball", "read", "homework"); a hobby they typed
+    /// themselves is used as is (if it's 1-3 words). Nothing picked →
+    /// none (just "+ add your own"). Never one they already have.
+    var habitSuggestions: [Habit] { habitSuggestions(excluding: habits.list) }
+
+    func habitSuggestions(excluding have: [Habit]) -> [Habit] {
+        var out: [Habit] = []
+        for w in AboutModel.hobbies(about) {
+            if let x = Habits.FROM_HOBBY[w] { out.append(Habit(name: x.0, mins: x.1, track: "timer")) }
+            else if !AboutModel.TILES.contains(where: { $0.id == w }) && OptionTiles.emoji(w) == nil,
+                    (1...3).contains(w.split(separator: " ").count), w.count <= 24 {
+                out.append(Habit(name: w.lowercased(), mins: 20, track: "timer"))
+            }
         }
-        if d("building").contains("coding") { mine.append(Habit(name: "code one small feature of your app", mins: 30)) }
-        if a.whys.contains("better grades") { mine.append(Habit(name: "do the homework due soonest", mins: 30)) }
-        let basics = [Habit(name: "read 1 chapter of your bible", mins: 15),
-                      Habit(name: "read 20 pages of your book", mins: 20),
-                      Habit(name: "do one duolingo lesson", mins: 10),
-                      Habit(name: "walk around your neighborhood", mins: 20),
-                      Habit(name: "stretch your legs and back", mins: 10)]
+        for g in AboutModel.goals(about) {
+            if let x = Habits.FROM_GOAL[g] { out.append(Habit(name: x.0, mins: x.1, track: "timer")) }
+        }
         var seen = Set<String>()
-        return (mine + basics)
+        return out
             .filter { seen.insert($0.name).inserted }
-            .filter { s in !habits.list.contains { $0.name == s.name } }
-            .prefix(5).map { $0 }
+            .filter { s in !have.contains { $0.name == s.name } }
+            .prefix(4).map { $0 }
     }
 
-    /// the general ones they can pick instead ("read · 20 min"), minus any
-    /// they already have
-    var habitGeneral: [Habit] {
-        Habits.GENERAL.map { Habit(name: $0.0, mins: $0.1) }
-            .filter { g in !habits.list.contains { $0.name == g.name } }
+    /// Normal mode, habits not done: they skipped them with a pass. Logged
+    /// so the night check-in can bring it up.
+    func logHabitSkip() {
+        editHabitDay { $0.skips += 1 }
+        track("habits", "skipped with a pass")
     }
+
+    /// how many times they skipped today (the night check-in)
+    var habitSkipsToday: Int { habitsActive ? habitDay.skips : 0 }
 
     // MARK: the proof photo (stays on the phone)
 

@@ -24,11 +24,6 @@ struct HabitsOnboardingView: View {
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
-                        Text("do them, then your apps open.")
-                            .font(.fredoka(19, 600))
-                            .foregroundStyle(RC.ink2)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
                         HabitsEditor(list: $list)
                             .padding(.top, 4)
                     }

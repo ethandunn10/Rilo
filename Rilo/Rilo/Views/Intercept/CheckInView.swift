@@ -124,20 +124,17 @@ struct CheckInView: View {
         let mad = AppState.passMood(used, bedtime: lock.kind == "bedtime", habits: lock.kind == "habits")
         let mins = Int(state.passMinutes(app).rounded(.down))
         let half = state.passMinutes(app).truncatingRemainder(dividingBy: 1) >= 0.5 ? "½" : ""
-        if lock.passable && state.passesLeft > 0 {
+        if lock.kind == "habits" {
+            habitsStuck(app, lock)
+        } else if lock.passable && state.passesLeft > 0 {
             Text(mad.line)
                 .font(.fredoka(mad.shake ? 30 : 26, 700))
                 .foregroundStyle(mad.shake ? Color(hex: "#B3261E") : RC.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            if lock.kind == "habits", let next = state.habitsLeft.first {
-                /* habits first: "1 of 2 done", the next habit's card, start */
-                habitsLeftPart(next)
-            } else {
-                line(Self.stuckTitle(lock) + " " + Self.stuckLine(lock))
-            }
-            if lock.kind != "habits", let rather = Profile.quickInstead(state.about) {
+            line(Self.stuckTitle(lock) + " " + Self.stuckLine(lock))
+            if let rather = Profile.quickInstead(state.about) {
                 Text("or instead: \(rather)")
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.greenDeep)
@@ -157,11 +154,6 @@ struct CheckInView: View {
                 textButton("or borrow ½ an open from tomorrow", action: tap("borrow") { state.borrowTapped() })
             }
             textButton(state.winXpLeft ? "never mind (+xp)" : "never mind", action: tap("never mind") { state.checkInNeverMind(app) })
-        } else if lock.kind == "habits", let next = state.habitsLeft.first {
-            /* no passes left, but the habits still open it */
-            title("habits first.")
-            habitsLeftPart(next)
-            textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app, win: false) })
         } else {
             /* bedtime / school / focus end at a time: never "the rest of the day" */
             title(["bedtime", "school", "focus"].contains(lock.kind ?? "") ? Self.stuckTitle(lock) : "locked for the rest of the day.")
@@ -171,15 +163,27 @@ struct CheckInView: View {
         }
     }
 
-    /// habits first, simple: "1 of 2 done", the next habit as its card, start
+    /// Habits not done. Normal: do the next one, or skip with a pass (15s
+    /// breathing, a short session, Rilo mad). Strict: no skipping.
     @ViewBuilder
-    private func habitsLeftPart(_ next: Habit) -> some View {
-        Text(state.habitsProgressText)
-            .font(.fredoka(22, 700))
-            .foregroundStyle(RC.ink)
-        HabitCard(habit: next)
-        PillButton(title: state.habitCountedByApp(next) ? "see it" : "start", fill: RC.greenDeep, textColor: .white,
-                   action: tap("start habit") { state.openHabit(next.id) })
+    private func habitsStuck(_ app: String, _ lock: LockInfo) -> some View {
+        let canSkip = lock.passable && state.passesLeft > 0
+        let mins = Int(state.passMinutes(app).rounded(.down))
+        let half = state.passMinutes(app).truncatingRemainder(dividingBy: 1) >= 0.5 ? "½" : ""
+        title("you haven't done your habits yet.")
+        if let next = state.habitsLeft.first {
+            PillButton(title: "start \(Habits.emoji(next.name)) \(next.name)", fill: RC.greenDeep, textColor: .white,
+                       action: tap("start habit") { state.startHabitNow(next.id) })
+        }
+        if canSkip {
+            PillButton(title: "skip? · \(mins)\(half) min", fill: RC.ink, textColor: .white,
+                       action: tap("skip habits") { state.passTapped() })
+            Text("15s of breathing. costs \(AppState.PASS_XP) xp.")
+                .font(.fredoka(13, 600)).foregroundStyle(RC.ink2)
+        } else {
+            line("strict mode: no skipping.")
+        }
+        textButton("never mind", action: tap("never mind") { state.checkInNeverMind(app, win: false) })
     }
 
     // MARK: one thing instead
@@ -306,7 +310,7 @@ struct CheckInView: View {
             let secondsLeft = max(0, Int((Double(wait) - t).rounded(.up)))
 
             VStack(spacing: 20) {
-                RiloView(skin: state.chosenRilo, mood: state.unlockIsPass ? "letdown" : AppState.breatheMood(wait), size: 120)
+                RiloView(skin: state.chosenRilo, mood: state.unlockReason?.label == "skipped habits" ? "angry" : state.unlockIsPass ? "letdown" : AppState.breatheMood(wait), size: 120)
                 Spacer(minLength: 0)
                 ZStack {
                     Circle()

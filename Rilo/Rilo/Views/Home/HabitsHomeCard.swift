@@ -1,41 +1,60 @@
 import SwiftUI
 
-/// Home, habits first on: "1 of 2 done" big at the top, then one centered
-/// card per habit (each opens its timer). All done: "apps open".
+/// Home, habits first on: one small row per habit.
+///     📖 bible · 30 min ........ ✓ done
+///     🏀 basketball · 20 min .... not done
+/// Tapping a "not done" row starts its timer. All done: one row,
+/// "habits done ✓ apps unlocked".
 struct HabitsHomeCard: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
         let _ = state.tick
-        VStack(spacing: 12) {
-            Text(state.habitsProgressText)
-                .font(.fredoka(30, 700))
-                .foregroundStyle(state.habitsLocked ? RC.ink : RC.greenDeep)
-                .accessibilityAddTraits(.isHeader)
-            Text(state.habitsLocked ? "then your apps open" : "your apps are open")
-                .font(.fredoka(17, 600))
-                .foregroundStyle(RC.ink2)
-            ForEach(state.habits.list) { h in
-                HabitCard(habit: h, status: status(h), done: state.habitDone(h.id)) {
-                    state.openHabit(h.id)
+        VStack(alignment: .leading, spacing: 0) {
+            if state.habitsLocked {
+                ForEach(Array(state.habits.list.enumerated()), id: \.element.id) { i, h in
+                    if i > 0 { Divider().overlay(HomeView.cardLine) }
+                    row(h)
                 }
-            }
-            if !state.habitBonusLine.isEmpty {
-                Text(state.habitBonusLine)
-                    .font(.fredoka(16, 700))
+            } else {
+                Text("habits done ✓ apps unlocked")
+                    .font(.fredoka(16, 600))
                     .foregroundStyle(RC.greenDeep)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
             }
         }
-        .frame(maxWidth: .infinity)
-        .multilineTextAlignment(.center)
-        .homeCard()
+        .homeCard(v: 8, h: 16)
     }
 
-    private func status(_ h: Habit) -> String {
-        if state.habitDone(h.id) { return "done ✓" }
-        /* iOS counts it in its app: nothing to start */
-        if state.habitCountedByApp(h) { return "open the app" }
+    @ViewBuilder private func row(_ h: Habit) -> some View {
+        let done = state.habitDone(h.id)
+        let line = HStack(spacing: 8) {
+            Text("\(Habits.emoji(h.name)) \(h.name) · \(h.mins) min")
+                .font(.fredoka(16, 600))
+                .foregroundStyle(RC.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+            Text(status(h, done: done))
+                .font(.inter(13, 700))
+                .monospacedDigit()
+                .foregroundStyle(done ? RC.greenDeep : RC.ink2)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        if done {
+            line.accessibilityElement(children: .combine)
+        } else {
+            Button { state.startHabitNow(h.id) } label: { line }
+                .buttonStyle(.tap)
+                .accessibilityHint("starts the timer")
+        }
+    }
+
+    /// "✓ done", "12:04 left", "not done"
+    private func status(_ h: Habit, done: Bool) -> String {
+        if done { return "✓ done" }
         if state.habitRunning(h.id) { return "\(HabitTimerView.clock(state.habitRemaining(h.id))) left" }
-        return state.habitElapsed(h.id) > 0 ? "keep going" : "start"
+        return "not done"
     }
 }

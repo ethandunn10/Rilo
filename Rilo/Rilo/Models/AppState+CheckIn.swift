@@ -165,6 +165,16 @@ extension AppState {
         let lock = lockOf(unlockApp)
         guard lock.passable, passesLeft > 0 else { UnlockLog.add("pass tap: none left"); return }
         unlockIsPass = true
+        if lock.kind == "habits" {
+            /* skipping their habits: no reason, straight to 15s of breathing,
+               then the short pass session. Logged for the night check-in. */
+            logHabitSkip()
+            unlockReason = CheckinReason(id: "custom", label: "skipped habits", sub: "")
+            breatheWait = Self.PASS_BREATHE
+            breatheStartedAt = JS.nowMs
+            setUnlockStep(.breathe, "skipped habits, wait \(breatheWait)s")
+            return
+        }
         setUnlockStep(.reason, "emergency pass")
     }
 

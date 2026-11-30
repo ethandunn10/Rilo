@@ -1776,17 +1776,15 @@ enum FlowCheck {
         var picked = typed; picked.rewardMins = 20; picked.rewardSet = true
         state.setHabits([picked])
         ok("…and keeps the amount they pick", state.habits.list.first?.rewardMins == 20)
-        ok("simpler, general ones to pick too (read, work out, homework…)",
-           state.habitGeneral.contains { $0.name == "read" } && state.habitGeneral.contains { $0.name == "homework" })
         /* rilo's ideas: specific, from what rilo knows */
         let aboutH = state.about
         var hooperH = About(on: [:]); hooperH.tiles = ["sports", "reading"]; hooperH.details = ["sports": ["basketball"]]
         state.about = hooperH
-        ok("rilo's habit ideas use what rilo knows ('shoot 100 shots · 20 min' first)",
-           state.habitSuggestions.first?.name == "shoot 100 shots" && state.habitSuggestions.first?.mins == 20,
+        ok("habit tiles come only from what they picked ('basketball', 'read'), 4 at most",
+           state.habitSuggestions.map(\.name) == ["basketball", "read"],
            "\(state.habitSuggestions.map(\.name))")
-        ok("…and they're specific (no 'read', 'homework', 'work on')",
-           state.habitSuggestions.allSatisfy { $0.name.split(separator: " ").count >= 3 && !JS.test("something|work on|skills", $0.name) })
+        ok("…short: 1-3 words each",
+           state.habitSuggestions.allSatisfy { (1...3).contains($0.name.split(separator: " ").count) })
         state.about = aboutH
         state.strict.on = true
         ok("strict: habits first can't be turned off", !state.setHabitsOn(false) && state.habits.on)

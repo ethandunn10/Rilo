@@ -81,6 +81,8 @@ nonisolated struct HabitDay: Codable, Equatable, Sendable {
     var bonusOpens: Double = 0
     /// habit id → the proof photo's file name (Documents/habit-photos)
     var photos: [String: String] = [:]
+    /// times they skipped their habits with a pass today (the night check-in says so)
+    var skips = 0
 
     init(date: String = "") { self.date = date }
 
@@ -93,6 +95,7 @@ nonisolated struct HabitDay: Codable, Equatable, Sendable {
         bonusMins = try c.decodeIfPresent(Int.self, forKey: .bonusMins) ?? 0
         bonusOpens = try c.decodeIfPresent(Double.self, forKey: .bonusOpens) ?? 0
         photos = try c.decodeIfPresent([String: String].self, forKey: .photos) ?? [:]
+        skips = try c.decodeIfPresent(Int.self, forKey: .skips) ?? 0
     }
 }
 
@@ -102,7 +105,10 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
     var day = HabitDay()
 
     static let MAX = 3
-    static let LENGTHS = [10, 15, 20, 30, 45, 60]
+    static let LENGTHS = [10, 20, 30, 45, 60]
+    /// "custom" minutes stay in here
+    static let MIN_MINS = 1
+    static let MAX_MINS = 180
     /// at most this much earned a day
     static let CAP_MINS = 60
     static let CAP_OPENS: Double = 4
@@ -171,12 +177,6 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
         mins <= 15 ? 0.5 : mins <= 30 ? 1 : 2
     }
 
-    /// the simpler, general ones (next to Rilo's specific ideas)
-    static let GENERAL: [(String, Int)] = [
-        ("read", 20), ("work out", 20), ("practice my instrument", 20), ("homework", 30),
-        ("pray", 10), ("chores", 15), ("go for a walk", 20), ("practice my sport", 30),
-    ]
-
     /// total time's reward, never more than the habit's own minutes
     static func rewardMins(_ h: Habit) -> Int {
         let fit = REWARD_MINS.filter { $0 <= h.mins }
@@ -192,6 +192,24 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
         }
     }
 
+    /// a habit tile for each hobby word they picked in onboarding
+    /// (AboutModel.hobbies): short name + minutes. Not here (gaming,
+    /// friends) = not a habit.
+    static let FROM_HOBBY: [String: (String, Int)] = [
+        "basketball": ("basketball", 20), "soccer": ("soccer", 20), "football": ("football", 20),
+        "golf": ("golf", 20), "baseball": ("baseball", 20), "tennis": ("tennis", 20),
+        "gym": ("gym", 30), "running": ("run", 20), "home workouts": ("workout", 20),
+        "guitar": ("guitar", 20), "piano": ("piano", 20), "singing": ("sing", 20), "making beats": ("make beats", 30),
+        "drawing": ("draw", 20), "painting": ("paint", 20), "photography": ("photos", 20),
+        "filming": ("film", 20), "editing": ("edit", 20), "making videos": ("make a video", 30),
+        "coding": ("code", 30), "lego/models": ("build", 30), "building stuff": ("build", 30),
+        "reading": ("read", 20), "cooking": ("cook", 30), "outside": ("go outside", 20),
+    ]
+    /// …and for the goals they picked
+    static let FROM_GOAL: [String: (String, Int)] = [
+        "better grades": ("homework", 30), "build something": ("build", 30),
+    ]
+
     /// a little picture for the card, from the name
     static func emoji(_ name: String) -> String {
         let n = name.lowercased()
@@ -202,7 +220,8 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
             ("tennis", "🎾"), ("golf", "⛳"), ("\\brun|jog|mile", "🏃"), ("walk|steps", "🚶"),
             ("gym|lift|pushup|push-up|squat|workout|work out", "💪"), ("stretch|yoga", "🧘"),
             ("guitar", "🎸"), ("piano", "🎹"), ("sing|music|song|instrument|drum", "🎵"),
-            ("draw|sketch|paint|art", "🎨"), ("code|coding|app", "💻"), ("homework|study|flash card|math", "📚"),
+            ("draw|sketch|paint|art", "🎨"), ("photo", "📷"), ("film|video", "🎥"), ("\\bedit", "✂️"),
+            ("beats", "🎧"), ("lego|\\bbuild", "🛠️"), ("outside", "🌳"), ("code|coding|app", "💻"), ("homework|study|flash card|math", "📚"),
             ("chore|clean|dishes|laundry|room", "🧹"), ("meditat|breath|calm", "🌿"), ("cook|bake", "🍳"),
         ]
         return map.first { JS.test($0.0, n) }?.1 ?? "✅"

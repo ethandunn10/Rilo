@@ -42,7 +42,9 @@ struct NightCheckInView: View {
     @FocusState var focused: Bool
 
     var questions: [Question] {
-        let base = MockAI.NIGHT_QUESTIONS.map { Question(id: $0.id, ask: $0.ask, sub: nil) }
+        /* they skipped their habits with a pass today: rilo brings it up */
+        let skipped = state.habitSkipsToday > 0 ? "you skipped your habits today. what got in the way?" : nil
+        let base = MockAI.NIGHT_QUESTIONS.map { Question(id: $0.id, ask: $0.ask, sub: $0.id == "today" ? skipped : nil) }
         guard let extra = state.checkinAsk else { return base }
         return base + [Question(id: "ask", ask: extra.ask, sub: extra.sub)]
     }
