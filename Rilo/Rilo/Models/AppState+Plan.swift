@@ -142,9 +142,15 @@ extension AppState {
         let looser = p.dailyMins > rule.dailyMins
         if strict.on && looser { track("plan", "goal up: plan stays (strict)"); return }
         rule.dailyMins = p.dailyMins
-        for a in planApps { rule.opensSettings[a] = suggestedOpens }
+        let next = suggestedOpens
+        for a in planApps {
+            /* strict: an app they'd already tightened past Rilo's number
+               keeps its tighter opens (loosening waits) */
+            let prev = rule.kind == "opens" ? settingOf(a) : (rule.opensSettings[a] ?? next)
+            rule.opensSettings[a] = strict.on && Limits.isLoosening(prev, next) ? prev : next
+        }
         planRule = rule
-        if rule.kind == "opens" { for a in planApps { applySetting(a, suggestedOpens) } }
+        if rule.kind == "opens" { for a in planApps { applySetting(a, rule.opensSettings[a] ?? next) } }
         track("plan", "refit to the goal: \(p.dailyMins)m")
         syncScreenTime(force: true)
     }

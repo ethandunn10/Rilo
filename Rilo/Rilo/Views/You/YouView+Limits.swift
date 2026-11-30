@@ -82,6 +82,8 @@ extension YouView {
     private var limitsCard: some View {
         let limited = state.tracked.filter { state.settingOf($0).mode == .limited }
         let check = state.check
+        /* the over-your-goal warning is about per-app opens: only on open limit */
+        let over = state.planRule.kind == "opens" && check.over
         let pendingCount = state.pending.count
         return Button { state.go(.limits) } label: {
             VStack(alignment: .leading, spacing: 10) {
@@ -104,18 +106,18 @@ extension YouView {
                 }
                 /* the plan check, short form */
                 Text(state.planRule.kind != "opens" ? state.planLine(state.planRule.kind)
-                     : check.over
+                     : over
                      ? "these allow \(Plan.fmtMins(Double(check.allows))) a day, \(Plan.fmtMins(Double(check.by))) over your goal."
                      : "these allow \(Plan.fmtMins(Double(check.allows))) a day. that fits.")
                     .font(.inter(12.5, 600))
                     .webLineHeight(12.5, 1.35)
-                    .foregroundStyle(check.over ? .white : RC.ink2)
+                    .foregroundStyle(over ? .white : RC.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 8)
                     .padding(.horizontal, 11)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(check.over ? RC.ink : Color.rgba(18, 48, 26, 0.06)))
+                        .fill(over ? RC.ink : Color.rgba(18, 48, 26, 0.06)))
                 /* anything waiting out its 24 hours in strict mode */
                 if pendingCount > 0 {
                     Text("\(pendingCount) change\(pendingCount == 1 ? "" : "s") pending")

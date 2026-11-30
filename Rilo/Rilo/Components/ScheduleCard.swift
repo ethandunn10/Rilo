@@ -14,6 +14,13 @@ struct ScheduleCard: View {
     @Binding var school: School
     @Binding var focus: FocusBlock
     var spacing: CGFloat = 10
+    /// strict mode is on: loosening waits, so a window that was on when
+    /// strict was can't be turned off or changed here (turning one ON is
+    /// tightening, always fine)
+    var strictLock = false
+    @State private var lockedBed = false
+    @State private var lockedSchool = false
+    @State private var lockedFocus = false
 
     static let DAY_NAME = ["mon": "monday", "tue": "tuesday", "wed": "wednesday", "thu": "thursday",
                            "fri": "friday", "sat": "saturday", "sun": "sunday"]
@@ -37,17 +44,25 @@ struct ScheduleCard: View {
         VStack(alignment: .leading, spacing: spacing) {
             /* bedtime */
             row("bedtime mode", "rilo sleeps, your apps lock till morning.",
-                on: bedtime.on, label: "bedtime mode") { bedtime.on.toggle() }
+                on: bedtime.on, label: "bedtime mode", locked: lockedBed && bedtime.on) {
+                if lockedBed && bedtime.on { return }
+                bedtime.on.toggle()
+            }
 
             if bedtime.on {
                 window(from: $bedtime.from, to: $bedtime.to)
+                    .disabled(lockedBed)
+                    .opacity(lockedBed ? 0.6 : 1)
             }
 
             divider
 
             /* school */
             row("school mode", "locks your apps at the times you set.",
-                on: school.on, label: "school mode") { school.on.toggle() }
+                on: school.on, label: "school mode", locked: lockedSchool && school.on) {
+                if lockedSchool && school.on { return }
+                school.on.toggle()
+            }
 
             if school.on {
                 VStack(spacing: 8) {
@@ -69,6 +84,8 @@ struct ScheduleCard: View {
                     }
                     window(from: $school.from, to: $school.to)
                 }
+                .disabled(lockedSchool)
+                .opacity(lockedSchool ? 0.6 : 1)
             }
 
             divider
@@ -76,7 +93,8 @@ struct ScheduleCard: View {
             /* focus block: the one you start yourself, right now */
             row("focus block",
                 focus.active() ? "on till \(Addons.fmtClock(focus.until)). apps locked." : "lock your apps for a while, starting now.",
-                on: focus.active(), label: "focus block") {
+                on: focus.active(), label: "focus block", locked: lockedFocus && focus.active()) {
+                if lockedFocus && focus.active() { return }
                 focus = focus.active() ? FocusBlock(on: false, until: "") : FocusBlock.starting(45)
             }
 
@@ -97,6 +115,13 @@ struct ScheduleCard: View {
                 }
             }
 
+            if (lockedBed && bedtime.on) || (lockedSchool && school.on) || (lockedFocus && focus.active()) {
+                Text("strict mode: you can add locks, not take them off.")
+                    .font(.inter(13, 600))
+                    .foregroundStyle(RC.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if bedtime.on || school.on || focus.active() {
                 Text("always-allowed apps and your emergency pass still work"
                      + (bedtime.on ? ", even after \(Addons.fmtClock(bedtime.from))" : "") + ".")
@@ -107,13 +132,19 @@ struct ScheduleCard: View {
         }
         .foregroundStyle(RC.ink)
         .tourTarget(dataTourTarget)
+        /* what was on when strict mode was: those stay put till it's off */
+        .onChange(of: strictLock, initial: true) { _, on in
+            lockedBed = on && bedtime.on
+            lockedSchool = on && school.on
+            lockedFocus = on && focus.active()
+        }
     }
 
     private var divider: some View {
         Rectangle().fill(Color.rgba(18, 48, 26, 0.12)).frame(height: 1)
     }
 
-    private func row(_ title: String, _ sub: String, on: Bool, label: String,
+    private func row(_ title: String, _ sub: String, on: Bool, label: String, locked: Bool = false,
                      tap: @escaping () -> Void) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
@@ -126,6 +157,8 @@ struct ScheduleCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             ScheduleToggle(on: on, label: label, onTap: tap)
+                .opacity(locked ? 0.5 : 1)
+                .accessibilityHint(locked ? "strict mode is on" : "")
         }
     }
 

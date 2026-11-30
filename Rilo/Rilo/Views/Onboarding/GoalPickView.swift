@@ -9,7 +9,9 @@ struct GoalPickView: View {
 
     static let MIN: Double = 0.5
 
-    private var top: Double { max(1, state.time.now > 0 ? state.time.now : 4) }
+    /// capped at 8h: the daily limit can't be set above 8h (setDailyLimit),
+    /// so a 9h pick ("8h+") would make the edit sheet's "+" lower it
+    private var top: Double { min(8, max(1, state.time.now > 0 ? state.time.now : 4)) }
     private var suggested: Double { Self.suggest(top) }
 
     /// about half of their estimate, rounded to 30m, at least 30m
@@ -59,6 +61,13 @@ struct GoalPickView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, WebLayout.bottom(34))
         }
-        .onAppear { goal = min(top, suggested) }
+        .onAppear {
+            /* back here from the next screen: keep the number they picked */
+            if state.navDirection == .back {
+                goal = min(top, max(Self.MIN, (state.time.goal / 0.5).rounded() * 0.5))
+            } else {
+                goal = min(top, suggested)
+            }
+        }
     }
 }

@@ -35,6 +35,9 @@ struct NightCheckInView: View {
     @State var heard = ""
     @State var left = NightCheckInView.SECONDS
     @State var clock: Task<Void, Never>?
+    /// "put it in tomorrow's plan" was tapped (a second tap during the
+    /// slide added every task twice)
+    @State var putIn = false
     @State var speech: SpeechInput = Speech.make(demoLines: NightCheckInView.DEMO_LINES)
     @FocusState var focused: Bool
 
@@ -107,6 +110,8 @@ struct NightCheckInView: View {
             Spacer(minLength: 6)
             if done {
                 Button {
+                    guard !putIn else { return }
+                    putIn = true
                     state.nightCheckInDone(said: said, tasks: tasks)
                 } label: {
                     Text("put it in tomorrow's plan")

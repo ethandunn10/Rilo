@@ -121,7 +121,7 @@ extension AppState {
         guard unlockStep == .unlock else { UnlockLog.add("unlock tap ignored on \(unlockStep)"); return }
         /* a locked app (no opens, daily limit, block time) only has the pass */
         let lock = lockOf(unlockApp)
-        guard !lock.locked && settingOf(unlockApp).mode != .blocked else {
+        guard (!lock.locked || borrowedHalfLeft(unlockApp)) && settingOf(unlockApp).mode != .blocked else {
             UnlockLog.add("unlock tap ignored: locked (\(lock.kind ?? "blocked"))")
             return
         }
@@ -132,11 +132,13 @@ extension AppState {
     static let PASS_BREATHE = 15
 
     /// Rilo gets madder with each pass today (0 = the first one)
-    static func passMood(_ usedToday: Int) -> (mood: String, line: String, shake: Bool) {
+    /// (at bedtime "go outside" makes no sense at midnight: go to sleep)
+    static func passMood(_ usedToday: Int, bedtime: Bool = false) -> (mood: String, line: String, shake: Bool) {
+        let go = bedtime ? "go to sleep" : "go outside"
         switch usedToday {
-        case 0: return ("letdown", "bro. go outside!", false)
-        case 1: return ("angry", "again?? we talked about this. go outside!!!", false)
-        default: return ("angry", "GO OUTSIDE!!!", true)
+        case 0: return ("letdown", "bro. \(go)!", false)
+        case 1: return ("angry", "again?? we talked about this. \(go)!!!", false)
+        default: return ("angry", "\(go.uppercased())!!!", true)
         }
     }
 
@@ -235,7 +237,8 @@ extension AppState {
         }
         /* the time ran out during the breathing (the pool, the opens, a
            window started): no open spent, back to the locked screen */
-        if !unlockIsPass && (lockOf(app).locked || planOpenMinutes(app) <= 0
+        let borrowedHalf = borrowedHalfLeft(app)
+        if !unlockIsPass && ((lockOf(app).locked && !borrowedHalf) || planOpenMinutes(app) <= 0
                              || (settingOf(app).mode == .limited && availOf(app) <= 0)) {
             UnlockLog.add("ran out during the breathing: back to locked")
             setUnlockStep(.unlock, "nothing left to open")
@@ -261,7 +264,8 @@ extension AppState {
         } else {
             /* a full open, or half when only half is left (borrowed) */
             let full = planOpenMinutes(app)
-            minutes = max(0, min(full, lockOf(app).cap ?? full))
+            minutes = borrowedHalf ? Limits.halfOf(settingOf(app).minutes)
+                : max(0, min(full, lockOf(app).cap ?? full))
             countOpen(app)
             startCheckedIn(app, CheckinPick(reason: reason.id, why: reason.label, mins: minutes, length: "full", cost: 1))
         }

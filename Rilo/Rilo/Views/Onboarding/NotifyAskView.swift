@@ -71,7 +71,8 @@ struct NotifyAskView: View {
         track("notifications", "not now")
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.6))
-            state.go(.pickapps)
+            /* they tapped back in the meantime: don't pull them forward */
+            if state.screen == .notifyask { state.go(.pickapps) }
         }
     }
 }

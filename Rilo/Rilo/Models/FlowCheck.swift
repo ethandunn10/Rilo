@@ -1057,6 +1057,8 @@ enum FlowCheck {
         ok("normal: rilo gets madder (bro → again?? → GO OUTSIDE!!!)",
            moods.count == 4 && moods[0].hasPrefix("bro") && moods[1].hasPrefix("again??") && moods[2] == "GO OUTSIDE!!!"
            && AppState.passMood(2).shake && !AppState.passMood(0).shake, "\(moods)")
+        ok("at bedtime rilo says go to sleep, not go outside",
+           AppState.passMood(0, bedtime: true).line == "bro. go to sleep!" && AppState.passMood(2, bedtime: true).line == "GO TO SLEEP!!!")
         ok("home shows the passes used today", state.passesUsedToday == 4)
         let xpBack = state.xp
         state.checkIn(ruleApp, via: "flowcheck"); await settle()

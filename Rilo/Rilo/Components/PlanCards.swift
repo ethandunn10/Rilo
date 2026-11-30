@@ -125,7 +125,12 @@ struct PlanCards: View {
     private func card(_ kind: String, icon: String, title: String) -> some View {
         let on = state.planRule.kind == kind
         let pick = state.recommendedRule == kind
-        return Button { state.applyPlanRule(kind) } label: {
+        return Button {
+            state.applyPlanRule(kind)
+            /* a peeking card tapped: bring it to the middle, so the card on
+               screen is the plan that's on */
+            if page != kind { withAnimation(.easeOut(duration: 0.3)) { page = kind } }
+        } label: {
             VStack(spacing: 6) {
                 Text("rilo's pick")
                     .font(.fredoka(13, 700))
@@ -188,6 +193,8 @@ struct PlanCards: View {
 
     private func edit(_ kind: String) {
         if state.planRule.kind != kind { state.applyPlanRule(kind) }
+        /* strict mode said no to the switch: don't edit a plan they're not on */
+        guard state.planRule.kind == kind else { return }
         /* open limit: the per-app opens screen that's already there */
         if kind == "opens" { onEditOpens(); return }
         editing = kind
@@ -228,7 +235,8 @@ struct PlanCards: View {
                     }
                 } else {
                     ScrollView(showsIndicators: false) {
-                        ScheduleCard(bedtime: $st.bedtime, school: $st.school, focus: $st.focus)
+                        ScheduleCard(bedtime: $st.bedtime, school: $st.school, focus: $st.focus,
+                                     strictLock: state.strict.on && state.onboarded)
                     }
                 }
                 Spacer(minLength: 0)

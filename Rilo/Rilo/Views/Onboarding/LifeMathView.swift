@@ -50,6 +50,7 @@ struct LifeMathView: View {
                             .foregroundStyle(RC.ink2)
                     }
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     YearDots(filled: days)
                         .padding(.top, 4)
                     Text("each dot is a day. orange = on your phone.")

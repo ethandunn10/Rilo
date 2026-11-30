@@ -793,8 +793,27 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
     - AppState+Learn.swift: "...mostly when you need something." -> "...mostly when you need it."
     - GoalStepper.swift (VoiceOver): "daily screen time goal" -> "daily goal for your blocked apps"
 
-- [ ] Click-through test of the whole app
+- [x] Click-through test of the whole app
   done when: you (use subagents per area) went to every page, tapped every button, link, toggle, card, tab, sheet and field in the app (DemoSeed flags + -demoscreentime, iPhone SE + 15 Pro), for each of the 3 plans. Fixed anything broken, stuck, dead, cut off, off-center, wrong number or confusing. One-line list of every fix under this task.
+  did: 3 agents traced every button, toggle, card, sheet and field in code for all 3 plans (this simulator still can't tap by itself), and I launched Home, Plan, You and the unlock screen for each plan on iPhone 17 + SE (screenshots/queue/click/sheet-*.png). Build + FlowCheck all passed. Fixes:
+  - notifications page: tapping back right after "not now" got pulled forward again by a timer. Now it only moves on if you're still there.
+  - limit question: going back from the calendar step reset your number to Rilo's suggestion. Now it keeps yours.
+  - limit question: "8h+" let you pick 9h, but the limit maxes at 8h (then "+" lowered it). Slider now tops at 8h.
+  - plan cards: tapping a card peeking in from the side picked it but didn't scroll to it. Now it scrolls.
+  - your plan page (SE): with a name the title went 2 lines and pushed buttons off the edges. Tighter on small phones.
+  - life math page (SE): the two number lines could get cut off with "…". Now the dots shrink instead.
+  - strict mode: you could turn bedtime/school/focus off or shorten them instantly (that's loosening). Now locked; you can add, not remove.
+  - strict mode: "edit" on another plan opened its editor even though switching was refused. Now it stops.
+  - strict mode: lowering the goal reset apps you'd made tighter back up. Now they stay tighter.
+  - plan tab edit: the trash icon deleted a real Calendar/Reminders event in one tap. Now it asks first.
+  - night check-in: double-tapping "put it in tomorrow's plan" added every task twice. Fixed.
+  - you tab: daily limit / block time plans showed the plan line in the red "over your goal" style. Now only on open limit.
+  - goal stepper: "+" could lower the goal if it was above the max. Never now.
+  - strict borrow: borrowing ½ an open gave you nothing (strict counted ½ as 0 min, then "locked"). Now you get the 7½ minutes.
+  - unlock: text typed in "what would you rather be doing?" showed up in the reason box. Cleared now.
+  - breathing screen (SE): didn't fit, Rilo and "never mind" went off the edges. Smaller ring on small phones.
+  - bedtime lock: Rilo said "bro. go outside!" at midnight. Now "bro. go to sleep!" during bedtime.
+  left for Ethan (decisions, not bugs): in strict mode a goal raise is just refused, never queued for after 24h; "put it in tomorrow's plan" lands on the Plan tab, which only shows today; a 15-min block-time unlock started at 9:55pm isn't cut at a 10:00 bedtime (check on the phone if iOS re-locks at 10); typed "other" hobby can be a 6th pick when the screen says "up to 5"; the editor's "delete" on a calendar item still deletes in Calendar without asking (the footer says so); on SE the onboarding "connect your calendar" page is ~10pt too tall.
 
 - [ ] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, how the blocked-apps limit works now (one line), the life-math formula, the biggest wording changes, what needs Ethan's iPhone ([phone]), what got blocked, and the 3 most important things to test first.

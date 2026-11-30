@@ -17,7 +17,8 @@ extension YouView {
         /* Creator Mode is a pretend Instagram: demo Screen Time only */
         if !state.realScreenTime { creatorCard }
         /* bedtime + school (rilo-addons-test) */
-        ScheduleCard(bedtime: $s.bedtime, school: $s.school, focus: $s.focus)
+        ScheduleCard(bedtime: $s.bedtime, school: $s.school, focus: $s.focus,
+                     strictLock: state.strict.on && state.onboarded)
             .youCard(0.22)
             .tourTarget("you-schedule", radius: 26)
         nightCard.id("night")

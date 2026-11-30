@@ -46,7 +46,10 @@ extension AppState {
         }
 
         let avail = availOf(appName) + charged
-        let full = Limits.sessionCapMins(avail: avail, minutes: setting.minutes, strictOn: strict.on)
+        /* strict mode's borrowed ½ open is half the minutes (strict opens
+           are otherwise whole ones, so ½ left would be 0 min) */
+        let full = borrowedHalfLeft(appName) ? Limits.halfOf(setting.minutes)
+            : Limits.sessionCapMins(avail: avail, minutes: setting.minutes, strictOn: strict.on)
         /* one session never runs past one whole open */
         let cap = min(wanted ?? full, full) - carried
 
@@ -87,6 +90,14 @@ extension AppState {
         track("borrow", "\(appName): ½ open off tomorrow · \((why?.isEmpty == false) ? why! : "no reason given")")
         /* the half open is theirs now — straight to the check-in */
         if thenCheckIn { go(.whyopen) }
+    }
+
+    /// Strict mode, after borrowing ½ an open off tomorrow: only that half
+    /// is left, and strict needs a whole open, so the app reads as locked
+    /// ("halfstranded"). The borrowed half is still theirs to use, as half
+    /// the minutes (it used to be eaten: borrow, breathe, then "locked").
+    func borrowedHalfLeft(_ app: String) -> Bool {
+        strict.on && day.borrowed?.app == app && lockOf(app).kind == "halfstranded"
     }
 
     func finishSession(_ appName: String, minutesUsed: Double, goHome: Bool = true) {

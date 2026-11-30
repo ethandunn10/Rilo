@@ -20,6 +20,8 @@ struct PlanView: View {
         ? PlanItem(title: "", start: TodayItem.hhmm(Date().addingTimeInterval(3600))) : nil
     /// a calendar event / reminder open in the editor (changed in place)
     @State private var editingOutside: TodayItem? = nil
+    /// the trash on a calendar event / reminder: it's deleted THERE, so ask
+    @State private var confirmOutside: TodayItem? = nil
     @State private var tell = ""
     @State private var thinking = false
     @State private var reply: String? = nil
@@ -62,6 +64,12 @@ struct PlanView: View {
                            isNew: false, outside: item)
                 .keyboardSafe()
                 .presentationDetents([.medium, .large])
+        }
+        .confirmationDialog(confirmOutside.map { "\($0.title) is in \($0.source == .calendar ? "your calendar" : "your reminders"). delete it there too?" } ?? "",
+                            isPresented: Binding(get: { confirmOutside != nil }, set: { if !$0 { confirmOutside = nil } }),
+                            titleVisibility: .visible, presenting: confirmOutside) { item in
+            Button("delete", role: .destructive) { state.deleteOutsideItem(item); confirmOutside = nil }
+            Button("Cancel", role: .cancel) { confirmOutside = nil }
         }
         /* back from the Calendar app: what changed there shows here */
         .onChange(of: scenePhase) { _, p in
@@ -152,7 +160,7 @@ struct PlanView: View {
                 .accessibilityLabel(Self.sourceName(item.source))
             if editing {
                 Button {
-                    if item.source == .mine { state.deletePlanItem(item.id) } else { state.deleteOutsideItem(item) }
+                    if item.source == .mine { state.deletePlanItem(item.id) } else { confirmOutside = item }
                 } label: {
                     Image(systemName: "trash").font(.system(size: 15, weight: .semibold)).foregroundStyle(RC.ink)
                         .frame(width: 36, height: 36)

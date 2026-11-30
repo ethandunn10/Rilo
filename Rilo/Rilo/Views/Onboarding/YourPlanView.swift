@@ -16,7 +16,7 @@ struct YourPlanView: View {
         GeometryReader { geo in
         ZStack {
             SkyView(hills: .low).ignoresSafeArea()
-            VStack(spacing: 14) {
+            VStack(spacing: geo.size.height < 700 ? 10 : 14) {
                 BackButton { state.goTo(.aboutyou, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 22)
@@ -24,7 +24,7 @@ struct YourPlanView: View {
                    card, the dots and "let's do it" all fit */
                 RiloView(skin: AppState.OG_SKIN, mood: "proud", size: geo.size.height < 700 ? 76 : 110, talks: true)
                 Text(name.isEmpty ? "here's what i'd do." : "\(name), here's what i'd do.")
-                    .font(.fredoka(28, 700))
+                    .font(.fredoka(geo.size.height < 700 ? 24 : 28, 700))
                     .foregroundStyle(RC.ink)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

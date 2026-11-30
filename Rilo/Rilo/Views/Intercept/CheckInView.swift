@@ -87,9 +87,10 @@ struct CheckInView: View {
     private func unlockStep(_ app: String) -> some View {
         let lock = state.lockOf(app)
         let setting = state.settingOf(app)
-        let stuck = lock.locked || setting.mode == .blocked
+        /* (strict, borrowed ½ open: that half is still theirs to unlock) */
+        let stuck = (lock.locked && !state.borrowedHalfLeft(app)) || setting.mode == .blocked
 
-        let mad = AppState.passMood(state.passesUsedToday)
+        let mad = AppState.passMood(state.passesUsedToday, bedtime: lock.kind == "bedtime")
         RiloView(skin: state.chosenRilo, mood: stuck ? mad.mood : "coach", size: stuck ? 160 : 190, talks: true)
             .modifier(Shake(on: stuck && mad.shake && !reduce))
         AppPill(app: app)
@@ -120,7 +121,7 @@ struct CheckInView: View {
     @ViewBuilder
     private func stuckPart(_ app: String, _ lock: LockInfo) -> some View {
         let used = state.passesUsedToday
-        let mad = AppState.passMood(used)
+        let mad = AppState.passMood(used, bedtime: lock.kind == "bedtime")
         let mins = Int(state.passMinutes(app).rounded(.down))
         let half = state.passMinutes(app).truncatingRemainder(dividingBy: 1) >= 0.5 ? "½" : ""
         if lock.passable && state.passesLeft > 0 {
@@ -207,7 +208,11 @@ struct CheckInView: View {
                     .accessibilityLabel("add")
                 }
             }
-            textButton("i still need it", action: tap("i still need it") { state.insteadStillNeed() })
+            textButton("i still need it", action: tap("i still need it") {
+                /* a hobby typed but not sent shouldn't land in the reason box */
+                typed = ""
+                state.insteadStillNeed()
+            })
         }
     }
 
@@ -269,6 +274,8 @@ struct CheckInView: View {
         let start = Date(timeIntervalSince1970: state.breatheStartedAt / 1000)
         /* a short wait is one breath; longer ones are 4s in, 4s out */
         let period = wait <= Limits.WAIT_NORMAL ? Double(wait) : 8
+        /* iPhone SE (667pt): a 300pt ring pushed Rilo and "never mind" off the screen */
+        let ring: CGFloat = WebLayout.hasHomeButton ? 250 : 300
         return TimelineView(.animation(paused: reduce)) { ctx in
             let t = max(0, ctx.date.timeIntervalSince(start))
             let p = t.truncatingRemainder(dividingBy: period) / period
@@ -283,11 +290,11 @@ struct CheckInView: View {
                 ZStack {
                     Circle()
                         .fill(RC.green.opacity(0.35))
-                        .frame(width: 300, height: 300)
+                        .frame(width: ring, height: ring)
                         .scaleEffect(reduce ? 0.8 : 0.45 + 0.55 * k)
                     Circle()
                         .fill(RC.greenDeep)
-                        .frame(width: 150, height: 150)
+                        .frame(width: ring / 2, height: ring / 2)
                         .scaleEffect(reduce ? 1 : 0.7 + 0.3 * k)
                     Text("\(secondsLeft)")
                         .font(.fredoka(52, 700))
@@ -295,7 +302,7 @@ struct CheckInView: View {
                         .foregroundStyle(.white)
                         .contentTransition(.numericText())
                 }
-                .frame(width: 300, height: 300)
+                .frame(width: ring, height: ring)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(secondsLeft) seconds left")
                 title(breathingIn ? "breathe in" : "breathe out")
