@@ -146,6 +146,6 @@ private struct CheckInPill: View {
         }
         .buttonStyle(.tap(0.94))
         .accessibilityLabel("check in with rilo")
-        .accessibilityHint("how today went, then tomorrow gets planned")
+        .accessibilityHint("tell rilo how today went")
     }
 }

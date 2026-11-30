@@ -118,8 +118,8 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
     static func subtitle(rules: SharedRules, rule: SharedApp?, kicked: Bool, notifications: Bool) -> String {
         if let kind = rules.scheduleKind ?? rule?.lockKind,
            ["bedtime", "school", "focus"].contains(kind) {
-            let what = kind == "focus" ? "focus block" : kind == "school" ? "school hours" : "bedtime"
-            let until = rules.scheduleKind != nil ? " till \(fmtClock(rules.scheduleUntil))" : ""
+            let what = kind == "focus" ? "focus time" : kind == "school" ? "school hours" : "bedtime"
+            let until = rules.scheduleKind != nil ? ". locked till \(fmtClock(rules.scheduleUntil))" : ""
             return "\(what)\(until). open rilo"
         }
         if rule?.mode == "blocked" || rule?.lockKind == "blocked" { return "blocked today. open rilo" }

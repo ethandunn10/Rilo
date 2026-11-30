@@ -80,7 +80,7 @@ struct RiloWidgetView: View {
                 HStack(spacing: 14) {
                     face.resizable().scaledToFit().frame(width: 110, height: 110)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.snap.note.isEmpty ? "open rilo to set a goal." : entry.snap.note)
+                        Text(entry.snap.note.isEmpty ? "open rilo to set your limit." : entry.snap.note)
                             .font(.system(size: 17, weight: .bold, design: .rounded))
                             .foregroundStyle(ink)
                             .fixedSize(horizontal: false, vertical: true)

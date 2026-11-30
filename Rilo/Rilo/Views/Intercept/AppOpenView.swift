@@ -92,13 +92,13 @@ struct AppOpenView: View {
     private func costNote(spent: Double) -> String {
         let session = state.session
         if session.kind == "pass" { return "your emergency pass. \(WhyOpenView.mins(session.cap)), no opens spent." }
-        if session.kind == "daily" { return "this counts down your daily limit. relock early and the rest stays yours." }
+        if session.kind == "daily" { return "this uses your daily limit. relock early to save the rest." }
         if session.kind == "free" { return "\(session.minutes) min, then it locks again." }
-        if session.kind == "always" { return "always allowed. this one never costs you anything." }
+        if session.kind == "always" { return "always allowed. this one's free." }
         let half = Limits.halfOf(session.minutes)
         let run = session.carried + spent
         return run <= half
-            ? "still half an open — leave before \(JS.num(half)) min and it stays that way."
+            ? "leave before \(JS.num(half)) min and it only costs half an open."
             : "this one costs a whole open."
     }
 

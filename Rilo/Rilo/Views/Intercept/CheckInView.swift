@@ -387,20 +387,20 @@ struct CheckInView: View {
     /// when a locked app opens again
     static func stuckLine(_ lock: LockInfo) -> String {
         switch lock.kind {
-        case "bedtime", "school", "focus": return "it opens again at \(Addons.fmtClock(lock.until))."
-        case "dailylimit": return "your daily limit resets at midnight."
-        case "blocked": return "it stays blocked."
-        default: return "fresh opens at midnight."
+        case "bedtime", "school", "focus": return "locked till \(Addons.fmtClock(lock.until))."
+        case "dailylimit": return "it resets at midnight."
+        case "blocked": return "it stays locked today."
+        default: return "new opens at midnight."
         }
     }
 
     static func stuckTitle(_ lock: LockInfo) -> String {
         switch lock.kind {
-        case "bedtime": return "it's bedtime. it's locked."
-        case "school": return "school hours. it's locked."
-        case "focus": return "focus block. it's locked."
+        case "bedtime": return "it's bedtime."
+        case "school": return "school hours."
+        case "focus": return "focus time."
         case "blocked": return "this one's blocked."
-        case "dailylimit": return "that's your time for today."
+        case "dailylimit": return "your apps' time is up today."
         default: return "you're out of opens today."
         }
     }

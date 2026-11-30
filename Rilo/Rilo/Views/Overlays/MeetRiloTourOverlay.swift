@@ -28,11 +28,11 @@ struct MeetRiloTourOverlay: View {
     /// shielded with a few opens a day and Rilo's countdown each time.
     static let STEPS: [Step] = [
         Step(screen: .home, target: "home-apps",
-             title: "these are your apps, and what's left on each. when one's locked, just open rilo.", mood: "coach"),
+             title: "your blocked apps and what's left today. when they lock, open rilo.", mood: "coach"),
         Step(screen: .home, target: "next", title: "and something to do instead of scrolling.", mood: "proud"),
         Step(screen: .home, target: "home-talk", title: "tap me any time to talk.", mood: "wave"),
         Step(screen: .progress, target: "progress-level", title: "every day under your goal earns xp.", mood: "proud"),
-        Step(screen: .pickrilo, target: "skins", title: "level up and you unlock a new me.", mood: "wave"),
+        Step(screen: .pickrilo, target: "skins", title: "level up to unlock a new me.", mood: "wave"),
     ]
 
     /// DEBUG -tourstep n: start on that step (screenshots)
@@ -142,7 +142,7 @@ struct MeetRiloTourOverlay: View {
                 }
                 .buttonStyle(.tap(0.94))
                 .accessibilityLabel("tap rilo")
-                Text(slide.ask ? "Do you post a lot?" : slide.title)
+                Text(slide.ask ? "do you post a lot?" : slide.title)
                     .font(.fredoka(15.5, 600))
                     .webLineHeight(15.5, 1.25)
                     .fixedSize(horizontal: false, vertical: true)

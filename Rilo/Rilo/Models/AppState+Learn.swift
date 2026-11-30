@@ -231,7 +231,7 @@ extension AppState {
         let why: String
         switch p.reason {
         case "bored", "i'm bored": why = "when you're bored"
-        case "need it": why = "when you need something"
+        case "need it": why = "when you need it"
         case "a break": why = "for a break"
         case "something", "something else", "no reason given": why = "for different reasons"
         default: why = "for \(p.reason)"

@@ -251,7 +251,7 @@ struct PlanCards: View {
                 .overlay(Circle().strokeBorder(RC.line, lineWidth: 2))
         }
         .buttonStyle(.tap)
-        .accessibilityLabel(label == "+" ? "15 minutes more" : "15 minutes less")
+        .accessibilityLabel(label == "+" ? "add 15 minutes" : "take away 15 minutes")
     }
 
 }

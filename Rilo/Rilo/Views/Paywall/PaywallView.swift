@@ -92,8 +92,8 @@ struct PaywallView: View {
             .disabled(buying)
 
             Text(note ?? (free ? "you can upgrade any time from the you tab."
-                      : trial ? "free for 7 days, then it bills. cancel whenever."
-                              : "it bills today. cancel whenever."))
+                      : trial ? "free for 7 days, then you pay. cancel any time."
+                              : "you pay today. cancel any time."))
                 .font(.inter(12, 600))
                 .foregroundStyle(.white)
                 .opacity(0.85)
@@ -185,7 +185,7 @@ struct PaywallView: View {
             case .cancelled:
                 break
             case .pending:
-                note = "waiting on a yes. pro turns on as soon as it goes through."
+                note = "waiting on approval. pro turns on once it goes through."
             #if DEBUG
             case .failed where FeatureFlags.TESTERS_UNLOCK_ALL:
                 /* DEBUG tester build only: Rilo Pro may not be on sale yet

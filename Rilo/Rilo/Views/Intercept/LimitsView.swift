@@ -32,7 +32,7 @@ struct LimitsView: View {
                         header
 
                         if order.isEmpty {
-                            Text("no apps yet. pick some on the you tab and they’ll show up here.")
+                            Text("no apps yet. pick some on the you tab.")
                                 .font(.inter(14, 600))
                                 .foregroundStyle(RC.ink2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,7 +105,7 @@ struct LimitsView: View {
                     .accessibilityAddTraits(.isHeader)
                     .font(.fredoka(30, 700))
                 if state.strict.on {
-                    Text("strict mode. loosening anything takes 24 hours.")
+                    Text("strict mode. easing up takes 24 hours.")
                         .font(.inter(14, 600))
                         .foregroundStyle(RC.ink2)
                 }

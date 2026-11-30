@@ -7,10 +7,10 @@ extension PaywallView {
 
     static let PERKS: [Perk] = [
         Perk(title: "unlimited apps", sub: "free covers 3"),
-        Perk(title: "strict mode", sub: "no half opens, 24 hours to loosen anything"),
-        Perk(title: "where your time goes", sub: "the per-app breakdown and your trends"),
+        Perk(title: "strict mode", sub: "no half opens, and 24 hours to loosen a limit"),
+        Perk(title: "where your time goes", sub: "time per app, and your trends"),
         Perk(title: "the weekly step-down", sub: "one thing tightens each week"),
-        Perk(title: "rilo checks in every night", sub: "thirty seconds before bed, and tomorrow is planned"),
+        Perk(title: "rilo checks in every night", sub: "30 seconds before bed to plan tomorrow"),
         Perk(title: "all 23 rilos and every theme", sub: "a new one every level"),
         Perk(title: "buddy mode", sub: "a friend sees your mood and streak, never your numbers"),
     ].filter { FeatureFlags.BUDDIES || $0.title != "buddy mode" }
@@ -19,11 +19,11 @@ extension PaywallView {
     /* Exactly what the free tier does. The limit system itself is not behind
        the paywall. Pro is more apps and more depth. */
     static let FREE_BITS: [String] = [
-        "helps with up to 3 apps",
-        "opens in halves, with the wait and the \"what are you opening this for?\"",
+        "locks up to 3 apps",
+        "a short wait and a \"what for?\" before each open",
         "rilo's plan, and something to do instead",
-        "your daily goal, your streak and your screen-time number",
-        "rilo's moods, and a word from him when you go around a limit",
+        "your limits, your streak and your screen time",
+        "rilo's moods, and a word from him when you skip a limit",
         "1 emergency pass a day",
         "original rilo and the grass theme",
     ]

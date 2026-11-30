@@ -40,7 +40,7 @@ struct WelcomeView: View {
                             .webLineHeight(44, 1.02)
                             .foregroundStyle(RC.ink)
                             .multilineTextAlignment(.center)
-                        Text("your screen-time buddy. i don't just block your apps, i help you figure out what to do instead.")
+                        Text("your screen-time buddy. i lock your apps and help you find something better to do.")
                             .font(.inter(17, 600))
                             .webLineHeight(17, 1.45)
                             .foregroundStyle(RC.body)

@@ -152,7 +152,7 @@ nonisolated enum MockAI {
 
             if share >= BIG_SHARE && !tiedToSomething {
                 settings[app] = AppSetting(mode: .limited, opens: 2, minutes: minutesFor(app, pct))
-                why[app] = "\(pct)% of your screen time. two short goes a day."
+                why[app] = "\(pct)% of your time on these. two short opens a day."
                 continue
             }
             if share >= MID_SHARE || isPostingApp {
@@ -160,14 +160,14 @@ nonisolated enum MockAI {
                 let mins = isPostingApp ? max(20, minutesFor(app, pct)) : minutesFor(app, pct)
                 settings[app] = AppSetting(mode: .limited, opens: opens, minutes: mins)
                 why[app] = isPostingApp
-                    ? "you post here, so this is work. \(JS.num(opens)) goes of \(mins) min — long enough to film, edit and put it up."
+                    ? "you post here, so it's work. \(JS.num(opens)) opens of \(mins) min, enough to film and post."
                     : tiedToSomething
-                        ? "you said you want to grow this, so you keep three goes a day."
-                        : "\(pct)% of your day. three goes, then it's done."
+                        ? "you want to grow this, so you get three opens a day."
+                        : "\(pct)% of your time on these. three opens, then done."
                 continue
             }
             settings[app] = AppSetting(mode: .free, opens: 3, minutes: 15)
-            why[app] = "barely a blip. it counts toward your day, nothing more."
+            why[app] = "you barely use it. no limit, it just counts toward your day."
         }
 
         let busy = calendar.first { $0.kind == "test" || $0.kind == "practice" }
@@ -202,7 +202,7 @@ nonisolated enum MockAI {
                 s.opens = 0.5
             } else {
                 s.mode = .blocked
-                why[worst] = "there was no version of this that fit your goal. blocked."
+                why[worst] = "nothing smaller fit your goal, so it's blocked."
                 if let i = limitedOrder.firstIndex(of: worst) { limitedOrder.remove(at: i) }
             }
             settings[worst] = s
@@ -218,8 +218,8 @@ nonisolated enum MockAI {
         if let g = goals.first { lead.append("you said \(g). this is the part you control.") }
         if posts {
             lead.append(creator == "yes"
-                ? "you post all the time, so i left the apps you publish to longer. that's work, not scrolling."
-                : "you post sometimes, so you get a proper sitting on those — just not an unlimited one.")
+                ? "you post a lot, so your posting apps get longer opens. that's work, not scrolling."
+                : "you post sometimes, so those apps get longer opens. just not unlimited.")
         }
         if let busy { lead.append(busy.why) }
         if checkins.count >= 3, let top = checkins.last {

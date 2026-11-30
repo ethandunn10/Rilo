@@ -5,7 +5,7 @@ import SwiftUI
 struct GoalStepper: View {
     let time: TimeGoal
     let setTime: (TimeGoal) -> Void
-    var label = "daily screen time goal"
+    var label = "daily goal for your blocked apps"
     var floor: Double = 0.5
 
     static let MAX: Double = 10

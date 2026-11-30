@@ -57,11 +57,11 @@ struct ProgressWeekCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if !kept.isEmpty {
                 let onTime = kept.filter { $0.over != true }.count
-                note("check-ins: \(onTime) of \(kept.count) stayed inside the time you asked for.")
+                note("check-ins: \(onTime) of \(kept.count) done on time.")
             }
 
             Button { state.go(.sharecard) } label: {
-                Text("your week, as a card")
+                Text("share your week")
                     .font(.fredoka(14, 600))
                     .foregroundStyle(RC.ink)
                     .padding(.horizontal, 14 + 2)
@@ -104,7 +104,7 @@ struct ProgressWeekCard: View {
             .frame(height: 120, alignment: .bottom)
             .tourTarget("progress-week")
 
-            Text("\(color.name) bars came in under \(Plan.fmtMins(Double(state.appsGoalMins))) on your apps (your daily number)")
+            Text("\(color.name) bars = days under \(Plan.fmtMins(Double(state.appsGoalMins))) on your blocked apps")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink3)
                 .fixedSize(horizontal: false, vertical: true)

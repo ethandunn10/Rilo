@@ -72,7 +72,7 @@ struct NightTimeView: View {
                 .webLineHeight(27, 1.15)
                 .multilineTextAlignment(.center)
 
-            Text("thirty seconds before bed. how today went, what's on tomorrow. i'll have your plan ready when you wake up.")
+            Text("30 seconds before bed: how today went, what's on tomorrow. your plan's ready when you wake up.")
                 .font(.inter(14.5, 600))
                 .webLineHeight(14.5, 1.4)
                 .multilineTextAlignment(.center)
@@ -117,7 +117,7 @@ struct NightTimeView: View {
                 .buttonStyle(.tap(0.94))
             }
 
-            Text("you can check in any time from the home screen, and change this whenever you like.")
+            Text("you can check in anytime from home, and change this later.")
                 .font(.inter(12, 600))
                 .opacity(0.7)
                 .multilineTextAlignment(.center)

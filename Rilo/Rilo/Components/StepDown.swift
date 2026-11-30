@@ -45,7 +45,7 @@ struct StepDownCard: View {
                 Text("no more stepping down")
                     .accessibilityAddTraits(.isHeader)
                     .font(.fredoka(18, 600))
-                Text("your limits fit your goal and you\u{2019}re hitting it. this is the plan now.")
+                Text("your limits fit your goal and you\u{2019}re hitting it. this is your plan now.")
                     .font(.inter(13, 600))
                     .foregroundStyle(RC.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -75,8 +75,8 @@ struct StepDownCard: View {
 
             // strict mode: it lands either way, so say that plainly
             Text(strictOn
-                 ? "strict mode, so this happens by itself. you can move it to another app, and skipping it waits 24 hours."
-                 : "one thing a week. accept it, skip it, or move it somewhere else.")
+                 ? "strict mode is on, so this happens by itself. you can move it to another app. skipping takes 24 hours."
+                 : "one small step a week. accept it, skip it, or pick another app.")
                 .font(.inter(12.5, 600))
                 .foregroundStyle(RC.ink2)
                 .webLineHeight(12.5, 1.35)
@@ -84,7 +84,7 @@ struct StepDownCard: View {
 
             // skipped in strict mode, waiting out the 24 hours
             if let skipAt {
-                Text("skip pending · it stops in \(Limits.countdownText(skipAt))")
+                Text("skipping in \(Limits.countdownText(skipAt))")
                     .font(.fredoka(13.5, 600))
                     .foregroundStyle(.white)
                     .padding(.vertical, 8)
@@ -106,7 +106,7 @@ struct StepDownCard: View {
 
             // swap which app gets tightened: allowed in both modes
             if !swappable.isEmpty {
-                Text("tighten something else instead")
+                Text("tighten another app instead")
                     .font(.inter(12, 700))
                     .foregroundStyle(RC.ink2)
                     .padding(.top, 2)

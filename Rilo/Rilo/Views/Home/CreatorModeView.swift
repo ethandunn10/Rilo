@@ -88,7 +88,7 @@ struct CreatorModeView: View {
                     .accessibilityAddTraits(.isHeader)
                     .font(.fredoka(24, 700))
                     .padding(.vertical, 20)
-                Text("focused instagram sessions for posting a video or doing research, with creator time kept separate from your daily goal.")
+                Text("instagram time just for posting or research. it doesn\u{2019}t count toward your daily limit.")
                     .font(.inter(16, 500))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 16)
@@ -110,7 +110,7 @@ struct CreatorModeView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("today: \(JS.num(state.creatorTodayMinutes)) creator minutes")
                     .font(.fredoka(18, 600))
-                Text("counted separately from your daily goal")
+                Text("doesn\u{2019}t count toward your daily limit")
                     .font(.inter(12, 500))
                     .foregroundStyle(RC.ink3)
             }
@@ -144,7 +144,7 @@ struct CreatorModeView: View {
             Button(action: start) { primaryLabel("go on instagram") }
                 .buttonStyle(.tap(0.94))
 
-            Text("this demo simulates instagram. on iphone, rilo can limit the whole app; it can\u{2019}t see reels or pop up over that screen.")
+            Text("just a demo. rilo can lock all of instagram, but can\u{2019}t see reels or pop up inside it.")
                 .font(.inter(12, 600))
                 .webLineHeight(12, 1.4)
                 .foregroundStyle(Color(hex: "#5A7A64"))

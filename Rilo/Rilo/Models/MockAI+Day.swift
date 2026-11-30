@@ -92,7 +92,7 @@ extension MockAI {
             options.append(PushBackOption(id: "hobby", label: hobby, sub: "the thing you said you wanted time for"))
         }
         if let goal = goals.first, options.count < 3 {
-            options.append(PushBackOption(id: "goal", label: "ten minutes on \(goal)", sub: "you said that's the plan"))
+            options.append(PushBackOption(id: "goal", label: "ten minutes on \(goal)", sub: "you said it's your goal"))
         }
         options.append(PushBackOption(id: "break", label: "just put it down", sub: "no task. still counts."))
 
@@ -100,13 +100,13 @@ extension MockAI {
         if reason == "bored" {
             lead = upcoming != nil ? "bored? \(upcoming!.title) is on your plan."
                 : hobby != nil ? "bored? you said you never get time for \(hobby!)."
-                : "bored is the one i can actually help with."
+                : "bored? i can help with that."
         } else if reason == "messages" {
             lead = "messages, sure. that's thirty seconds, not \(Apps.name(app))."
         } else if reason == "something" {
             lead = "one thing, then out. you know how that usually goes."
         } else {
-            lead = upcoming != nil ? "before you do — \(upcoming!.title) is on your plan." : "before you do."
+            lead = upcoming != nil ? "wait, \(upcoming!.title) is on your plan." : "one sec first."
         }
         return PushBack(lead: lead, options: options)
     }
@@ -215,7 +215,7 @@ extension MockAI {
                 let i = DAY_ORDER.firstIndex(of: e.day) ?? -1
                 let before = DAY_ORDER[((i + 6) % 7 + 7) % 7]
                 out.append(CalendarPlanItem(day: before, from: "19:00", to: "21:00",
-                    why: "you've got \(e.title) \(DAY_NAME[e.day] ?? ""). heads up: maybe keep \(first) off 7–9 \(DAY_NAME[before] ?? "").",
+                    why: "you've got \(e.title) \(DAY_NAME[e.day] ?? ""). maybe keep \(first) off 7–9 \(DAY_NAME[before] ?? "").",
                     kind: "test"))
             } else if e.kind == "practice" || e.kind == "work" {
                 out.append(CalendarPlanItem(day: e.day, from: e.at, to: "",

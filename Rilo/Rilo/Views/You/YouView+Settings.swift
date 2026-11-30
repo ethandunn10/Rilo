@@ -10,7 +10,7 @@ extension YouView {
         AboutYouSettingsRow()
             .id("about")
 
-        YouSection(title: "your apps with rilo")
+        YouSection(title: "your apps")
         appsCard
 
         YouSection(title: "when rilo steps in")
@@ -72,7 +72,7 @@ extension YouView {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("creator mode").font(.fredoka(19, 600))
                         .accessibilityAddTraits(.isHeader)
-                    Text("posting isn't scrolling. turn it on for a home button that times posting or research on its own.")
+                    Text("posting isn't scrolling. turn it on for a home button that times posting and research separately.")
                         .font(.inter(12, 600))
                         .webLineHeight(12, 1.35)
                         .foregroundStyle(RC.ink3)
@@ -157,7 +157,7 @@ extension YouView {
             .youCard(0.225)
         } else {
             ProLock(title: "nightly check-in",
-                    sub: "thirty seconds before bed, and tomorrow is planned for you.",
+                    sub: "30 seconds before bed, and tomorrow gets planned for you.",
                     padding: EdgeInsets(top: 18, leading: 18, bottom: 18, trailing: 18),
                     radius: 26) { state.go(.upgrade) }
                 .rise(0.225, distance: 14, duration: 0.4)

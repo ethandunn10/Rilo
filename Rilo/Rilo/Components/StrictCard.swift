@@ -112,8 +112,8 @@ struct StrictCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("strict mode").font(.fredoka(19, 600))
                     .accessibilityAddTraits(.isHeader)
-                Text(state.planRule.kind == "opens" ? "no half opens, one pass a day, 24 hours to loosen anything."
-                     : "one pass a day, 24 hours to loosen anything.")
+                Text(state.planRule.kind == "opens" ? "no half opens. one pass a day. loosening takes 24 hours."
+                     : "one pass a day. loosening takes 24 hours.")
                     .font(.inter(13, 600))
                     .foregroundStyle(RC.ink2)
             }
@@ -144,10 +144,10 @@ struct StrictCard: View {
             HStack(spacing: 10) {
                 RiloView(skin: skin, mood: "curious", size: 56, talks: true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("get through 24 hours first?")
+                    Text("wait 24 hours first?")
                         .font(.fredoka(17, 600))
                         .webLineHeight(17, 1.25)
-                    Text("waiting it out is the one that works — one more day, then it switches itself off, and you can cancel any time. or turn it off now. up to you.")
+                    Text("wait a day and it turns off by itself. you can cancel any time. or turn it off now. up to you.")
                         .font(.inter(12.5, 600))
                         .webLineHeight(12.5, 1.35)
                         .foregroundStyle(Color(hex: "#C9E6CE"))
@@ -192,14 +192,14 @@ struct StrictCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("strict mode turns off in \(Self.leftText(endingAt))")
                     .font(.fredoka(15, 600))
-                Text("pending · tomorrow at \(Self.endsAtText(endingAt))")
+                Text("turns off tomorrow at \(Self.endsAtText(endingAt))")
                     .font(.inter(12, 600))
                     .foregroundStyle(RC.ink2)
                 Button {
                     confirmOff = false
                     onKeepOn()
                 } label: {
-                    Text("cancel, keep it on")
+                    Text("keep it on")
                         .font(.fredoka(14, 600))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14 + 2)
@@ -251,8 +251,8 @@ struct StrictCard: View {
             /* (no "when?": strict is all day. the school / after-10pm
                choice was saved but never changed anything, so it's gone) */
             Text(days == 0
-                 ? "no end date — it stays on until you turn it off, and that takes 24 hours."
-                 : "this starts the second you tap. turning it back off takes 24 hours.")
+                 ? "no end date. it stays on till you turn it off, which takes 24 hours."
+                 : "starts the second you tap. turning it off takes 24 hours.")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink2)
             Button {
@@ -312,10 +312,10 @@ struct StrictBundleTable: View {
     let on: Bool
 
     private static let BUNDLE: [(what: String, normal: String, strict: String)] = [
-        ("opens", "count in halves", "every session costs a whole one"),
+        ("opens", "count in halves", "always a whole one"),
         ("loosening a limit", "asks first", "takes 24 hours"),
         ("emergency passes", "as many as you need", "one a day (or borrow ½ open)"),
-        ("the wait before an app opens", "about \(Limits.WAIT_NORMAL) seconds", "about \(Limits.WAIT_STRICT) seconds"),
+        ("wait before an app opens", "about \(Limits.WAIT_NORMAL) seconds", "about \(Limits.WAIT_STRICT) seconds"),
     ]
     private static let faded = Color.rgba(61, 90, 70, 0.55)
 
@@ -342,7 +342,7 @@ struct StrictBundleTable: View {
                     .overlay(alignment: .bottom) { Rectangle().fill(Color.rgba(18, 48, 26, 0.07)).frame(height: 1) }
             }
 
-            Text("your emergency pass works in both. making a limit stricter is instant in both.")
+            Text("your emergency pass works in both. tightening a limit is always instant.")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink2)
                 .padding(.top, 7)

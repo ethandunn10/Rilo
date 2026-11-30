@@ -35,7 +35,7 @@ struct PermissionView: View {
                         RiloView(skin: AppState.OG_SKIN, mood: denied ? "letdown" : "coach",
                                  size: 190, talks: true)
                         Text(denied
-                             ? (real ? "i need screen time to put limits on your apps. it stays on your phone."
+                             ? (real ? "i can't lock your apps without screen time. it all stays on your phone."
                                      : "no problem. i'll go off your hours and your goal instead.")
                              : (real ? "i need screen time to lock the apps you pick."
                                      : "i need to see where your time goes to build your plan."))
@@ -119,7 +119,7 @@ struct PermissionView: View {
                     outlineButton("try again") { asking = false; ask() }
                 }
             } else if denied {
-                Text(real ? "screen time isn't on for rilo yet. it's how rilo locks your apps."
+                Text(real ? "screen time is still off. try again, or turn it on in settings."
                           : "no screen time yet.")
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.ink)

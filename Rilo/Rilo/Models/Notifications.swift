@@ -32,7 +32,7 @@ final class RiloNotifications: NSObject, UNUserNotificationCenterDelegate {
     nonisolated static let checkinTitle = "check in with rilo"          // Plan tab's check-in row
     nonisolated static let checkinBody = "how'd today go?"              // NightCheckIn's first question
     nonisolated static let bedtimeTitle = "bedtime mode"                 // You tab / ScheduleCard
-    nonisolated static let bedtimeBody = "rilo’s asleep. so should you be."   // Addons.moodNote, asleep
+    nonisolated static let bedtimeBody = "rilo’s asleep. you should be too."   // Addons.moodNote, asleep
 
     private var center: UNUserNotificationCenter { .current() }
     /// a tapped notification's screen, waiting for the app to be ready

@@ -92,7 +92,7 @@ struct YouView: View {
                     hobbies: state.profileList("hobby"),
                     goals: state.profileList("goal"),
                     streak: state.streak,
-                    confirmLabel: which == "strict-now" ? "turn it off" : "start the 24 hours",
+                    confirmLabel: which == "strict-now" ? "turn it off" : "start the 24h wait",
                     onConfirm: { _ in
                         loosening = nil
                         if which == "strict-now" { state.strictOffNow() } else { state.strictAskOff() }
@@ -102,7 +102,7 @@ struct YouView: View {
             }
         }
 
-        .alert("start over? this clears your name, picks, xp and progress.",
+        .alert("start over? this clears your name, apps, xp and progress.",
                isPresented: $confirmStartOver) {
             Button("Cancel", role: .cancel) {}
             Button("start over", role: .destructive) { state.startOver() }
@@ -113,7 +113,7 @@ struct YouView: View {
         } message: {
             Text("this erases everything rilo saved on this phone: your name, apps, limits, progress, check-ins and what he remembers. it can\u{2019}t be undone." +
                  (FeatureFlags.PAYMENTS
-                  ? "\n\nA Rilo Pro subscription is billed by Apple and keeps going until you cancel it in iPhone Settings \u{2192} your name \u{2192} Subscriptions."
+                  ? "\n\nrilo pro is billed by apple. it keeps going until you cancel it in iphone settings \u{2192} your name \u{2192} subscriptions."
                   : ""))
         }
     }

@@ -109,7 +109,7 @@ private struct YourPlanOverDialog: View {
                         .foregroundStyle(RC.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text("your limits allow \(Plan.fmtMins(Double(check.allows))) a day — \(Plan.fmtMins(Double(check.by))) over the \(Plan.fmtMins(Double(check.goal))) you picked.")
+                Text("your limits allow \(Plan.fmtMins(Double(check.allows))) a day. that's \(Plan.fmtMins(Double(check.by))) over the \(Plan.fmtMins(Double(check.goal))) you picked.")
                     .font(.inter(13, 600))
                     .webLineHeight(13, 1.4)
                     .foregroundStyle(Color(hex: "#43604D"))

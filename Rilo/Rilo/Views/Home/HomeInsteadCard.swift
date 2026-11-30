@@ -26,7 +26,7 @@ struct HomeInsteadCard: View {
             } else if let p = state.patternDue(), let idea {
                 card(label: "BEFORE YOU USUALLY SCROLL",
                      title: idea,
-                     note: "you usually reach for your apps \(p.label), mostly \"\(p.reason)\".")
+                     note: "you usually scroll \(p.label), mostly \"\(p.reason)\".")
             } else if let idea, let next = state.nextTodayItem() {
                 /* something real is coming up: fit it in before */
                 card(label: "BEFORE \(next.title.uppercased()) AT \(Addons.fmtClock(next.start ?? "").uppercased())",

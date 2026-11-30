@@ -193,7 +193,7 @@ struct PlanView: View {
     private var emptyCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(state.calendar.on ? "nothing planned today. add something and rilo plans around it."
-                 : "nothing planned yet. add something, or connect your calendar and rilo plans around it.")
+                 : "nothing planned yet. add something or connect your calendar. rilo plans around it.")
                 .font(.fredoka(17, 600))
                 .foregroundStyle(RC.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -277,7 +277,7 @@ struct PlanView: View {
                 .disabled(thinking || tell.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("send")
             }
-            Text("e.g. \u{201C}i have practice tuesdays 6-8\u{201D} or \u{201C}move homework to 7\u{201D}. stays on your phone.")
+            Text("try \u{201C}practice tuesdays 6-8\u{201D} or \u{201C}move homework to 7\u{201D}. stays on your phone.")
                 .font(.fredoka(13, 500))
                 .foregroundStyle(RC.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -345,7 +345,7 @@ struct PlanItemEditor: View {
                               systemImage: PlanView.icon(outside.source))
                             .foregroundStyle(RC.ink2)
                     } footer: {
-                        Text("changes here change it in your \(outside.source == .calendar ? "calendar" : "reminders") too.")
+                        Text("changing it here changes your \(outside.source == .calendar ? "calendar" : "reminders") too.")
                     }
                 }
                 TextField("what is it?", text: $item.title)
@@ -369,7 +369,7 @@ struct PlanItemEditor: View {
                 }
                 }
                 if outside == nil {
-                Section("repeats on (none = just today)") {
+                Section("repeats on (leave blank for today only)") {
                     HStack {
                         ForEach(Addons.SCHOOL_DAYS, id: \.self) { d in
                             let on = item.days.contains(d)
@@ -391,7 +391,7 @@ struct PlanItemEditor: View {
                     }
                 }
             }
-            .navigationTitle(isNew ? "add to today" : "change it")
+            .navigationTitle(isNew ? "add to today" : "edit it")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }

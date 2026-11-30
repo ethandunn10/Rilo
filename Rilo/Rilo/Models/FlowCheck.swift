@@ -1231,6 +1231,10 @@ enum FlowCheck {
 
         /* "tell rilo what to change": by the words, sensible times, asks when unsure */
         lines.append("— tell rilo what to change")
+        /* the demo calendar has "basketball practice" on mon/wed: with it
+           on, "move practice" is (rightly) a "which one?". Off for these. */
+        let calTell = state.calendar
+        state.calendar.on = false
         let d = state.dateKey
         func seedTell() {
             state.planItems = [
@@ -1314,6 +1318,7 @@ enum FlowCheck {
         ok("a model edit that names nothing real changes nothing",
            PlanTell.check(PlanEdit(reply: "done!", move: [PlanEdit.Move(title: "soccer", start: "10:00")]), items: state.todayItems)
            == .say(PlanTell.DIDNT_GET))
+        state.calendar = calTell
         /* calendar events and reminders really move too (or Rilo says why not) */
         if let demo = state.calendarService as? DemoCalendarService {
             let cal0 = state.calendar, week0 = demo.week

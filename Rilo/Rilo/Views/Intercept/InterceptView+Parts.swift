@@ -17,7 +17,7 @@ struct InterceptTop: View {
 
             /* §7: kind, not mean. the day is over, midnight is coming. */
             if f.stuck {
-                Text("fresh opens at midnight. go do something better.")
+                Text("new opens at midnight. go do something fun.")
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)
@@ -82,7 +82,7 @@ struct InterceptTop: View {
 
     private var subline: String {
         if f.windowed { return "always-allowed apps still work. so does your pass." }
-        if f.blocked { return "no opens on this one. the pass still works." }
+        if f.blocked { return "no opens on this one. your pass still works." }
         if f.lock.kind == "halfstranded" {
             return "strict mode needs a whole open, and you’ve got \(Limits.fmtOpens(f.opensLeft)) left."
         }
@@ -101,7 +101,7 @@ struct InterceptWays: View {
         VStack(spacing: 8) {
             /* what this open is about to cost them, said before they commit */
             if f.streak >= 2 && f.goalLeft > 0 && f.goalLeft <= 30 {
-                Text("\(f.goalLeft) min left today — that's all that's between you and losing a \(f.streak)-day streak.")
+                Text("\(f.goalLeft) min left before you lose your \(f.streak)-day streak.")
                     .font(.inter(13.5, 700))
                     .webLineHeight(13.5, 1.35)
                     .foregroundStyle(Color(hex: "#8F3F15"))

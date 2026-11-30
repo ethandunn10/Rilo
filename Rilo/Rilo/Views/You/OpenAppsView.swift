@@ -27,12 +27,12 @@ struct OpenAppsView: View {
                         Spacer()
                         Button("done") { dismiss() }.font(.fredoka(17, 600)).foregroundStyle(RC.greenDeep)
                     }
-                    Text("apple doesn't tell rilo which app is which. say it once and after the breathing rilo opens the app for you.")
+                    Text("apple hides which app is which. name each one once, and rilo opens it for you after the breathing.")
                         .font(.fredoka(14, 500))
                         .foregroundStyle(RC.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     if picks.isEmpty {
-                        Text("no single apps picked (whole categories can't be opened directly).")
+                        Text("no single apps picked. rilo can't open a whole category.")
                             .font(.fredoka(15, 600)).foregroundStyle(RC.ink2)
                     }
                     ForEach(picks, id: \.self) { key in
@@ -82,7 +82,7 @@ struct OpenAppsRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("let rilo open them for you").font(.fredoka(16, 600)).foregroundStyle(RC.ink)
                         Text(named == picks.count ? "all set: rilo opens them right after the breathing"
-                             : "\(picks.count - named) to name, once")
+                             : "\(picks.count - named) left to name")
                             .font(.fredoka(13, 500)).foregroundStyle(RC.ink2)
                     }
                     Spacer()

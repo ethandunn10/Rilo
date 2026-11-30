@@ -46,7 +46,7 @@ struct ScheduleCard: View {
             divider
 
             /* school */
-            row("school mode", "locks on a schedule, not where you are.",
+            row("school mode", "locks your apps at the times you set.",
                 on: school.on, label: "school mode") { school.on.toggle() }
 
             if school.on {
@@ -75,7 +75,7 @@ struct ScheduleCard: View {
 
             /* focus block: the one you start yourself, right now */
             row("focus block",
-                focus.active() ? "on till \(Addons.fmtClock(focus.until)). apps locked." : "lock everything for a while, starting now.",
+                focus.active() ? "on till \(Addons.fmtClock(focus.until)). apps locked." : "lock your apps for a while, starting now.",
                 on: focus.active(), label: "focus block") {
                 focus = focus.active() ? FocusBlock(on: false, until: "") : FocusBlock.starting(45)
             }
@@ -98,7 +98,7 @@ struct ScheduleCard: View {
             }
 
             if bedtime.on || school.on || focus.active() {
-                Text("always-allowed apps keep working, and so does your emergency pass"
+                Text("always-allowed apps and your emergency pass still work"
                      + (bedtime.on ? ", even after \(Addons.fmtClock(bedtime.from))" : "") + ".")
                     .font(.inter(12, 600))
                     .foregroundStyle(RC.ink2)

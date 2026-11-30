@@ -93,16 +93,16 @@ struct ShieldView: View {
         if schedule.locked {
             let at = Addons.fmtClock(schedule.until)
             switch schedule.kind {
-            case "bedtime": return "bedtime. open again at \(at)"
-            case "school": return "school hours. open again at \(at)"
-            default: return "focus block. open again at \(at)"
+            case "bedtime": return "bedtime. locked till \(at)"
+            case "school": return "school hours. locked till \(at)"
+            default: return "focus time. locked till \(at)"
             }
         }
         if mode == .blocked { return "blocked. your pass still works." }
         if locked {
             /* the daily pool ran out: no opens on that plan */
             return state.lockOf(state.currentApp).kind == "dailylimit"
-                ? "that's your time for today. back at midnight." : "no opens left. fresh ones at midnight."
+                ? "your apps' time is up. back at midnight." : "no opens left. new ones at midnight."
         }
         return "tap through and i’ll ask what for."
     }

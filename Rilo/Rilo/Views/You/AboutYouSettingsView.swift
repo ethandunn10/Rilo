@@ -29,7 +29,7 @@ struct AboutYouSettingsView: View {
                             .font(.fredoka(17, 600))
                             .foregroundStyle(RC.greenDeep)
                     }
-                    Text("it all stays on your phone. rilo only suggests things from here.")
+                    Text("it all stays on your phone. rilo uses it to suggest things.")
                         .font(.fredoka(14, 500))
                         .foregroundStyle(RC.ink2)
 
@@ -81,7 +81,7 @@ struct AboutYouSettingsView: View {
     private var patternsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("patterns").font(.fredoka(17, 600))
-            Text(state.patternLine ?? "not enough yet. after a few unlocks, rilo shows when you usually reach for your apps and why.")
+            Text(state.patternLine ?? "not enough yet. after a few unlocks, you'll see when and why you reach for your apps.")
                 .font(.fredoka(state.patternLine == nil ? 14 : 16, state.patternLine == nil ? 500 : 600))
                 .foregroundStyle(state.patternLine == nil ? RC.ink2 : RC.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -95,13 +95,13 @@ struct AboutYouSettingsView: View {
         let cal = state.calendar.on && state.calendarService.hasAccess
         let rem = state.remindersOn
         return VStack(alignment: .leading, spacing: 10) {
-            Text("schedule sources").font(.fredoka(17, 600))
+            Text("where your plan comes from").font(.fredoka(17, 600))
             source("calendar", "calendar", on: cal) {
                 var c = state.calendar; c.on = false; state.calendarSet(c)
             }
             source("checklist", "reminders", on: rem) { state.remindersOn = false }
             Text(state.planItems.isEmpty ? "nothing you added yourself yet. add things on the plan tab."
-                 : "\(state.planItems.count) thing\(state.planItems.count == 1 ? "" : "s") you added yourself (edit them on the plan tab)")
+                 : "\(state.planItems.count) thing\(state.planItems.count == 1 ? "" : "s") you added (edit them on the plan tab)")
                 .font(.fredoka(14, 500))
                 .foregroundStyle(RC.ink2)
             if !cal || !rem {
@@ -185,7 +185,7 @@ struct AboutYouSettingsRow: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("what rilo knows about you").font(.fredoka(17, 600)).foregroundStyle(RC.ink)
-                    Text("hobbies, whys, things you told rilo, patterns")
+                    Text("hobbies, goals, things you told rilo")
                         .font(.fredoka(13, 500))
                         .foregroundStyle(RC.ink2)
                 }

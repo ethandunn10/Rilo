@@ -45,7 +45,7 @@ struct PickAppsView: View {
 
                         Text(picked
                              ? "rilo uses apple's screen time to see when you open these."
-                             : "pick at least one app to get help with.")
+                             : "pick at least one app.")
                             .font(.inter(13, 600))
                             .webLineHeight(13, 1.45)
                             .foregroundStyle(RC.ink2)
@@ -94,7 +94,7 @@ struct PickAppsView: View {
                     .webLineHeight(32, 1.05)
                     .foregroundStyle(RC.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("i'll check in when you open these.")
+                Text("these are the apps i'll lock.")
                     .font(.inter(16, 600))
                     .webLineHeight(16, 1.45)
                     .foregroundStyle(RC.ink2)

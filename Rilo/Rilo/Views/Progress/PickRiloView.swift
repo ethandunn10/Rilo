@@ -137,7 +137,7 @@ struct PickRiloView: View {
     @ViewBuilder
     private func footer(_ cur: SkinStatus) -> some View {
         if Levels.UNLOCK_ALL && FeatureFlags.PAYMENTS {
-            Text("every rilo is unlocked while we're testing · \"pro\" shows what the paid plan will cover later")
+            Text("every rilo is free while we test. \"pro\" ones need rilo pro later.")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink2)
                 .multilineTextAlignment(.center)
@@ -164,7 +164,7 @@ struct PickRiloView: View {
             }
             .buttonStyle(.tap)
         } else {
-            Text("level \(state.level) of \(cur.info.level) · keep going")
+            Text("unlocks at level \(cur.info.level)")
                 .font(.fredoka(18, 600))
                 .foregroundStyle(RC.ink)
                 .frame(maxWidth: .infinity)

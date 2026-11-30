@@ -13,15 +13,15 @@ extension CreatorModeView {
         switch alert {
         case "nudge":
             return AlertCopy(title: "back to your creator task.",
-                             body: "you opened instagram for \(taskLabel). reels can wait. go back to your \(posting ? "video" : "research").",
+                             body: "this is for \(taskLabel), not reels.",
                              action: "back to \(posting ? "posting" : "research")")
         case "kicked":
-            return AlertCopy(title: "that\u{2019}s two reels tries.",
-                             body: "rilo is closing instagram in this demo. if you open it again, your usual instagram limits apply.",
+            return AlertCopy(title: "that\u{2019}s two tries at reels.",
+                             body: "closing instagram. open it again and your usual limits apply.",
                              action: "close Instagram")
         case "time-up":
             return AlertCopy(title: "creator time is up.",
-                             body: "rilo is closing instagram in this demo. your usual instagram limits apply if you open it again.",
+                             body: "closing instagram. open it again and your usual limits apply.",
                              action: "close Instagram")
         default:
             return nil
@@ -62,10 +62,10 @@ extension CreatorModeView {
                     VStack(spacing: 8) {
                         Text(posting ? "\u{1F3A5}" : "\u{1F50E}").font(.system(size: 42))
                             .accessibilityHidden(true)
-                        Text(posting ? "your video is ready to post" : "look for ideas with a purpose")
+                        Text(posting ? "your video is ready to post" : "find ideas, then get out")
                             .font(.fredoka(19, 700))
                             .foregroundStyle(RC.ink)
-                        Text("this sample screen stands in for instagram. no post or research content is created in rilo.")
+                        Text("pretend this is instagram. nothing really gets posted.")
                             .font(.inter(12, 600))
                             .foregroundStyle(Color(hex: "#24442B"))
                             .frame(maxWidth: 220)
@@ -117,7 +117,7 @@ extension CreatorModeView {
                 .buttonStyle(.tap)
                 .padding(.top, 12)   // margin-top 12 on top of the column's gap
 
-            Text("this is a click-through web demo. iphone can limit the whole instagram app, but rilo can\u{2019}t see reels inside it.")
+            Text("just a demo. rilo can lock all of instagram, but can\u{2019}t see reels inside it.")
                 .font(.inter(11, 600))
                 .webLineHeight(11, 1.35)
                 .foregroundStyle(Color(hex: "#5A7A64"))

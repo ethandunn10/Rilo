@@ -153,8 +153,8 @@ struct WhyOpenLength: View {
     }
 
     private var note: String {
-        if strictOn { return "strict mode: no halves. any session costs a whole open." }
-        if !canFull { return "half an open left, so this one maxes out at \(WhyOpenView.mins(half))." }
+        if strictOn { return "strict mode: no half opens. this costs a whole one." }
+        if !canFull { return "only half an open left, so \(WhyOpenView.mins(half)) max." }
         return "leave by \(WhyOpenView.mins(half)) and it only costs half an open."
     }
 

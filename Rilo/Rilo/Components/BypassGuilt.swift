@@ -47,7 +47,7 @@ struct BypassGuilt: View {
         if streak > 1 { return "this breaks your \(streak)-day streak." }
         if kind == "borrow" { return "you get half an open less tomorrow." }
         if kind == "pass" { return "that's your one pass for today." }
-        return "your plan gets easier than the one you chose."
+        return "this makes your plan easier."
     }
 
     private var trimmed: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }

@@ -49,7 +49,7 @@ extension YouView {
                        onTurnOffNow: { loosening = "strict-now" })
         } else {
             ProLock(title: "strict mode",
-                    sub: "no half opens, no borrowing, 24 hours to loosen anything.",
+                    sub: "24h wait to loosen anything. no half opens, no borrowing.",
                     padding: EdgeInsets(top: 18, leading: 18, bottom: 18, trailing: 18),
                     radius: 26, tourTarget: "you-strict") { state.go(.upgrade) }
                 .rise(0.2, distance: 14, duration: 0.4)
@@ -69,7 +69,7 @@ extension YouView {
         }
         if state.planRule.kind == "blocktime" && n > 0 {
             let times = state.bedtime.on || state.school.on ? "locked at set times" : "pick your locked hours"
-            return "\(n) app\(n == 1 ? "" : "s") · \(StartPlan.SESSION_MINS) min an unlock, \(times)"
+            return "\(n) app\(n == 1 ? "" : "s") · \(StartPlan.SESSION_MINS) min per unlock, \(times)"
         }
         return [
             count(.limited) > 0 ? "\(count(.limited)) limited" : nil,
@@ -105,7 +105,7 @@ extension YouView {
                 /* the plan check, short form */
                 Text(state.planRule.kind != "opens" ? state.planLine(state.planRule.kind)
                      : check.over
-                     ? "these allow \(Plan.fmtMins(Double(check.allows))) a day \u{2014} \(Plan.fmtMins(Double(check.by))) more than your goal."
+                     ? "these allow \(Plan.fmtMins(Double(check.allows))) a day, \(Plan.fmtMins(Double(check.by))) over your goal."
                      : "these allow \(Plan.fmtMins(Double(check.allows))) a day. that fits.")
                     .font(.inter(12.5, 600))
                     .webLineHeight(12.5, 1.35)
@@ -155,7 +155,7 @@ extension YouView {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("meet rilo again").font(.fredoka(18, 600))
-                    Text("replay the quick tour of what he can do")
+                    Text("replay the quick tour")
                         .font(.inter(12, 600))
                         .foregroundStyle(RC.ink3)
                 }

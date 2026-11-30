@@ -78,7 +78,7 @@ extension HomeView {
         /* "1 hour 20 minutes of 2 hours today, 67 percent" */
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(A11ySpeak.mins(used)) of \(A11ySpeak.mins(goal)) on your apps today")
-        .accessibilityValue(over ? "over your apps' time" : "\(Int(pct)) percent of your apps' time")
+        .accessibilityValue(over ? "over your limit" : "\(Int(pct)) percent used")
         .homeCard()
         .tourTarget("score", radius: 22)
         .rise(0.12, distance: 14, duration: 0.5)
@@ -106,7 +106,7 @@ extension HomeView {
     var appsList: some View {
         VStack(alignment: .leading, spacing: 10) {
             if watchedApps.isEmpty {
-                Text("pick your apps on the you tab and they show up here.")
+                Text("pick apps to block on the you tab.")
                     .font(.inter(13, 600))
                     .foregroundStyle(Color(hex: "#52715A"))
             }
