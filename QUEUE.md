@@ -815,8 +815,9 @@ Rules: Ethan is away. Don't ask questions, make the call and write it down. Neve
   - bedtime lock: Rilo said "bro. go outside!" at midnight. Now "bro. go to sleep!" during bedtime.
   left for Ethan (decisions, not bugs): in strict mode a goal raise is just refused, never queued for after 24h; "put it in tomorrow's plan" lands on the Plan tab, which only shows today; a 15-min block-time unlock started at 9:55pm isn't cut at a 10:00 bedtime (check on the phone if iOS re-locks at 10); typed "other" hobby can be a 6th pick when the screen says "up to 5"; the editor's "delete" on a calendar item still deletes in Calendar without asking (the footer says so); on SE the onboarding "connect your calendar" page is ~10pt too tall.
 
-- [ ] Final check + report
+- [x] Final check + report
   done when: build passes, all FlowCheck tests pass, and a new report at the bottom of QUEUE.md says in simple words: what got fixed, how the blocked-apps limit works now (one line), the life-math formula, the biggest wording changes, what needs Ethan's iPhone ([phone]), what got blocked, and the 3 most important things to test first.
+  DONE: build passes, FlowCheck 401 ok, all passed. Report at the bottom ("Report Nov 30").
 
 ## Tasks (Habits First: build on its OWN branch, after everything above is done)
 
@@ -838,3 +839,41 @@ What it is: blocked apps start LOCKED every day until today's habits are done (l
 
 - [ ] Habits first: report + switch back
   done when: build passes on habits-first, FlowCheck passes, committed. Then write a "## Habits First report" at the bottom of QUEUE.md (what was built, what needs the phone, how to try it, the HealthKit note), commit it, and run `git checkout` back to the branch you started from (the one with all the work above) so Ethan tests the current app first. Write both branch names in the report.
+
+## Report Nov 30
+
+Branch: queue/1129-2310 (on top of queue/1129-2029). Nothing pushed. Build passes, FlowCheck: 401 checks, all passed.
+
+**How the limit works now (one line):** your number is ONE daily limit for your blocked apps all together (like 3h across Instagram + TikTok + YouTube). Time left = that number minus the real time you spent in those apps today, and at 0 they all lock till midnight (emergency pass only).
+
+**What got done**
+1. Blocked-apps limit everywhere. The "count your whole phone" card is gone. Every screen says "1h 12m left today · your apps together" (app cards, session bar, Live Activity, toasts, unlock screens). Home's TOTAL SCREEN TIME card shows your whole phone just as info ("6h 54m today"), with "your blocked apps: 1h 12m left of 3h" under it. I renamed the plan card from "total screen time" to "daily limit", so it doesn't sound like the whole phone.
+2. Onboarding asks "how much time on your blocked apps?", "all of them together, per day. rilo suggests 2h 30m." Rilo's pick is half your estimate, rounded to 30 min, at least 30 min. That exact number is the one the plan runs.
+3. New "life math" page after the estimate. The formula, using the middle of your pick (1.5 / 3 / 5 / 7 / 9 hours):
+   - days a year = hours x 365 / 24, rounded (7h = 106 days)
+   - waking hours = hours / 16 (7h = 44%)
+   - The 365-dot year fills in exactly that many days. It fits on iPhone SE.
+4. Wording pass: about 140 lines made shorter and clearer (full list under that task). The biggest ones:
+   - The notifications page says why: "so i can bring you back here when an app's locked." (Rilo doesn't send "time's almost up" alerts, so I didn't promise that.)
+   - Every lock says "locked till 7:00am".
+   - The daily limit says "your apps' time is up", never the whole phone.
+   - Creator mode no longer says "web demo".
+5. Click-through: 17 fixes (list under that task). The big ones:
+   - Strict mode could be loosened instantly by turning bedtime/school off.
+   - The Plan tab trash icon deleted real Calendar events in one tap. It asks first now.
+   - In strict mode, borrowing ½ an open gave you nothing.
+   - The breathing screen and plan page didn't fit on SE.
+   - Bedtime Rilo now says "go to sleep", not "go outside".
+6. Also fixed: after 10pm, block time stopped saying "locks at 1:00am" for a bedtime after midnight. A test that failed only on Mondays and Wednesdays is fixed too.
+
+**Needs your iPhone ([phone])**
+- The monitor counting your blocked apps in 5-minute steps, and the lock at your number with Rilo closed.
+- Home's TOTAL SCREEN TIME card on the real phone ("6h 54m today" + the blocked apps line).
+- Whether a block-time unlock started at 9:55pm gets locked again at a 10:00pm bedtime.
+
+**Blocked:** nothing. Small decisions I left for you are listed under the click-through task ("left for Ethan").
+
+**Test these 3 first**
+1. Set the daily limit to 1h. Use Instagram 10 min and TikTok 10 min. Every app should say about "40m left today · your apps together", and Home's line should say "your blocked apps: 40m left of 1h". Your whole phone's time on the TOTAL SCREEN TIME card doesn't matter.
+2. Use the apps until the 1h is gone (or set it lower). All blocked apps should lock, even with Rilo closed. Only the emergency pass works.
+3. Reset onboarding: pick "6-8h". The life math page should say "7 hours a day, 106 days a year, 44%". The next page should suggest 3h 30m, and the plan card should say "3h 30m a day · your blocked apps, all together."
