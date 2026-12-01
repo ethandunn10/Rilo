@@ -2,7 +2,7 @@
 # usage: shot.sh <out.png> [launch args...]  env DD=<derived data>, DEV=<simulator udid>
 OUT=$1; shift
 DD=${DD:-/Users/ethandunn/Projects/rilo/Rilo/DerivedData/main}
-DEV=${DEV:-C357EAAD-CEFF-49DD-ACBF-D2C5E75288E1}
+DEV=${DEV:-5E9129FE-D261-4D57-AF42-C59455F7E42E}   # "Rilo 15 Pro", the one test simulator (CLAUDE.md)
 xcrun simctl boot $DEV 2>/dev/null
 xcrun simctl bootstatus $DEV -b >/dev/null 2>&1
 xcrun simctl install $DEV "$DD/Build/Products/Debug-iphonesimulator/Rilo.app"

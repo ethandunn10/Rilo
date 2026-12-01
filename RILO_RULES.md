@@ -55,14 +55,16 @@ this file. When Ethan decides something new, add it here.
   them each unlock is a 15 min session.
 - Strict mode: every open is a whole open (no halves), no loosening for 24 h.
 - No step-downs. The plan goes straight to their goal.
-- Open question for Ethan: reopening an app within 2 min used to continue the
-  same session; that was removed on purpose earlier. Not in these rules
-  until Ethan decides.
+- Every unlock is a new session for now (no "reopen within 2 min continues
+  it"). Open question for Ethan, see nextsessions/OPEN-ASKS.md.
 
 ## 8. Breathing and the emergency pass
 - Breathing before an unlock: 5 s normal, 15 s strict.
-- Emergency pass: 15 s of breathing, gives half an open (7.5 min), Rilo is mad
-  ("go outside!!!"). Unlimited in normal mode, 1 a day in strict mode.
+- Emergency pass: 15 s of breathing, gives half an open (7½ min), Rilo is mad
+  ("go outside!!!", "go to sleep!!!" at bedtime). Unlimited in normal mode,
+  1 a day in strict mode. Shown as "7½ min" everywhere.
+- The Live Activity timer shows the mad Rilo during a pass too (Ethan OK'd
+  reusing the in-app mad face, Nov 30).
 
 ## 9. Habits ("earn your scrolling")
 - Up to 3 habits, 5 to 180 min each. Names are specific ("practice piano",
@@ -80,8 +82,9 @@ this file. When Ethan decides something new, add it here.
   button. Unclaimed rewards stay on the habit card until midnight.
 - If they unlock a blocked app (emergency pass included) while a timer habit
   is running, the timer resets and Rilo says so.
-- Tracking: app time (real minutes in the chosen app only), timer (honor
-  system), apple health (coming soon).
+- Tracking: app time (real minutes in ONE chosen app only), timer (honor
+  system), apple health (coming soon, timer for now).
+- Strict mode, opens plan: only 15+ min habits earn, always +1 whole open.
 
 ## 10. Plan tab and calendar
 - The Plan tab's schedule always matches the user's real Apple Calendar.

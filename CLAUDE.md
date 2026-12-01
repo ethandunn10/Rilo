@@ -1,18 +1,35 @@
-Before ANY change to Rilo, read RILO_RULES.md. Every change must follow it. A task isn't done until a reviewer agent checks it against RILO_RULES.md. When Ethan decides something new, add it to RILO_RULES.md.
+# Rilo: rules for Claude
 
-# Rilo: rules for Claude (read AGENTS.md too)
+Read in this order before ANY change:
+1. This file (hard rules, always loaded).
+2. RILO_RULES.md: the product rules. Every change must follow it. When Ethan
+   decides something new, add it there.
+3. AGENTS.md: what Rilo is, who it's for, what's in v1.
+4. nextsessions/OPEN-ASKS.md: open questions and known issues.
+A task isn't done until a reviewer agent (one that didn't write the code)
+checks it against RILO_RULES.md.
 
-The real app is the SwiftUI iPhone app in Rilo/. The web demo (app*/ folders) is old; don't work on it unless a job says so.
+The real app is the SwiftUI iPhone app in Rilo/. The old web demo (app*/
+folders, tryrilo.vercel.app) is retired: never work on it.
 
-Hard rules, autopilot or not:
+## Hard rules, autopilot or not
 - Never push to GitHub, never deploy, never run `vercel`. Never push to main.
   Exception: the nightly cloud bug-fix agent may push to branches named agent/... and open pull requests into main. It can't run xcodebuild in the cloud, so it must say the fix is untested, and Ethan builds and tests it in Xcode before merging.
 - Never touch signing, Team, bundle IDs, entitlements, capabilities, App Group names, or Info.plist principal classes. Those are set by hand in Xcode.
-- Real Screen Time (FamilyControls, `.individual`) is the default in every build. Demo Screen Time is DEBUG-only (demo panel toggle or `-demoscreentime`); never make it the default and never let it into Release (TestFlight / App Store) builds.
+- Real Screen Time (FamilyControls, `.individual`) is the default in every build. Demo Screen Time is DEBUG-only (`-demoscreentime`); never make it the default and never let it into Release (TestFlight / App Store) builds.
 - Don't edit Rilo.xcodeproj by hand. Files dropped in the existing folders get picked up automatically.
 - Don't change the mascot, the logo/app icon, the grass theme, skins, or the privacy promises on rilo.one/privacy (everything stays on the phone).
 - No real API keys, no paid services, never open .env files.
 - After every job, prove the app still builds:
-  xcodebuild -project Rilo/Rilo.xcodeproj -scheme Rilo -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO -quiet
+  xcodebuild -project Rilo/Rilo.xcodeproj -scheme Rilo -destination 'generic/platform=iOS Simulator' -derivedDataPath Rilo/DerivedData/main build CODE_SIGNING_ALLOWED=NO -quiet
   If it doesn't build, fix it before anything else. Never leave main broken.
 - Small commits with clear messages. If a job needs a big rewrite, skip it and write it in nextsessions/OPEN-ASKS.md.
+
+## Use as little disk as possible (Ethan, Nov 30)
+The Mac has limited space; one review loop once used ~22 GB. So:
+- ONE build folder: `Rilo/DerivedData/main`. Every build uses `-derivedDataPath Rilo/DerivedData/main`. Never make another one (no per-agent or per-test folders).
+- ONE simulator: "Rilo 15 Pro". Never create new simulators. If an iPhone SE check is truly needed, make one, use it, and delete it (`xcrun simctl delete`) before finishing.
+- Only the main session builds. Reviewer and fixer agents only read and edit code: no xcodebuild, no simulators, no screenshots.
+- Test with the smallest thing that proves the change: one build + one FlowCheck run (`-flowcheck` launch argument, results in the app's Documents/flowcheck.txt).
+- Screenshots only for screens that changed, kept in the scratchpad, deleted when done.
+- Before finishing, delete anything temporary you made (build folders, simulators, screenshots).
