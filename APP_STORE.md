@@ -25,34 +25,43 @@ Rilo doesn't just block your apps. He helps you figure out what to do instead, a
 ## Description (max 4000)
 Meet Rilo, a round little panda in a green headband who helps you scroll less and do more of what you actually care about.
 
-Most screen-time apps just lock you out. Rilo asks what you're opening the app for, gives you a fair number of opens, and when you hit your limit, he helps you figure out what to do instead.
+Most screen-time apps just lock you out. Rilo locks the apps that eat your day, makes you earn your scrolling with real habits, and helps you figure out what to do instead.
 
 HOW IT WORKS
 • Pick the apps that eat your day. Rilo shows you what they really cost: days a year, not minutes.
-• Tell Rilo what you'd rather spend that time on: the gym, reading, music, friends, school.
-• Rilo builds your plan: limits that make sense, plus what to do instead.
+• Tell Rilo what you'd rather spend that time on: sports, the gym, reading, music, friends, school.
+• Pick your plan and your habits. Rilo blocks those apps with Apple's Screen Time.
 
-OPENS, NOT LOCKS
-• Each limited app gets a few opens a day, with a set number of minutes each.
-• Opening an app asks one quick question: what is it for? Pick a quick open (half) or a full one.
-• Leave early and it only costs half an open.
-• One emergency pass a day, for when you really need it.
+PICK YOUR PLAN
+• Daily limit: one daily time limit shared by all your blocked apps.
+• Opens: each open is 15 minutes. Leave within half the time and it only costs half an open.
+• Block time: apps are locked at bedtime, during school and at times you pick. Outside those, each unlock is 15 minutes.
+• Every unlock starts with a few seconds of breathing.
+
+EARN YOUR SCROLLING
+• Set up to 3 habits, like "shoot 50 free throws" or "read 20 pages". Your blocked apps stay locked each day until they're done.
+• Finishing a habit earns bonus time, up to 45 extra minutes a day.
+• Reading, podcast and language habits can count your real minutes in the app you pick. Workout habits can check Apple Health for a real workout (optional, read only).
+
+EMERGENCY PASS
+• Really need your phone? 15 seconds of breathing gets you 7½ minutes. Rilo won't be happy about it.
 
 A BUDDY, NOT A BOSS
-• Rilo's mood follows your day. Stay under your goal and he's proud. Go over and he lets you know.
-• Earn XP for every day under your goal, level up, and unlock 23 Rilos and 5 themes.
-• Weekly step-down: Rilo tightens one small thing a week, so it never feels like a cliff.
-• Nightly check-in: tell Rilo how the day went (talk or type) and he plans tomorrow around it.
+• Talk or type to Rilo. On iPhones with Apple Intelligence he answers with Apple's on-device AI. On other iPhones he uses his built-in replies.
+• Nightly check-in: tell Rilo how the day went and he helps plan tomorrow.
+• Plan tab: your day, from your calendar and reminders. Just tell Rilo "move practice to 7".
+• Rilo learns from what you do, like which habits you finish and when you scroll most, so his help fits your real life.
+• Rilo's mood follows your day. Earn XP, level up, and unlock 23 Rilos and 5 themes.
 
 FOR WHEN YOU MEAN IT
-• Strict mode: no half opens, no borrowing, and a 24-hour wait before you can loosen anything. Getting stricter is always instant.
-• Creator Mode: posting isn't scrolling. Say what you're there to post and for how long, and Rilo counts it separately.
+• Strict mode: every open counts as a whole open, one emergency pass a day, longer breathing, and a 24-hour wait before anything gets looser. Getting stricter is always instant.
+• Creator Mode: Instagram time just for posting or research, kept separate from your daily limit.
 
 PRIVATE BY DESIGN
-Everything Rilo knows stays on your phone. No accounts, no ads, no tracking. The mic is only on while you hold the talk button, and your words are turned into text on your phone.
+Everything Rilo knows stays on your phone. No accounts, no ads, no tracking. The mic is only on while you hold the talk button, and your words are turned into text on your phone. Calendar, reminders and Apple Health are optional, and Rilo only changes your calendar or reminders when you ask.
 
 FREE, EVERYTHING INCLUDED
-Rilo is free. Every feature is unlocked for everyone: unlimited apps, the per-app breakdown, Rilo-built limits, the weekly step-down, the nightly check-in, strict mode, Creator Mode, and every theme. New Rilos unlock as you level up.
+Rilo is free. Every feature is unlocked for everyone. New Rilos and themes unlock as you level up.
 
 Terms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 Privacy Policy: [link to the privacy policy below, once it's hosted]
@@ -73,7 +82,7 @@ Answer "None" / "No" to everything:
 - Alcohol, tobacco, drugs; simulated gambling; contests: **None**
 - Medical or treatment information: **None**
 - Unrestricted web access: **No**
-- User-generated content / messaging with other people: **No.** Rilo's chat is scripted, and there's no way to message other people (buddy mode isn't in v1).
+- User-generated content / messaging with other people: **No.** There's no way to message other people (buddy mode isn't in v1). Rilo does have a chat with Rilo himself: on iPhones with Apple Intelligence it's Apple's on-device AI, otherwise built-in scripted replies. Nothing is sent off the phone, and the AI is told never to give medical, diet or mental-health advice, with a fixed safety reply (988) for crisis words. If App Store Connect asks about AI chatbots or AI-generated content, answer **Yes** and describe it this way.
 - Gambling with real money / loot boxes: **No**
 - Parental controls: **No**
 - Age assurance: **No**
