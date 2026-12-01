@@ -25,6 +25,33 @@ folders, tryrilo.vercel.app) is retired: never work on it.
   If it doesn't build, fix it before anything else. Never leave main broken.
 - Small commits with clear messages. If a job needs a big rewrite, skip it and write it in nextsessions/OPEN-ASKS.md.
 
+## Would Ethan approve? (check before calling any job done)
+- [ ] Follows RILO_RULES.md (a reviewer agent checked it).
+- [ ] Keeps the app simple: no extra buttons, screens or features he didn't ask
+      for. If something isn't needed on Home, it goes to another tab or goes.
+- [ ] Rilo is honest: never makes up facts about the user, never fakes a choice,
+      never says he did something he didn't.
+- [ ] A 13-year-old gets every word instantly. Numbers that are amounts have
+      their unit ("10 min", "+1 open", "3 days"); counts like "1 of 3 done"
+      or levels don't need one.
+- [ ] Fits iPhone SE and 15 Pro: centered, nothing cut off or under the
+      keyboard, every screen has a way out.
+- [ ] Doesn't touch: the mascot, logo/app icon, grass theme, skins, signing,
+      bundle IDs, entitlements, the .xcodeproj, payments or paid services.
+      Nothing pushed to GitHub.
+- [ ] Builds, FlowCheck passes, small commit with a clear message, little disk
+      used, temporary stuff deleted.
+- [ ] Explained to Ethan in plain words: what changed, what to test.
+
+## Things Ethan has said yes to (follow the same pattern)
+- Specific suggestions: action + thing + amount ("shoot 50 free throws").
+- Rewards you claim with one button ("claim +10 min").
+- One honest button instead of fake choices ("let's go").
+- Strict mode only ever gets stricter.
+- v1 is free; everything stays on the phone.
+- Long hands-off runs: build → test → review every button and line → fix →
+  repeat, then a short report.
+
 ## Use as little disk as possible (Ethan, Nov 30)
 The Mac has limited space; one review loop once used ~22 GB. So:
 - ONE build folder: `Rilo/DerivedData/main`. Every build uses `-derivedDataPath Rilo/DerivedData/main`. Never make another one (no per-agent or per-test folders).
