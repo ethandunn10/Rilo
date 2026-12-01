@@ -17,6 +17,10 @@ this file. When Ethan decides something new, add it here.
 - Every suggestion = a specific action + a specific thing + an amount or time
   ("shoot 50 free throws", "read 10 pages", "walk around the block for 15 min").
 - Use the user's real details when known ("practice your piano piece for 20 min").
+- "No screen" includes making things on a screen (beats, editing, coding,
+  filming, photos): suggestions give the off-screen version (plan the video
+  on paper, write the beat pattern on paper). Habits are different: a habit
+  is the user's own pick and may be "edit a video".
 
 ## 3. Numbers always have units
 - "10 min", "+1 open", "20 min", "2h 15m", "3 opens left". Never a bare number
@@ -47,7 +51,11 @@ this file. When Ethan decides something new, add it here.
   longer = 1 open). Shown as circles.
 - **Block time**: locked windows (bedtime, school, their own times); outside
   them each unlock is a 15 min session.
+- Strict mode: every open is a whole open (no halves), no loosening for 24 h.
 - No step-downs. The plan goes straight to their goal.
+- Open question for Ethan: reopening an app within 2 min used to continue the
+  same session; that was removed on purpose earlier. Not in these rules
+  until Ethan decides.
 
 ## 8. Breathing and the emergency pass
 - Breathing before an unlock: 5 s normal, 15 s strict.
@@ -55,11 +63,16 @@ this file. When Ethan decides something new, add it here.
   ("go outside!!!"). Unlimited in normal mode, 1 a day in strict mode.
 
 ## 9. Habits ("earn your scrolling")
-- Up to 3 habits. Names are specific ("practice piano", "film a video",
-  "edit a video", "go outside"), never one vague word.
+- Up to 3 habits, 5 to 180 min each. Names are specific ("practice piano",
+  "film a video", "edit a video", "go outside"), never one vague word.
 - Blocked apps are locked each day until today's habits are done.
 - Rewards: +5, +10 or +15 min (opens plan: +½ open or +1 open). Max 15 min per
-  habit, max 45 bonus min a day. Rewards expire at midnight.
+  habit, max 45 bonus min a day. Rewards expire at midnight. A reward is never
+  more than the habit's own time.
+- Opens plan: bonus opens are ONE shared pool for all blocked apps ("+1 bonus
+  open, for any blocked app"), so 3 apps never turn +1 open into 45 min.
+- Strict mode: habits can be added or made longer, never removed, shortened
+  or switched off.
 - Block time plan: habits earn no reward (they just unlock the day).
 - Finishing a habit shows a reward screen; the user claims the reward with one
   button. Unclaimed rewards stay on the habit card until midnight.

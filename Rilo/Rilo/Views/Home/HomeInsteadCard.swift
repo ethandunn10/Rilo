@@ -14,6 +14,8 @@ struct HomeInsteadCard: View {
     /// the idea they just took: "nice, go do it 💪" for a moment, then the
     /// card moves on to the next one
     @State private var justTook: String? = nil
+    /// the hobby they just typed here ("added fishing. …")
+    @State private var justAdded: String? = nil
 
     var body: some View {
         let _ = state.followUpTick
@@ -33,6 +35,15 @@ struct HomeInsteadCard: View {
                      title: idea, note: nil)
             } else if let idea {
                 card(label: "DO THIS INSTEAD", title: idea, note: nil)
+            } else if let typedHobby = state.about.details["other"]?.last,
+                      let general = IdeaBank.general().first?.text {
+                /* a hobby they typed that Rilo has no ideas for yet
+                   ("fishing"): say so, and give a general one, instead of
+                   asking "what would you rather be doing?" forever */
+                card(label: "DO THIS INSTEAD", title: general,
+                     note: justAdded == typedHobby
+                        ? "added \(typedHobby). i don't have ideas for it yet, so here's a general one."
+                        : "i don't have ideas for \(typedHobby) yet, so here's a general one.")
             } else {
                 ask
             }
@@ -146,7 +157,11 @@ struct HomeInsteadCard: View {
     }
 
     private func add() {
-        state.addHobby(typed)
+        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         typed = ""
+        /* "idk" / "not really" isn't a hobby */
+        guard !t.isEmpty, !Listen.isNonAnswer(t) else { return }
+        state.addHobby(t)
+        justAdded = t
     }
 }

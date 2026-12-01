@@ -214,7 +214,7 @@ struct PlanCards: View {
                     .font(.fredoka(26, 700))
                     .foregroundStyle(RC.ink)
                 if kind == "daily" {
-                    Text("your blocked apps, all together, each day. at 0 they lock till tomorrow.")
+                    Text("your blocked apps, all together, each day. when it's used up, they lock till tomorrow.")
                         .font(.fredoka(17, 600))
                         .foregroundStyle(RC.ink2)
                     HStack(spacing: 18) {

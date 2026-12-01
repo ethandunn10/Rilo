@@ -15,7 +15,9 @@ struct HabitsEditor: View {
         let ideas = state.habitSuggestions(excluding: list)
         CenteredGrid(columns: 2, spacing: 10) {
             ForEach(list) { h in
-                HabitTile(emoji: Habits.emoji(h.name), label: h.name, sub: "\(h.mins) min", on: true) {
+                HabitTile(emoji: Habits.emoji(h.name), label: h.name,
+                          sub: [ "\(h.mins) min", Habits.rewardAmount(h, plan: state.planRule.kind)].filter { !$0.isEmpty }.joined(separator: " · "),
+                          on: true) {
                     isNew = false
                     editing = h
                 }
@@ -104,7 +106,10 @@ struct HabitEditSheet: View {
     @FocusState private var focus: Field?
     enum Field { case name, mins }
 
-    private var ready: Bool { !habit.name.trimmingCharacters(in: .whitespaces).isEmpty && habit.mins > 0 }
+    private var ready: Bool {
+        !habit.name.trimmingCharacters(in: .whitespaces).isEmpty && habit.mins >= Habits.MIN_MINS
+            && !(askName && Habits.tooVague(habit.name))
+    }
 
     var body: some View {
         ZStack {
@@ -121,6 +126,12 @@ struct HabitEditSheet: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .keyboardSafe()
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("done") { focus = nil }
+            }
+        }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onAppear {
@@ -132,7 +143,7 @@ struct HabitEditSheet: View {
 
     @ViewBuilder private var header: some View {
         if askName {
-            TextField("name it", text: $habit.name)
+            TextField("e.g. practice piano", text: $habit.name)
                 .font(.fredoka(22, 700))
                 .foregroundStyle(RC.ink)
                 .multilineTextAlignment(.center)
@@ -143,6 +154,13 @@ struct HabitEditSheet: View {
                 .background(Capsule().fill(Color.white))
                 .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
                 .padding(.top, 8)
+            if Habits.tooVague(habit.name) {
+                Text("say a bit more, like “do 10 \(habit.name.lowercased()) problems” or “practice \(habit.name.lowercased())”.")
+                    .font(.fredoka(15, 600))
+                    .foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } else {
             Text("\(Habits.emoji(habit.name)) \(habit.name)")
                 .font(.fredoka(28, 700))
@@ -191,8 +209,20 @@ struct HabitEditSheet: View {
                     if digits != t { customText = digits }
                     if let m = Int(digits), m > 0 { setMins(min(Habits.MAX_MINS, m)) }
                 }
+                Text(customNote)
+                    .font(.fredoka(14, 600))
+                    .foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
             }
         }
+    }
+
+    /// what the "other" field will really save
+    private var customNote: String {
+        guard let m = Int(customText), m > 0 else { return "type the minutes (\(Habits.MIN_MINS)–\(Habits.MAX_MINS) min)" }
+        if m > Habits.MAX_MINS { return "max is \(Habits.MAX_MINS) min, so it's \(Habits.MAX_MINS) min" }
+        if m < Habits.MIN_MINS { return "at least \(Habits.MIN_MINS) min" }
+        return "\(m) min"
     }
 
     /// Rilo's suggested reward follows the minutes until they pick one
@@ -203,20 +233,21 @@ struct HabitEditSheet: View {
             habit.rewardOpens = Habits.suggestedOpens(m)
         }
         habit.rewardMins = Habits.rewardMins(habit)
+        habit.rewardOpens = Habits.rewardOpens(habit)
     }
 
     @ViewBuilder private var rewardPart: some View {
         VStack(spacing: 10) {
             question("how much does it earn?")
             if state.planRule.kind == "opens" {
-                let items: [ChoiceChip] = Habits.REWARD_OPENS.map { (o: Double) -> ChoiceChip in
+                let items: [ChoiceChip] = Habits.rewardOpensFit(habit.mins).map { (o: Double) -> ChoiceChip in
                     ChoiceChip(value: String(o), label: Habits.opensText(o), say: Habits.half(o) + " extra open")
                 }
-                ChoiceChips(items: items, on: String(habit.rewardOpens)) { (v: String) in
+                ChoiceChips(items: items, on: String(Habits.rewardOpens(habit))) { (v: String) in
                     habit.rewardOpens = Double(v) ?? 1
                     habit.rewardSet = true
                 }
-                Text("bonus opens (15 min each), up to 3 a day")
+                Text("a bonus open is 15 min on any blocked app. up to 3 a day")
                     .font(.inter(13, 600)).foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)
             } else {
@@ -254,6 +285,13 @@ struct HabitEditSheet: View {
                 .buttonStyle(.tap)
                 .accessibilityLabel("delete " + habit.name)
             }
+            Button { dismiss() } label: {
+                Text("cancel")
+                    .font(.fredoka(17, 600))
+                    .foregroundStyle(RC.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.tap)
         }
     }
 }

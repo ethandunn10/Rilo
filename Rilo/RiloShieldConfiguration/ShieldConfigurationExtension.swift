@@ -90,7 +90,8 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
             subtitle: .init(text: subtitle, color: Self.ink2),
             primaryButtonLabel: .init(text: "open rilo", color: .white),
             primaryButtonBackgroundColor: Self.green,
-            secondaryButtonLabel: nil)
+            /* a way out that isn't "open rilo" (RILO_RULES §5) */
+            secondaryButtonLabel: .init(text: "not now", color: Self.ink2))
     }
 
     /// a Limited app with an open left, or a plan app (daily limit /

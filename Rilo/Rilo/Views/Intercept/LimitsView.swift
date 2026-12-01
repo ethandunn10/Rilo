@@ -32,7 +32,7 @@ struct LimitsView: View {
                         header
 
                         if order.isEmpty {
-                            Text("no apps yet. pick some on the you tab.")
+                            Text(onboarding ? "no apps yet. go back and pick your apps." : "no apps yet. pick some on the you tab.")
                                 .font(.inter(14, 600))
                                 .foregroundStyle(RC.ink2)
                                 .frame(maxWidth: .infinity, alignment: .leading)

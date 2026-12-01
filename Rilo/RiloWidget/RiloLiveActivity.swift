@@ -4,8 +4,9 @@ import SwiftUI
 import WidgetKit
 
 /// The open's timer on the Lock Screen and in the Dynamic Island:
-/// Rilo, the app's name, the countdown, and what it counts down. Started by the shield or by Rilo
-/// (RiloShared.swift, RiloLiveActivity). Tapping it opens Rilo, which lands
+/// Rilo, the app's name, the countdown, and what it counts down. Started by
+/// Rilo while it's on screen (RiloShared.swift, RiloLiveActivity); iOS won't
+/// let the shield start one. Tapping it opens Rilo, which lands
 /// on the relock screen ("done? relock it") while the open is running.
 /// The countdown is drawn by iOS (Text(timerInterval:)), so it ticks with
 /// Rilo closed; at the end time it goes stale and says "time's up".
@@ -41,11 +42,13 @@ struct RiloSessionLiveActivity: Widget {
                     countdown(context, size: 30, color: Self.greenDeep)
                     HStack(spacing: 8) {
                         circles(context, color: Self.ink, size: 10)
-                        Text(note(context))
-                            .font(Self.fredoka(13, semibold: true))
-                            .foregroundStyle(Self.ink2)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                        if !note(context).isEmpty {
+                            Text(note(context))
+                                .font(Self.fredoka(13, semibold: true))
+                                .foregroundStyle(Self.ink2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -73,10 +76,13 @@ struct RiloSessionLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack(spacing: 8) {
                         circles(context, color: .white, size: 10)
-                        Text(note(context))
-                            .font(Self.fredoka(12, semibold: true))
-                            .foregroundStyle(.white.opacity(0.8))
-                            .lineLimit(1)
+                        if !note(context).isEmpty {
+                            Text(note(context))
+                                .font(Self.fredoka(12, semibold: true))
+                                .foregroundStyle(.white.opacity(0.8))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
                         Spacer(minLength: 0)
                     }
                 }
@@ -87,6 +93,8 @@ struct RiloSessionLiveActivity: Widget {
                     .font(Self.fredoka(14))
                     .foregroundStyle(Self.green)
                     .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .frame(maxWidth: 58)
             } minimal: {
                 rilo(context, size: 20)
@@ -117,18 +125,24 @@ struct RiloSessionLiveActivity: Widget {
         return .system(size: size, weight: semibold ? .semibold : .bold, design: .rounded)
     }
 
-    /// the app's real name; never "your app"
+    /// the app's real name; "this app" when Rilo doesn't know it. Only the
+    /// daily pool is all of them ("your blocked apps").
     private func title(_ context: ActivityViewContext<RiloSessionAttributes>) -> String {
-        context.attributes.name.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
-            ?? "your locked apps"
+        if context.attributes.dailyPool == true { return "your blocked apps" }
+        return context.attributes.name.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+            ?? "this app"
     }
+
+    /// more circles than this don't fit the row: just the words
+    private static let MAX_CIRCLES = 5
 
     /// opens left today as circles: full, half, empty (limited apps only)
     @ViewBuilder
     private func circles(_ context: ActivityViewContext<RiloSessionAttributes>, color: Color, size: CGFloat) -> some View {
         if let total = context.attributes.opensPerDay, total > 0, let left = context.attributes.opensLeft {
+            let count = Int(total.rounded(.up))
             HStack(spacing: 4) {
-                ForEach(0..<Int(total.rounded(.up)), id: \.self) { i in
+                ForEach(0..<(count <= Self.MAX_CIRCLES ? count : 0), id: \.self) { i in
                     let fill = min(1, max(0, left - Double(i)))
                     ZStack {
                         Circle().strokeBorder(color, lineWidth: 1.5)
@@ -139,18 +153,32 @@ struct RiloSessionLiveActivity: Widget {
                     }
                     .frame(width: size, height: size)
                 }
-                Text("\(Self.opens(left)) opens")
+                Text(Self.opensLeftToday(left))
                     .font(Self.fredoka(12, semibold: true))
                     .foregroundStyle(color.opacity(0.8))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Self.opens(left)) opens left today")
+            .accessibilityLabel(Self.opensLeftToday(left))
         }
     }
 
     static func opens(_ n: Double) -> String {
         let whole = Int(n)
         return n - Double(whole) >= 0.5 ? (whole == 0 ? "½" : "\(whole)½") : "\(whole)"
+    }
+
+    /// "1 open left today", "½ open left today", "2½ opens left today"
+    static func opensLeftToday(_ n: Double) -> String {
+        "\(opens(n)) \(n > 0 && n <= 1 ? "open" : "opens") left today"
+    }
+
+    /// "15 min", "7½ min"
+    static func mins(_ m: Double) -> String {
+        let h = (max(0, m) * 2).rounded() / 2
+        let whole = Int(h)
+        return (h - Double(whole) >= 0.5 ? (whole == 0 ? "½" : "\(whole)½") : "\(whole)") + " min"
     }
 
     /// the small panda made for Live Activities (RiloWidget assets
@@ -165,10 +193,15 @@ struct RiloSessionLiveActivity: Widget {
         .accessibilityHidden(true)
     }
 
+    /// the line under the countdown; empty when the circles say it all
     private func note(_ context: ActivityViewContext<RiloSessionAttributes>) -> String {
-        if over(context) { return "rilo locked it again." }
-        if context.attributes.dailyPool == true { return "left today · your apps together" }
-        if context.attributes.opensPerDay != nil { return "left on this open" }
+        let a = context.attributes
+        /* Rilo can't see whether iOS has relocked it yet */
+        if over(context) { return "time's up. close it." }
+        if a.kind == "pass" { return "emergency pass · go outside!!!" }
+        if a.dailyPool == true { return "left today, all blocked apps" }
+        if a.kind == "free", let m = a.minutes, m > 0 { return "\(Self.mins(m)), then it locks" }
+        if a.opensPerDay != nil { return "" }
         return "left, then it locks again"
     }
 

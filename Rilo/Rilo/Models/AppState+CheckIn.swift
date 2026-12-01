@@ -144,7 +144,7 @@ extension AppState {
         }
         let go = bedtime ? "go to sleep" : "go outside"
         switch usedToday {
-        case 0: return ("letdown", "bro. \(go)!", false)
+        case 0: return ("angry", "bro. \(go)!!!", false)
         case 1: return ("angry", "again?? we talked about this. \(go)!!!", false)
         default: return ("angry", "\(go.uppercased())!!!", true)
         }
@@ -158,7 +158,7 @@ extension AppState {
         setUnlockStep(.reason, "borrowed ½ open")
     }
 
-    /// A locked app's "use an emergency pass": what for (optional), then 30
+    /// A locked app's "use an emergency pass": what for (optional), then 15
     /// seconds of breathing, then half an open.
     func passTapped() {
         guard unlockStep == .unlock else { UnlockLog.add("pass tap ignored on \(unlockStep)"); return }

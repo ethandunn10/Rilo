@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 /// DEMO/DEBUG ONLY: the strict mode card on its own, for checking it
@@ -25,3 +26,4 @@ struct StrictCardPreview: View {
         }
     }
 }
+#endif

@@ -10,6 +10,7 @@ struct YourPlanSettingsCard: View {
     @State private var habitList: [Habit] = []
     /// the sheet came from flipping the switch on: done turns it on
     @State private var turningOn = false
+    @State private var refused = false
 
     var body: some View {
         let kind = state.planRule.kind
@@ -77,14 +78,14 @@ struct YourPlanSettingsCard: View {
                     state.setHabitsOn(on)
                 }
             })) {
-                Text("habits first")
+                Text("earn your scrolling")
                     .font(.fredoka(17, 700))
                     .foregroundStyle(RC.ink)
             }
             .tint(RC.greenDeep)
             Text(state.strict.on && state.habits.on
-                 ? "strict mode: this stays on."
-                 : "your apps stay locked each day till your habits are done.")
+                 ? "strict mode: this stays on. you can add habits or make them longer, not remove or shorten them."
+                 : "your blocked apps stay locked each day till your habits are done.")
                 .font(.fredoka(15, 500))
                 .foregroundStyle(RC.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -121,12 +122,27 @@ struct YourPlanSettingsCard: View {
                     HabitsEditor(list: $habitList)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                if refused {
+                    Text("strict mode: you can't remove or shorten today's habits.")
+                        .font(.fredoka(15, 600))
+                        .foregroundStyle(Color(hex: "#C2541F"))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 PillButton(title: "done", fill: RC.greenDeep, textColor: .white) {
-                    state.setHabits(habitList)
+                    guard state.setHabits(habitList) else { refused = true; return }
+                    refused = false
                     if turningOn && !state.habits.list.isEmpty { state.setHabitsOn(true) }
                     if state.habits.list.isEmpty && state.habits.on { state.setHabitsOn(false) }
                     editHabits = false
                 }
+                Button { refused = false; editHabits = false } label: {
+                    Text("cancel")
+                        .font(.fredoka(17, 600))
+                        .foregroundStyle(RC.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.tap)
             }
             .padding(24)
         }

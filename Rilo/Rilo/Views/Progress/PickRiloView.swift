@@ -65,6 +65,10 @@ struct PickRiloView: View {
                 .accessibilityLabel("level \(state.level)")
                 .font(.fredoka(14, 600))
                 .foregroundStyle(Self.deepGreen)
+                /* a solid pill: readable over the sun in the sky */
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.white))
                 .frame(minWidth: 44, alignment: .trailing)
         }
     }
@@ -144,10 +148,13 @@ struct PickRiloView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
+        /* already wearing it: the tag says so, no button to wear it again */
         if cur.unlocked {
-            PillButton(title: "wear this") {
-                state.chosenRilo = selected
-                state.go(.home, dir: .back)
+            if selected != state.chosenRilo {
+                PillButton(title: "wear this") {
+                    state.chosenRilo = selected
+                    state.go(.home, dir: .back)
+                }
             }
         } else if cur.reason == "pro" && FeatureFlags.PAYMENTS {
             Button {

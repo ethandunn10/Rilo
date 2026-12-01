@@ -20,7 +20,8 @@ struct PickRiloTile: View {
                     .multilineTextAlignment(.center)
                     .webLineHeight(10, 1.1)
                     .fixedSize(horizontal: false, vertical: true)
-                if item.level > 10 {
+                /* (a locked tile already says its level on the badge) */
+                if item.level > 10 && (status.unlocked || status.reason != "level") {
                     Text("lv \(item.level)")
                         .font(.fredoka(9, 600))
                         .foregroundStyle(item.legendary ? Color(hex: "#9A6B00") : Color(hex: "#6B8A74"))

@@ -28,19 +28,22 @@ struct PermissionView: View {
                 .blur(radius: sheet ? 3 : 0)
 
             GeometryReader { geo in
+                /* iPhone SE (667pt): smaller Rilo, tighter rows, so
+                   "don't allow" is on screen without scrolling */
+                let small = geo.size.height < 700
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: small ? 10 : 16) {
                         BackButton { state.goTo(.name, dir: .back) }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         RiloView(skin: AppState.OG_SKIN, mood: denied ? "letdown" : "coach",
-                                 size: 190, talks: true)
+                                 size: small ? 110 : 190, talks: true)
                         Text(denied
                              ? (real ? "i can't lock your apps without screen time. it all stays on your phone."
                                      : "no problem. i'll go off your hours and your goal instead.")
                              : (real ? "i need screen time to lock the apps you pick."
                                      : "i need to see where your time goes to build your plan."))
-                            .font(.fredoka(28, 600))
-                            .webLineHeight(28, 1.25)
+                            .font(.fredoka(small ? 24 : 28, 600))
+                            .webLineHeight(small ? 24 : 28, small ? 1.2 : 1.25)
                             .foregroundStyle(RC.ink)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -48,10 +51,10 @@ struct PermissionView: View {
                             .id(denied)
                             .rise(0.1, duration: 0.5)
                         Spacer(minLength: 0)
-                        if !denied { hint }
+                        if !denied { hint(small) }
                         buttons
                     }
-                    .padding(.top, WebLayout.top(72))
+                    .padding(.top, WebLayout.top(small ? 40 : 72))
                     .padding(.horizontal, 24)
                     .padding(.bottom, WebLayout.bottom(34 + 16))   // --tail + the column gap
                     .frame(minHeight: geo.size.height)
@@ -89,8 +92,8 @@ struct PermissionView: View {
 
     /// The promise, then a curved green arrow pointing down at "allow"
     /// (Rilo's own button, just below), which brings up Apple's pop-up.
-    private var hint: some View {
-        VStack(spacing: 10) {
+    private func hint(_ small: Bool) -> some View {
+        VStack(spacing: small ? 4 : 10) {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 15, weight: .bold))
@@ -104,6 +107,8 @@ struct PermissionView: View {
             .background(Capsule().fill(Color.white.opacity(0.9)))
             CurvedArrow(reduce: reduce)
                 .frame(width: 90, height: 84)
+                .scaleEffect(small ? 0.6 : 1)
+                .frame(width: small ? 54 : 90, height: small ? 50 : 84)
         }
         .rise(0.25, duration: 0.5)
     }

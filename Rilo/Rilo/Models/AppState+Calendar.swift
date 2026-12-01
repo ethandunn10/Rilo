@@ -10,7 +10,7 @@ import EventKit
 }
 
 /// The real calendar (Services/CalendarService). Connecting asks iOS for
-/// read access; once allowed the week is read on launch and whenever the
+/// full access; once allowed the week is read on launch and whenever the
 /// app comes back. The DEMO "fake calendar" (which == DEMO_CALENDAR_NAME)
 /// and the demo service both use MockAI.DEMO_CALENDAR.
 extension AppState {
@@ -46,12 +46,14 @@ extension AppState {
     /// Rilo used to keep its own copy when the calendar wouldn't change
     /// (and hide the real one for today). The real calendar wins: copies of
     /// today's calendar events (one-off items with the same name) and the
-    /// "hidden today" list go.
+    /// "hidden today" list go. A copy = a one-off item today with the same
+    /// name AND the same start; "practice at 8" next to a calendar
+    /// "practice at 4" is their own thing and stays.
     func dropCalendarCopies() {
-        let names = Set(calendarWeek.filter { $0.day == weekdayKey }.map { Self.sameName($0.title) })
-        if !names.isEmpty {
+        let events = todayItems.filter { $0.source == .calendar }
+        if !events.isEmpty {
             let before = planItems.count
-            planItems.removeAll { $0.days.isEmpty && $0.date == dateKey && names.contains(Self.sameName($0.title)) }
+            planItems.removeAll { p in events.contains { isTodayCopy(p, of: $0) } }
             if planItems.count != before { track("plan", "dropped \(before - planItems.count) old calendar copies") }
         }
         if UserDefaults.standard.stringArray(forKey: Self.HIDDEN_TODAY)?.isEmpty == false {
@@ -86,23 +88,56 @@ extension AppState {
         let after = todayEvents
         CalendarWatch.seen = (dateKey, after)
         track("calendar", "synced from tell rilo")
-        return Self.calendarDiff(before: before, after: after)
+        return Self.calendarDiff(before: before, after: after, week: calendarWeek)
+    }
+
+    /// Rilo itself just changed / deleted this event (its EventKit id): the
+    /// "sync my calendar" baseline takes Rilo's own change, so it never
+    /// shows up later as "changed in your calendar". Anything else they
+    /// changed outside still does.
+    func calendarWatchNote(_ rawId: String) {
+        guard let seen = CalendarWatch.seen, seen.0 == dateKey else { return }
+        let now = todayEvents.filter { $0.id == rawId }
+        CalendarWatch.seen = (dateKey, seen.1.filter { $0.id != rawId } + now)
     }
 
     /// "checked your calendar: added practice at 5:00pm, moved dentist to
     /// 3:00pm, removed study group." / "…nothing changed today."
-    static func calendarDiff(before: [CalendarEvent], after: [CalendarEvent]) -> String {
-        func key(_ e: CalendarEvent) -> String { e.id ?? sameName(e.title) }
-        let old = Dictionary(before.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
-        let new = Dictionary(after.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
-        var said: [String] = []
-        for e in after where old[key(e)] == nil { said.append("added \(e.title) at \(Addons.fmtClock(e.at))") }
-        for e in after {
-            guard let o = old[key(e)] else { continue }
-            if o.at != e.at { said.append("moved \(e.title) to \(Addons.fmtClock(e.at))") }
-            else if o.title != e.title { said.append("renamed \(o.title) to \(e.title)") }
+    /// `week` = the whole week now, so an event moved to another day says
+    /// "moved X to thursday", not "removed X".
+    static func calendarDiff(before: [CalendarEvent], after: [CalendarEvent], week: [CalendarEvent] = []) -> String {
+        /* by the calendar's id; no id → name + which one of that name, so
+           two "practice" events never collapse into one */
+        func keyed(_ list: [CalendarEvent]) -> [(String, CalendarEvent)] {
+            var count: [String: Int] = [:]
+            return list.map { e in
+                if let id = e.id { return ("id:" + id, e) }
+                let n = sameName(e.title)
+                count[n, default: 0] += 1
+                return ("name:\(n)#\(count[n] ?? 1)", e)
+            }
         }
-        for e in before where new[key(e)] == nil { said.append("removed \(e.title)") }
+        let oldList = keyed(before), newList = keyed(after)
+        let old = Dictionary(oldList, uniquingKeysWith: { a, _ in a })
+        let new = Dictionary(newList, uniquingKeysWith: { a, _ in a })
+        var said: [String] = []
+        for (k, e) in newList where old[k] == nil { said.append("added \(e.title) at \(Addons.fmtClock(e.at))") }
+        for (k, e) in newList {
+            guard let o = old[k] else { continue }
+            if o.at != e.at { said.append("moved \(e.title) to \(Addons.fmtClock(e.at))") }
+            else if o.end != e.end, let end = e.end { said.append("\(e.title) now ends at \(Addons.fmtClock(end))") }
+            else if o.end != e.end { said.append("\(e.title) has no end time now") }
+            if o.title != e.title { said.append("renamed \(o.title) to \(e.title)") }
+        }
+        for (k, e) in oldList where new[k] == nil {
+            /* (a repeating event shares one id across its days, so only a
+               one-off can be "moved to another day") */
+            if let id = e.id, !e.repeats, let moved = week.first(where: { $0.id == id && !$0.repeats }), moved.day != e.day {
+                said.append("moved \(e.title) to \(MockAI.DAY_NAME[moved.day] ?? moved.day)")
+            } else {
+                said.append("removed \(e.title)")
+            }
+        }
         if said.isEmpty { return "checked your calendar. nothing changed today." }
         return "checked your calendar: " + said.joined(separator: ", ") + "."
     }

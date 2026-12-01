@@ -45,7 +45,7 @@ extension AppState {
     func habitClaimValue(_ id: String) -> Double {
         guard let h = habit(id) else { return 0 }
         switch planRule.kind {
-        case "opens": return max(0, min(Habits.CAP_OPENS - habitDay.bonusOpens, h.rewardOpens))
+        case "opens": return max(0, min(Habits.CAP_OPENS - habitDay.bonusOpens, Habits.rewardOpens(h)))
         case "daily": return Double(max(0, min(Habits.CAP_MINS - habitDay.bonusMins, Habits.rewardMins(h))))
         default: return 0
         }
@@ -58,11 +58,11 @@ extension AppState {
         return planRule.kind == "opens" ? Habits.opensText(v) : "+\(Int(v)) min"
     }
 
-    /// the reward line in words: "+10 min of scrolling", "+1 open on each app"
+    /// the reward line in words: "+10 min of scrolling", "+1 bonus open, for any blocked app"
     func habitClaimWords(_ id: String) -> String {
         let t = habitClaimText(id)
         guard !t.isEmpty else { return "" }
-        return planRule.kind == "opens" ? t + " on each app" : t + " of scrolling"
+        return planRule.kind == "opens" ? t.replacingOccurrences(of: " open", with: " bonus open") + ", for any blocked app" : t + " of scrolling"
     }
 
     /// "claim +10 min": today's limit (or each app's opens) goes up now.
@@ -90,7 +90,8 @@ extension AppState {
     func resetHabitTimersForUnlock() {
         guard habitsActive else { return }
         let going = habits.list.filter { h in
-            !habitDone(h.id) && !habitCountedByApp(h) && (habitRunning(h.id) || habitElapsed(h.id) > 0)
+            !habitDone(h.id) && !habitCountedByApp(h) && !habitReady(h.id)
+                && (habitRunning(h.id) || habitElapsed(h.id) > 0)
         }
         guard !going.isEmpty else { return }
         editHabitDay { d in
@@ -101,6 +102,16 @@ extension AppState {
             }
         }
         track("habits", "timer reset: left to scroll")
+    }
+
+    /// Habits done: are the blocked apps REALLY open now? Something else
+    /// (bedtime, school, the daily limit, no opens left) may still lock
+    /// them. nil = open; else why ("bedtime till 7:00am").
+    var stillLockedAfterHabits: String? {
+        guard let app = planApps.first(where: { settingOf($0).mode != .always }) else { return nil }
+        let lock = lockOf(app)
+        guard lock.locked, lock.kind != "habits" else { return nil }
+        return homeStatus(app)
     }
 
     /// "you left to scroll, so practice piano starts over." (nil: nothing reset)
@@ -235,7 +246,7 @@ extension AppState {
             return b > 0 ? "+\(b) min bonus today" : ""
         case "opens":
             let o = habitDay.bonusOpens
-            return o > 0 ? Habits.opensText(o) + " bonus on each app today" : ""
+            return o > 0 ? Habits.opensText(o).replacingOccurrences(of: " open", with: " bonus open") + " today, for any blocked app" : ""
         default: return ""
         }
     }
@@ -277,6 +288,9 @@ extension AppState {
     /// they picked the habit's app (Apple's picker): iOS starts counting
     func habitAppPicked(_ id: String) {
         track("habits", "app picked")
+        /* same ids + minutes as before, so force iOS to restart counting
+           with the NEW app (watchHabits skips an unchanged list) */
+        screenTimeService.watchHabits([])
         syncHabitWatch()
     }
 
@@ -305,7 +319,22 @@ extension AppState {
     }
 
     /// their 1-3 habits (blank names dropped, minutes kept to 1-180)
-    func setHabits(_ list: [Habit]) {
+    /// Strict mode can only tighten: today's not-done habits can't be
+    /// deleted or made shorter (that would unlock the apps). Adding habits
+    /// or making them longer is fine.
+    func habitsChangeAllowed(_ list: [Habit]) -> Bool {
+        guard strict.on && habitsActive else { return true }
+        return habits.list.filter { !habitDone($0.id) }.allSatisfy { old in
+            list.contains { $0.id == old.id && $0.mins >= old.mins }
+        }
+    }
+
+    @discardableResult
+    func setHabits(_ list: [Habit]) -> Bool {
+        guard habitsChangeAllowed(list) else {
+            track("habits", "change refused: strict")
+            return false
+        }
         let clean = list.compactMap { h -> Habit? in
             let name = h.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !name.isEmpty else { return nil }
@@ -321,13 +350,15 @@ extension AppState {
             }
             if !Habits.REWARD_OPENS.contains(out.rewardOpens) { out.rewardOpens = Habits.suggestedOpens(mins) }
             if !Habits.REWARD_MINS.contains(out.rewardMins) { out.rewardMins = Habits.suggestedMins(mins) }
-            /* the minutes reward is never more than the habit itself */
+            /* the reward is never more than the habit itself */
             out.rewardMins = Habits.rewardMins(out)
+            out.rewardOpens = Habits.rewardOpens(out)
             return out
         }
         habits.list = Array(clean.prefix(Habits.MAX))
         syncHabitWatch()
         syncScreenTime(force: true)
+        return true
     }
 
     /// Up to 4 habit tiles, ONLY from the hobbies and goals they picked in

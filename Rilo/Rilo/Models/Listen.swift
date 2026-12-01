@@ -47,43 +47,54 @@ nonisolated enum Listen {
         ],
     ]
 
-    /// insertion order matters (Object.keys), so these are ordered pairs
+    /// insertion order matters (Object.keys), so these are ordered pairs.
+    /// Whole hobby words and phrases only: "i hate this app" isn't coding,
+    /// "read 10 pages" isn't a growing page, "i ran out of money" isn't
+    /// saving money. (matches() also skips anything said with a not /
+    /// don't / hate / quit / anymore near it.)
     static let HOBBY_WORDS: [(String, String)] = [
-        ("basketball", "basketball|hoop|hooping|ball(ing)?\\b|free throws"),
+        ("basketball", "basketball|hoops?|hooping|free throws"),
         ("soccer", "soccer|futbol"),
         ("football", "football"),
-        ("golf", "golf"),
-        ("gym", "gym|lift|lifting|work(ing)? ?out|weights"),
-        ("running", "\\brun(ning)?\\b|track|cross country|jog"),
-        ("skating", "skat|skateboard"),
-        ("swimming", "swim"),
-        ("gaming", "gam(e|es|ing)|xbox|playstation|ps5|fortnite|minecraft|valorant|2k"),
-        ("making videos", "video|filming|film|youtube|edit(ing)?|content|tiktoks?\\b"),
-        ("photography", "photo|camera|pictures"),
-        ("drawing", "draw|art\\b|sketch|paint"),
-        ("music", "music|sing|beats|rap"),
+        ("golf", "golf|golfing"),
+        ("gym", "gym|lifting|lift weights|work(ing)? ?outs?|weights"),
+        ("running", "running|i run|go(ing)? (on|for) (a )?runs?|track and field|track team|cross country|jogging"),
+        ("skating", "skating|skateboard(ing)?|skate"),
+        ("swimming", "swimming|swim"),
+        ("gaming", "gaming|video ?games|xbox|playstation|ps5|fortnite|minecraft|valorant|2k"),
+        ("making videos", "videos|making videos|filming|youtube|editing|making content|make content|tiktoks"),
+        ("photography", "photography|tak(e|ing) (photos|pictures)"),
+        ("drawing", "drawing|i draw|art|sketching|painting"),
+        ("music", "music|singing|i sing|making beats|beats|rapping"),
         ("guitar", "guitar"),
         ("piano", "piano"),
-        ("reading", "read(ing)?\\b|books?"),
-        ("writing", "writ(e|ing)"),
-        ("coding", "cod(e|ing)|program|apps?\\b|computer"),
-        ("cooking", "cook|bak(e|ing)"),
+        ("reading", "reading|books|novels"),
+        ("writing", "writing|write stories|poetry|poems"),
+        ("coding", "coding|programming|making apps|build(ing)? apps"),
+        ("cooking", "cooking|baking|i cook|i bake"),
         ("hanging with friends", "friends|hang(ing)? out"),
     ]
 
     static let GOAL_WORDS: [(String, String)] = [
-        ("better grades", "grades|school|gpa|ap\\b|test|study|class"),
-        ("get fit", "fit|in shape|muscle|strong|weight|abs"),
-        ("grow my content", "grow|followers|content|page|views|audience|brand"),
-        ("build something", "build|startup|business|company|app|make money online"),
-        ("sleep more", "sleep|bed"),
-        ("read more", "read more|more books"),
-        ("learn an instrument", "instrument|guitar|piano|drums"),
-        ("make a team", "make (the )?team|varsity|tryouts|starting lineup|\\bstarter\\b"),
+        ("better grades", "grades|gpa|honor roll|study more|studying|ap classes"),
+        ("get fit", "get fit|getting fit|fitness|in shape|muscles?|stronger|lose weight|abs"),
+        ("grow my content", "followers|subscribers|grow (my )?(page|account|channel|content)|audience|go viral"),
+        ("build something", "build(ing)? (something|an? app|a website|a business|a game|stuff)|startup|my own business|start a company|make money online"),
+        ("sleep more", "sleep( more| better| earlier)?|more sleep|bed earlier|bedtime"),
+        ("read more", "read more|more books|reading more"),
+        ("learn an instrument", "instrument|learn (to play )?(the )?(guitar|piano|drums)"),
+        ("make a team", "make (the )?team|varsity|tryouts|starting lineup|starter"),
         ("less phone", "less phone|phone less|screen ?time|off my phone|stop scrolling"),
-        ("save money", "save|money|saving"),
-        ("learn to code", "learn (to )?code|coding|programming"),
+        ("save money", "save money|saving money|save up|saving up"),
+        ("learn to code", "learn (to )?code|learn coding|learn programming"),
         ("spend time with family", "family|parents|siblings|brother|sister"),
+    ]
+
+    /// said with one of these just before it (or "anymore" after it), a
+    /// hobby / goal word doesn't count: "i don't play basketball anymore"
+    private static let NEGATION: Set<String> = [
+        "not", "don't", "dont", "doesn't", "doesnt", "didn't", "didnt", "never", "hate", "hates", "hated",
+        "quit", "quitting", "stopped", "won't", "wont", "no",
     ]
 
     /// a goal that already says the hobby, so Rilo's reply doesn't name both
@@ -119,10 +130,24 @@ nonisolated enum Listen {
     }
 
     private static func matches(_ text: String, _ table: [(String, String)]) -> [String] {
-        let t = " \(text.lowercased()) "
-        /* each word has to START a word: "using" isn't "sing", "happy"
-           isn't "app", "bread" isn't "read", "football" isn't "ball" */
-        return table.filter { JS.test("\\b(?:" + $0.1 + ")", t) }.map(\.0)
+        let lower = text.lowercased().replacingOccurrences(of: "’", with: "'")
+        /* one part of a sentence at a time: "i play soccer but i quit running" */
+        let clauses = lower.components(separatedBy: CharacterSet(charactersIn: ",.!?;\n"))
+            .flatMap { $0.components(separatedBy: " but ") }
+        return table.filter { _, pattern in
+            /* whole words only: "using" isn't "sing", "happy" isn't "app",
+               "bread" isn't "read", "drawer" isn't "draw" */
+            guard let re = try? NSRegularExpression(pattern: "\\b(?:" + pattern + ")\\b") else { return false }
+            return clauses.contains { c in
+                let ns = c as NSString
+                return re.matches(in: c, range: NSRange(location: 0, length: ns.length)).contains { m in
+                    let before = tokens(ns.substring(to: m.range.location)).suffix(3)
+                    let after = ns.substring(from: m.range.location + m.range.length)
+                    return !before.contains(where: NEGATION.contains)
+                        && !JS.test("\\b(?:anymore|any more|no more|no longer)\\b", after)
+                }
+            }
+        }.map(\.0)
     }
 
     static func hobbiesIn(_ text: String) -> [String] { matches(text, HOBBY_WORDS) }
@@ -166,7 +191,7 @@ nonisolated enum Listen {
     }
 
     private static let NON_ANSWER =
-        "^(?:(?:u+m+|u+h+|h+m+|o+h+|a+h+|e+h+|well|like|so|y+e+a+h?|idk|idc|maybe|dunno|nothing|none|nope|no|yes|yep|sure|not sure|i don'?t know|don'?t know|i guess|guess|whatever|anything|something|stuff|things|ok|okay|hi+|hey+)[\\s,.!?]*)+$"
+        "^(?:(?:u+m+|u+h+|h+m+|o+h+|a+h+|e+h+|well|like|so|y+e+a+h?|idk|idc|maybe|dunno|not really|none really|nothing really|not much|i don'?t have (?:any|one|anything)|don'?t have (?:any|one)|nothing|none|nope|nah|no|yes|yep|sure|not sure|i don'?t know|don'?t know|i guess|guess|whatever|anything|something|stuff|things|ok|okay|hi+|hey+)[\\s,.!?]*)+$"
 
     static func isNonAnswer(_ text: String?) -> Bool {
         let t = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

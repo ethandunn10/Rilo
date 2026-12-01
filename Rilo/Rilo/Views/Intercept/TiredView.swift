@@ -30,7 +30,7 @@ struct TiredView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("try this").eyebrow(Color(hex: "#C8CDF0"))
                 Text("phone face down, 10 min").font(.fredoka(24, 600))
-                Text("lie down, music on, eyes closed · +5 xp")
+                Text(state.winXpLeft ? "lie down, eyes closed, 10 slow breaths · +5 xp" : "lie down, eyes closed, 10 slow breaths")
                     .font(.inter(14, 600))
                     .foregroundStyle(Color(hex: "#D9DCF2"))
             }
@@ -54,7 +54,8 @@ struct TiredView: View {
                         .cssShadow(Color.rgba(10, 10, 40, 0.3), y: 10, blur: 30)
                 }
                 .buttonStyle(.tap)
-                Button { state.startSession(Double(minutes), reason: "tired") } label: {
+                /* the normal unlock: "unlock <app>?" → reason → breathing → open */
+                Button { state.checkIn(state.currentApp, via: "tired") } label: {
                     Text("give me \(minutes) minutes")
                         .font(.fredoka(18, 600))
                         .frame(maxWidth: .infinity)

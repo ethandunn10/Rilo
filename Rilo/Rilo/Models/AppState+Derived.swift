@@ -68,7 +68,9 @@ extension AppState {
 
     /// DEMO ONLY: demoClock stands in for the phone's real clock
     var nowMins: Int {
+        #if DEBUG
         if let demoClock, !demoClock.isEmpty { return Addons.toMins(demoClock) }
+        #endif
         let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }
@@ -86,11 +88,27 @@ extension AppState {
         return JS.round((JS.nowMs - at) / 60000)
     }
 
+    /// what Rilo's mood measures, in the plan's own terms: daily limit =
+    /// minutes on the blocked apps against the limit; open limit = opens
+    /// used against opens today; block time = nothing to measure (neutral)
+    private var moodMeasure: (used: Double, goal: Double) {
+        switch planRule.kind {
+        case "daily": return (blockedUsedToday, Double(dailyLimitToday))
+        case "blocktime": return (0, 0)
+        default:
+            let apps = tracked.filter { settingOf($0).mode == .limited }
+            return (apps.reduce(0) { $0 + opensUsedFor($1) }, apps.reduce(0) { $0 + totalOpensFor($1) })
+        }
+    }
+
     var riloMood: String {
-        Addons.moodForUsage(used: usedTotalToday, goal: Double(appsGoalMins), sinceBlockedMins: minsSinceBlocked, asleep: asleep)
+        let m = moodMeasure
+        return Addons.moodForUsage(used: m.used, goal: m.goal, sinceBlockedMins: minsSinceBlocked, asleep: asleep)
     }
     var riloNote: String {
-        Addons.moodNote(used: usedTotalToday, goal: Double(appsGoalMins), sinceBlockedMins: minsSinceBlocked, asleep: asleep)
+        let m = moodMeasure
+        return Addons.moodNote(used: m.used, goal: m.goal, sinceBlockedMins: minsSinceBlocked, asleep: asleep,
+                               opens: planRule.kind != "daily" && planRule.kind != "blocktime")
     }
 
     /// time you got back: the picked apps' share of what they said they
@@ -166,13 +184,41 @@ extension AppState {
     func settingOf(_ app: String) -> AppSetting { Limits.settingFor(appSettings, app) }
 
     func totalOpensFor(_ app: String) -> Double {
-        Limits.opensTotalFor(setting: settingOf(app), app: app, day: day, borrow: borrow, dateKey: dateKey)
+        Limits.opensTotalFor(setting: settingOf(app), app: app, day: dayForOpens(app), borrow: borrow, dateKey: dateKey)
+    }
+
+    /// Habit bonus opens are ONE shared pool for all blocked apps (a claimed
+    /// "+1 open" is 15 min total, not 15 min on every app: RILO_RULES §9).
+    /// Each app sees the bonus it already used plus what's left in the pool.
+    func dayForOpens(_ app: String) -> DayState {
+        let bonus = day.bonusOpens
+        guard bonus > 0 else { return day }
+        var mine = day
+        mine.bonusOpens = min(bonus, bonusOver(app) + bonusOpensLeft)
+        return mine
+    }
+
+    /// bonus opens nobody has used yet today (shared by every blocked app)
+    var bonusOpensLeft: Double {
+        guard day.bonusOpens > 0 else { return 0 }
+        let used = Set(tracked).reduce(0.0) { $0 + bonusOver($1) }
+        return max(0, day.bonusOpens - used)
+    }
+
+    /// how far past its own opens this app went today (= bonus it used)
+    private func bonusOver(_ a: String) -> Double {
+        let s = settingOf(a)
+        guard s.mode == .limited else { return 0 }
+        var none = day
+        none.bonusOpens = 0
+        let base = Limits.opensTotalFor(setting: s, app: a, day: none, borrow: borrow, dateKey: dateKey)
+        return max(0, Limits.opensUsedFor(a, day) - base)
     }
 
     func opensUsedFor(_ app: String) -> Double { Limits.opensUsedFor(app, day) }
 
     func lockOf(_ app: String) -> LockInfo {
-        let lock = Limits.lockFor(app: app, appSettings: appSettings, day: day, borrow: borrow, dateKey: dateKey,
+        let lock = Limits.lockFor(app: app, appSettings: appSettings, day: dayForOpens(app), borrow: borrow, dateKey: dateKey,
                                   strictOn: strict.on, schedule: schedule)
         /* HABITS FIRST: every blocked app waits for today's habits. Normal
            mode: a pass skips them (15s breathing, a short session). Strict:
@@ -188,11 +234,11 @@ extension AppState {
     }
 
     func availOf(_ app: String) -> Double {
-        Limits.opensAvailFor(setting: settingOf(app), app: app, day: day, borrow: borrow, dateKey: dateKey)
+        Limits.opensAvailFor(setting: settingOf(app), app: app, day: dayForOpens(app), borrow: borrow, dateKey: dateKey)
     }
 
     func borrowableFor(_ app: String) -> Bool {
-        Limits.canBorrow(setting: settingOf(app), app: app, day: day, borrow: borrow, dateKey: dateKey,
+        Limits.canBorrow(setting: settingOf(app), app: app, day: dayForOpens(app), borrow: borrow, dateKey: dateKey,
                          strictOn: strict.on, passesLeft: passesLeft)
     }
 

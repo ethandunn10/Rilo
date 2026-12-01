@@ -19,8 +19,10 @@ extension HomeView {
                and under it the blocked apps' limit, the one that locks */
             VStack(alignment: .leading, spacing: 6) {
                 cardLabel("TOTAL SCREEN TIME")
+                /* at least 44pt, taller for a 2-line note (never cut off) */
                 ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
-                    .frame(height: 44)
+                    .frame(minHeight: 44)
+                    .fixedSize(horizontal: false, vertical: true)
                 if state.planRule.kind == "daily" { blockedLine }
             }
                 .homeCard()
@@ -40,11 +42,77 @@ extension HomeView {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// what Rilo can count itself: time in the apps it locks
-    private var lockedAppsCard: some View {
-        let used = state.planRule.kind == "daily" ? state.blockedUsedToday : state.usedTotalToday
+    /// what Rilo can count itself, in the plan's own terms (RILO_RULES §7:
+    /// each plan shows only its own thing)
+    @ViewBuilder private var lockedAppsCard: some View {
+        switch state.planRule.kind {
+        case "daily": dailyAppsCard
+        case "blocktime": planSummaryCard(blockTimeSummary)
+        default: planSummaryCard(opensSummary)
+        }
+    }
+
+    /// open limit: the opens left on the blocked apps, in words
+    /// ("4½ opens left · today · 15 min each")
+    private var opensSummary: (big: String, side: String, note: String?, a11y: String) {
+        let apps = watchedApps.filter { state.settingOf($0).mode == .limited }
+        let left = apps.reduce(0.0) { $0 + state.availOf($1) }
+        let word = left > 0 && left <= 1 ? "open" : "opens"
+        let mins = StartPlan.SESSION_MINS
+        let big = left <= 0 ? "no opens" : "\(Limits.fmtOpens(left)) \(word)"
+        let note: String? = apps.count > 1 ? "all your apps together. each app's opens are below." : nil
+        return (big, "left today · \(mins) min each", note, "\(big) left today, \(mins) minutes each")
+    }
+
+    /// block time: locked now (till when), or the next lock window
+    private var blockTimeSummary: (big: String, side: String, note: String?, a11y: String) {
+        let mins = StartPlan.SESSION_MINS
+        let s = state.schedule
+        if s.locked, let until = s.until {
+            return ("locked", "till \(Addons.fmtClock(until))", nil, "locked till \(Addons.fmtClock(until))")
+        }
+        if let next = state.nextBlockStart {
+            return ("open", "locks at \(Addons.fmtClock(next))", "unlocks are \(mins) min each.",
+                    "open, locks at \(Addons.fmtClock(next)). unlocks are \(mins) minutes each")
+        }
+        return ("open", "unlocks are \(mins) min each", nil, "open, unlocks are \(mins) minutes each")
+    }
+
+    private func planSummaryCard(_ s: (big: String, side: String, note: String?, a11y: String)) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            cardLabel("YOUR BLOCKED APPS")
+                .padding(.bottom, 6)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(s.big)
+                    .font(.fredoka(34, 700))
+                    .webLineHeight(34, 1)
+                    .foregroundStyle(RC.ink)
+                Text(s.side)
+                    .font(.inter(14, 600))
+                    .foregroundStyle(Color(hex: "#52715A"))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note = s.note {
+                Text(note)
+                    .font(.inter(13, 600))
+                    .foregroundStyle(Color(hex: "#52715A"))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(s.a11y)
+        .homeCard()
+        .tourTarget("score", radius: 22)
+        .rise(0.12, distance: 14, duration: 0.5)
+    }
+
+    /// daily limit: today's real time on the blocked apps against the limit
+    private var dailyAppsCard: some View {
+        let used = state.blockedUsedToday
         /* (daily limit: today's limit, habits first bonus included) */
-        let goal = Double(state.planRule.kind == "daily" ? state.dailyLimitToday : state.appsGoalMins)
+        let goal = Double(state.dailyLimitToday)
         /* a scoreboard, never a lock */
         let pct = goal != 0 ? min(100, (used / goal * 100).rounded()) : 0
         let over = used > goal
@@ -164,7 +232,7 @@ extension HomeView {
     }
 }
 
-/// "1:29:42 left today · your apps together", ticking (iOS draws it)
+/// "1:29:42 left today · all blocked apps", ticking (iOS draws it)
 struct PoolCountdown: View {
     let end: Double
     var body: some View {
@@ -173,7 +241,7 @@ struct PoolCountdown: View {
             Text(timerInterval: Date()...max(Date(), endDate), countsDown: true)
                 .monospacedDigit()
                 .fixedSize()
-            Text(" left today · your apps together")
+            Text(" left today · all blocked apps")
         }
         .font(.inter(12, 600))
         .foregroundStyle(Color(hex: "#52715A"))
@@ -215,7 +283,7 @@ enum RiloReportContext {
         guard let need = Bundle(url: url)?.object(forInfoDictionaryKey: "MinimumOSVersion") as? String else { return nil }
         let have = UIDevice.current.systemVersion
         guard have.compare(need, options: .numeric) == .orderedAscending else { return nil }
-        return "screen time needs iOS \(need) here (this phone has \(have)). set RiloReport's minimum to the app's in Xcode."
+        return "update iOS to see screen time here."
     }()
 
     /// the extension is inside Rilo.app. Xcode made RiloReport an

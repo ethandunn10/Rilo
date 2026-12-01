@@ -29,10 +29,24 @@ struct NameView: View {
             SkyView(hills: .low)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
-                    Dots(active: 1)
-                    BackButton { state.goTo(.welcome, dir: .back) }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    RiloView(skin: AppState.OG_SKIN, mood: "wave", size: 190, talks: true)
+                    /* skip sits up top, next to back: on an SE the
+                       keyboard covers anything under the field */
+                    HStack {
+                        BackButton { state.goTo(.welcome, dir: .back) }
+                        Spacer()
+                        Button {
+                            state.name = ""
+                            state.go(after)
+                        } label: {
+                            Text("skip")
+                                .font(.fredoka(16, 600))
+                                .foregroundStyle(RC.ink2)
+                                .underline()
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .buttonStyle(.tap)
+                    }
+                    RiloView(skin: AppState.OG_SKIN, mood: "wave", size: WebLayout.hasHomeButton ? 120 : 190, talks: true)
                     Text("what should i call you?")
                         .accessibilityAddTraits(.isHeader)
                         .font(.fredoka(30, 700))
@@ -40,17 +54,6 @@ struct NameView: View {
                         .foregroundStyle(RC.ink)
                         .multilineTextAlignment(.center)
                     form
-                    Button {
-                        state.name = ""
-                        state.go(after)
-                    } label: {
-                        Text("skip")
-                            .font(.fredoka(15, 600))
-                            .foregroundStyle(RC.ink2)
-                            .underline()
-                            .padding(6)
-                    }
-                    .buttonStyle(.tap)
                 }
                 .padding(.top, WebLayout.top(56))
                 .padding(.horizontal, 24)

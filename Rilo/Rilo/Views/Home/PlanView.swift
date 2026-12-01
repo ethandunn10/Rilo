@@ -7,9 +7,9 @@ import SwiftUI
 ///   today            + a small "edit" (add / change / delete their items)
 ///   the list         time, title, where it's from
 ///   tell rilo…       "i have practice tuesdays 6-8", "move homework to 7":
-///                    Apple's on-device model turns it into changes. Only
-///                    shown when this phone has Apple Intelligence; nothing
-///                    leaves the phone.
+///                    plain rules first, then Apple's on-device model (when
+///                    the phone has one). Always shown; nothing leaves the
+///                    phone.
 struct PlanView: View {
     @Environment(AppState.self) var state
     @Environment(\.scenePhase) private var scenePhase
@@ -42,7 +42,8 @@ struct PlanView: View {
                     } else {
                         list(items)
                     }
-                    if state.brain.usesModel || DemoSeed.flag("-showtell") { tellBox }
+                    /* always: the plain rules work without the model */
+                    tellBox
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, WebLayout.top(52))
@@ -68,7 +69,11 @@ struct PlanView: View {
         .confirmationDialog(confirmOutside.map { "\($0.title) is in \($0.source == .calendar ? "your calendar" : "your reminders"). delete it there too?" } ?? "",
                             isPresented: Binding(get: { confirmOutside != nil }, set: { if !$0 { confirmOutside = nil } }),
                             titleVisibility: .visible, presenting: confirmOutside) { item in
-            Button("delete", role: .destructive) { state.deleteOutsideItem(item); confirmOutside = nil }
+            Button("delete", role: .destructive) {
+                /* iOS said no: say so, honestly, in the reply line */
+                if !state.deleteOutsideItem(item) { reply = AppState.deleteRefused(item); pending = nil }
+                confirmOutside = nil
+            }
             Button("Cancel", role: .cancel) { confirmOutside = nil }
         }
         /* back from the Calendar app: what changed there shows here */
@@ -236,7 +241,7 @@ struct PlanView: View {
             .overlay(Capsule().strokeBorder(RC.line, lineWidth: 1.5))
     }
 
-    // MARK: tell rilo what to change (on-device model only)
+    // MARK: tell rilo what to change (rules, then the on-device model)
 
     private var tellBox: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -338,6 +343,8 @@ struct PlanItemEditor: View {
     @State private var hasEnd = false
     /// a reminder with no time: off until they give it one
     @State private var hasTime = true
+    /// iOS said no to a change / delete: the honest line, editor stays open
+    @State private var refused: String? = nil
 
     private func date(_ hhmm: String) -> Date {
         let m = Addons.toMins(hhmm)
@@ -347,6 +354,13 @@ struct PlanItemEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let refused {
+                    Section {
+                        Text(refused)
+                            .foregroundStyle(RC.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if let outside {
                     Section {
                         Label(outside.source == .calendar ? "from your calendar" : "from your reminders",
@@ -394,7 +408,9 @@ struct PlanItemEditor: View {
                 }
                 if !isNew {
                     Button("delete", role: .destructive) {
-                        if let outside { state.deleteOutsideItem(outside) } else { state.deletePlanItem(item.id) }
+                        if let outside {
+                            guard state.deleteOutsideItem(outside) else { refused = AppState.deleteRefused(outside); return }
+                        } else { state.deletePlanItem(item.id) }
                         dismiss()
                     }
                 }
@@ -409,7 +425,9 @@ struct PlanItemEditor: View {
                             var end = hasEnd ? item.end : nil
                             if let e = end, Addons.toMins(e) <= Addons.toMins(item.start) { end = nil }
                             if item.start.isEmpty && hasTime { item.start = "09:00" }
-                            state.changeOutside(outside, title: item.title, start: hasTime ? item.start : nil, end: end)
+                            let r = state.changeOutsideResult(outside, title: item.title, start: hasTime ? item.start : nil, end: end)
+                            /* iOS said no: stay open and say so, never close silently */
+                            guard r.ok else { refused = r.said; return }
                             dismiss()
                             return
                         }

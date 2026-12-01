@@ -7,6 +7,19 @@ import SwiftUI
 struct ProgressCardDecor: View {
     let theme: String
 
+    /// how far each decoration reaches into the card's content (past the
+    /// card's 18pt padding), so the text on the bottom line leaves room
+    /// for it and is never covered ("your blocke❀pps")
+    static func textInset(_ theme: String) -> (leading: CGFloat, trailing: CGFloat) {
+        switch theme {
+        case "bamboo": return (14, 0)    // 46 wide, -18 → 10 into the content
+        case "sakura": return (0, 84)    // 110 wide, +12 → 80
+        case "sunset": return (0, 72)    // 96 wide, +10 → 68
+        case "snow": return (0, 8)       // the flake: 26 wide, +8
+        default: return (0, 50)          // grass: 76 wide, +12 → 46
+        }
+    }
+
     var body: some View {
         ZStack {
             switch theme {

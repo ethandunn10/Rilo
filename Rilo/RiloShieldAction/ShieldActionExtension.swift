@@ -5,7 +5,7 @@ import UserNotifications
 /// Target: RiloShieldAction (Shield Action Extension).
 /// Also needs Shared/AppGroup.swift, Shared/RiloShared.swift, Shared/RiloTokens.swift.
 ///
-/// The shield has one button, "open rilo" (ShieldConfigurationExtension
+/// The shield has "open rilo" and "not now" (closes, counts as a no). "open rilo" (ShieldConfigurationExtension
 /// draws it). Tapping it records the hit (Rilo opens on that app's
 /// "unlock it?"), then with RiloFlags.OPEN_RILO_DIRECT opens Rilo itself,
 /// with a "👆 tap here to unlock …" notification as a backup a moment
@@ -15,7 +15,14 @@ import UserNotifications
 nonisolated final class ShieldActionExtension: ShieldActionDelegate {
     override func handle(action: ShieldAction, for application: ApplicationToken,
                          completionHandler: @escaping (ShieldActionResponse) -> Void) {
+        if action == .secondaryButtonPressed { return notNow(RiloTokens.key(for: application), completionHandler) }
         respond(RiloTokens.key(for: application), completionHandler)
+    }
+
+    /// "not now": the app closes, and Rilo counts it as saying no
+    private func notNow(_ key: String, _ completionHandler: @escaping (ShieldActionResponse) -> Void) {
+        RiloShared.post(SharedEvent(kind: "shieldNeverMind", app: key, at: RiloShared.nowMs))
+        completionHandler(.close)
     }
 
     override func handle(action: ShieldAction, for webDomain: WebDomainToken,
@@ -26,6 +33,7 @@ nonisolated final class ShieldActionExtension: ShieldActionDelegate {
 
     override func handle(action: ShieldAction, for category: ActivityCategoryToken,
                          completionHandler: @escaping (ShieldActionResponse) -> Void) {
+        if action == .secondaryButtonPressed { return notNow(RiloTokens.key(for: category), completionHandler) }
         respond(RiloTokens.key(for: category), completionHandler)
     }
 

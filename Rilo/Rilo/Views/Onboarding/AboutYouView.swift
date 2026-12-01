@@ -3,7 +3,8 @@ import SwiftUI
 /// Onboarding ▸ about you. Rilo's suggestions only ever come from these
 /// (IdeaBank), and from what they add later.
 ///   1. what would you rather be doing?   12 big tiles, pick 1–5
-///   2. a quick follow-up per tile        1–2 taps each, moves on by itself
+///   2. a quick follow-up per tile        single pick moves on (or "skip");
+///      multi pick has a "next" button
 ///      (sports → which, then "can you practice at home?")
 ///   3. why do you want less screen time? up to 3 tiles (✏️ other → typed)
 /// (round 10: "when do you scroll the most?" isn't asked any more; the
@@ -31,8 +32,6 @@ struct AboutYouView: View {
     #endif
     @State private var typed = ""
     @FocusState private var fieldFocused: Bool
-    /// multi-pick follow-ups move on after a short pause with no new tap
-    @State private var multiTick = 0
 
     static let MAX_TILES = 5
 
@@ -75,11 +74,27 @@ struct AboutYouView: View {
                 if step != 1 {
                     PillButton(title: step == 2 ? "done" : "next", fill: RC.greenDeep, textColor: .white,
                                disabled: !ready, action: next)
+                } else if card < followUps.count {
+                    /* multi pick: they say when they're done (no timer that
+                       can jump a slow tapper); single pick: a way past it */
+                    if followUps[card].multi && !askHome {
+                        PillButton(title: "next", fill: RC.greenDeep, textColor: .white, action: advance)
+                    } else {
+                        Button("skip") { advance() }
+                            .font(.fredoka(17, 600))
+                            .foregroundStyle(RC.ink)
+                            .frame(maxWidth: .infinity, minHeight: 58)
+                            .buttonStyle(.tap)
+                    }
                 }
             }
             .padding(.top, WebLayout.top(52))
             .padding(.horizontal, 20)
             .padding(.bottom, WebLayout.bottom(34))
+        }
+        .onAppear {
+            /* back from the plan: open on the "why" step they left from */
+            if state.navDirection == .back && !about.whys.isEmpty { step = 2 }
         }
     }
 
@@ -111,15 +126,27 @@ struct AboutYouView: View {
                 }
             }
             if typingOther || about.tiles.contains("other") {
-                textField("what else? e.g. fishing") {
-                    var a = state.about
-                    a.details["other"] = [$0]
-                    AboutModel.add(&a, tile: "other", detail: nil)
-                    state.about = a
-                }
+                textField("what else? e.g. fishing", save: saveOther)
             }
         }
     }
+
+    private func saveOther(_ w: String) {
+        var a = state.about
+        a.details["other"] = [w]
+        AboutModel.add(&a, tile: "other", detail: nil)
+        state.about = a
+    }
+
+    private func saveWhy(_ w: String) {
+        var a = state.about
+        if a.whys.count < About.MAX_WHYS && !a.whys.contains(w) { a.whys.append(w) }
+        state.about = a
+        typingWhy = false
+    }
+
+    /// typed but not saved with the ✓ yet
+    private var hasTyped: Bool { !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func toggleTile(_ id: String) {
         var a = state.about
@@ -136,7 +163,7 @@ struct AboutYouView: View {
         state.about = a
     }
 
-    // MARK: 2. follow-ups (no confirm buttons: they move on by themselves)
+    // MARK: 2. follow-ups (single pick moves on; multi pick has "next")
 
     @ViewBuilder
     private var followUpStep: some View {
@@ -164,11 +191,6 @@ struct AboutYouView: View {
             }
             .id("\(t.id)-\(askHome)")
             .transition(.opacity)
-            .task(id: multiTick) {
-                guard t.multi, multiTick > 0 else { return }
-                try? await Task.sleep(for: .seconds(1.3))
-                if !Task.isCancelled { advance() }
-            }
         }
     }
 
@@ -179,7 +201,6 @@ struct AboutYouView: View {
             if d.contains(option) { d.removeAll { $0 == option } } else { d.append(option) }
             a.details[t.id] = d
             state.about = a
-            multiTick += 1
             return
         }
         /* one answer per tile (sports keeps its "practice at home") */
@@ -203,7 +224,6 @@ struct AboutYouView: View {
     private func advance() {
         withAnimation(.easeOut(duration: 0.2)) {
             askHome = false
-            multiTick = 0
             if card + 1 < followUps.count { card += 1 } else { card = 0; step = 2 }
         }
     }
@@ -216,12 +236,7 @@ struct AboutYouView: View {
             sub("pick up to 3")
             WhyTiles(columns: 3, onOther: { withAnimation(.easeOut(duration: 0.2)) { typingWhy.toggle() } })
             if typingWhy {
-                textField("your own reason") { w in
-                    var a = state.about
-                    if a.whys.count < About.MAX_WHYS && !a.whys.contains(w) { a.whys.append(w) }
-                    state.about = a
-                    typingWhy = false
-                }
+                textField("your own reason", save: saveWhy)
                 .id("why-field")
             }
         }
@@ -231,13 +246,16 @@ struct AboutYouView: View {
 
     private var ready: Bool {
         switch step {
-        case 0: return !about.tiles.isEmpty
-        case 2: return !about.whys.isEmpty
+        case 0: return !about.tiles.isEmpty || (typingOther && hasTyped)
+        case 2: return !about.whys.isEmpty || (typingWhy && hasTyped)
         default: return true
         }
     }
 
     private func next() {
+        /* text in the "other" field they didn't ✓ yet still counts */
+        if step == 0 && typingOther && hasTyped { commit(saveOther) }
+        if step == 2 && typingWhy && hasTyped { commit(saveWhy) }
         switch step {
         case 0:
             card = 0

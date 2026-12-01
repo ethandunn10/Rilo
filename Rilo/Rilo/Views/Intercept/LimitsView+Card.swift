@@ -53,7 +53,7 @@ struct LimitCard: View {
 
                 LimitStepper(
                     label: "opens a day",
-                    value: Limits.fmtOpens(setting.opens),
+                    value: Limits.fmtOpens(setting.opens) + (setting.opens == 1 ? " open" : " opens"),
                     atMin: setting.opens <= Limits.MIN_OPENS,
                     atMax: setting.opens >= Limits.MAX_OPENS,
                     onLess: { onSet(with { $0.opens -= Limits.OPEN_STEP }) },

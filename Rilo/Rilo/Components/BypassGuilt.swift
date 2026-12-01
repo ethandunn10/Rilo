@@ -19,6 +19,7 @@ struct BypassGuilt: View {
     var hobbies: [String] = []
     var goals: [String] = []
     var streak: Int = 0
+    var strictOn = false
     var confirmLabel: String = "unlock it"
     var initialReason: String = ""
     /// frost what's behind it; a screen that blurs itself (Intercept) turns this off
@@ -36,17 +37,16 @@ struct BypassGuilt: View {
     /// their own onboarding answers, turned into the line
     static func ratherLine(hobbies: [String], goals: [String]) -> String {
         if let hobby = hobbies.first {
-            return "you said you'd rather be at \(hobby == "gym" ? "the gym" : hobby) right now."
+            return "you said you'd rather \(hobby == "gym" ? "go to the gym" : hobby) right now."
         }
         if let goal = goals.first { return "you said you wanted to \(goal)." }
         return "you said you wanted less of this."
     }
 
     /// what it costs them, most painful first
-    static func costLine(streak: Int, kind: String) -> String {
-        if streak > 1 { return "this breaks your \(streak)-day streak." }
+    static func costLine(streak: Int, kind: String, strictOn: Bool = false) -> String {
         if kind == "borrow" { return "you get half an open less tomorrow." }
-        if kind == "pass" { return "that's your one pass for today." }
+        if kind == "pass" { return strictOn ? "that's your one pass for today." : "costs \(AppState.PASS_XP) xp. rilo will be mad." }
         return "this makes your plan easier."
     }
 
@@ -99,7 +99,7 @@ struct BypassGuilt: View {
             }
 
             /* the price, said once and plainly */
-            Text(Self.costLine(streak: streak, kind: kind))
+            Text(Self.costLine(streak: streak, kind: kind, strictOn: strictOn))
                 .font(.inter(13, 700))
                 .foregroundStyle(Color(hex: "#9C4518"))
                 .fixedSize(horizontal: false, vertical: true)

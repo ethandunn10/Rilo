@@ -47,11 +47,11 @@ nonisolated enum CheckInBank {
         /* school */
         Question(id: "s-grade", topic: "school", text: "what grade are you in?", chips: .none, save: .fact("grade")),
         Question(id: "s-hard", topic: "school", text: "what's your hardest class right now?", chips: .none, save: .fact("hardest class")),
-        Question(id: "s-coming", topic: "school", text: "what test or project do you have coming up?", chips: .none, save: .fact("coming up at school")),
+        Question(id: "s-coming", topic: "school", text: "any test or project coming up?", chips: .none, save: .fact("coming up at school")),
         Question(id: "s-homework", topic: "school", text: "when do you usually do homework?", chips: .none, save: .fact("does homework")),
         /* sports / practice */
         Question(id: "p-team", topic: "practice", text: "do you play on a team?", chips: .yesno, save: .yesNo(yes: "plays on a team", no: "not on a team")),
-        Question(id: "p-days", topic: "practice", text: "what days do you have practice or lessons?", chips: .none, save: .fact("practice / lessons")),
+        Question(id: "p-days", topic: "practice", text: "which days do you have practice or lessons, if any?", chips: .none, save: .fact("practice / lessons")),
         Question(id: "p-move", topic: "practice", text: "what sport or workout do you like?", chips: .sport, save: .hobbies),
         /* friends / family */
         Question(id: "f-who", topic: "people", text: "who do you like hanging out with most?", chips: .none, save: .fact("likes hanging out with")),
@@ -97,12 +97,12 @@ nonisolated enum CheckInBank {
         }
         switch tile {
         case "sports": out.append(FollowUp(id: "fu-better-\(thing)", text: "what do you want to get better at in \(thing)?", chips: .none, save: .fact("working on in \(thing)")))
-        case "music": out.append(FollowUp(id: "fu-learning-\(thing)", text: thing == "music" ? "what song are you learning right now?" : "what are you learning on \(thing) right now?", chips: .none, save: .fact("learning on \(thing)")))
+        case "music": out.append(FollowUp(id: "fu-learning-\(thing)", text: thing == "music" ? "any song you're learning right now?" : "anything you're learning on \(thing) right now?", chips: .none, save: .fact("learning on \(thing)")))
         case "workout": out.append(FollowUp(id: "fu-days-\(thing)", text: "how many days a week do you do \(thing)?", chips: .none, save: .fact("\(thing), days a week")))
         case "art": out.append(FollowUp(id: "fu-art-\(thing)", text: "what do you like to make the most?", chips: .none, save: .fact("likes making")))
-        case "reading": out.append(FollowUp(id: "fu-reading", text: "what are you reading right now?", chips: .none, save: .fact("reading")))
+        case "reading": out.append(FollowUp(id: "fu-reading", text: "anything you're reading right now?", chips: .none, save: .fact("reading")))
         case "videos": out.append(FollowUp(id: "fu-videos", text: "what kind of videos do you make?", chips: .none, save: .fact("makes videos about")))
-        case "building": out.append(FollowUp(id: "fu-build-\(thing)", text: "what are you building right now?", chips: .none, save: .fact("building")))
+        case "building": out.append(FollowUp(id: "fu-build-\(thing)", text: "anything you're building right now?", chips: .none, save: .fact("building")))
         case "gaming": out.append(FollowUp(id: "fu-games", text: "what's your favorite game right now?", chips: .none, save: .fact("favorite game")))
         case "cooking": out.append(FollowUp(id: "fu-cook", text: "what's the best thing you can cook?", chips: .none, save: .fact("best thing to cook")))
         default: out.append(FollowUp(id: "fu-often-\(thing)", text: "how often do you get to do \(thing)?", chips: .none, save: .fact("how often \(thing)")))

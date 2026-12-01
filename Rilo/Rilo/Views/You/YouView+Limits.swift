@@ -9,7 +9,9 @@ extension YouView {
         YouSection(title: "your limits")
         strictCard
         limitsCard.id("limits")
-        goalCard.id("goal")
+        /* the daily number belongs to the daily limit only (opens and
+           block time have their own numbers on the limits card) */
+        if state.planRule.kind == "daily" { goalCard.id("goal") }
 
         /* v1 has no accounts: everything lives on the phone */
         YouSection(title: "your data").id("account")
@@ -139,8 +141,15 @@ extension YouView {
 
     private var goalCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            GoalStepper(time: state.time, setTime: { state.setGoal($0) }, floor: Plan.GOAL_FLOOR_HOURS)
-            Text("your blocked apps, all together, each day. your plan follows it.")
+            /* the SAME number as the plan card's daily limit (one setter) */
+            GoalStepper(time: state.time, setTime: { t in
+                /* strict: raising is loosening, so "+" does nothing (said below) */
+                if state.strictLocksPlan && t.goal > state.time.goal { return }
+                state.setDailyLimit(Plan.hoursToMins(t.goal))
+            }, floor: Plan.GOAL_FLOOR_HOURS)
+            Text(state.strictLocksPlan
+                 ? "strict mode: you can lower it, not raise it."
+                 : "your blocked apps, all together, each day. when it's used up, they lock till tomorrow.")
                 .font(.inter(12.5, 600))
                 .foregroundStyle(RC.ink2)
                 .fixedSize(horizontal: false, vertical: true)

@@ -221,7 +221,10 @@ final class AppState {
         calendar = saved.calendar
         night = saved.night
         drip = saved.drip
+        /* the demo clock is a DEBUG tool: a Release build never restores it */
+        #if DEBUG
         demoClock = saved.demoClock
+        #endif
         memory = saved.memory
         /* Phase 7: the rest of what they did, and where they were */
         introTourDone = saved.introTourDone

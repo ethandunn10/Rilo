@@ -70,7 +70,7 @@ struct RiloWidgetView: View {
 
     /// the small widget's word under Rilo (never the internal mood key)
     static func moodWord(_ mood: String) -> String {
-        ["proud": "proud of you", "curious": "close to the line", "letdown": "over today", "angry": "way over",
+        ["proud": "proud of you", "curious": "almost at your limit", "letdown": "over your limit today", "angry": "way over",
          "sleepy": "chilling", "coach": "let's go"][mood] ?? "let's go"
     }
 
@@ -98,6 +98,8 @@ struct RiloWidgetView: View {
                     Text(Self.moodWord(entry.snap.mood))
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
         }

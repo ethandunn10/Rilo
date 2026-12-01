@@ -45,6 +45,16 @@ struct ProgressWeekCard: View {
 
     private var kept: [Checkin] { state.checkins.filter { $0.gone != nil } }
 
+    /// "this week · 2h a day on your apps" / "· 4 opens a day per app" /
+    /// "· your blocked apps"
+    private var weekTitle: String {
+        switch state.planRule.kind {
+        case "daily": return "this week · \(Plan.fmtMins(Double(state.appsGoalMins))) a day on your apps"
+        case "blocktime": return "this week · your blocked apps"
+        default: return "this week · \(state.planNumber("opens")) per app"
+        }
+    }
+
     var body: some View {
         let bars = weekBars
         /* the tallest bar sets the scale, so a bad day doesn't clip */
@@ -73,10 +83,14 @@ struct ProgressWeekCard: View {
             .padding(.bottom, 6)
 
             HStack(alignment: .firstTextBaseline) {
-                Text("this week · \(Plan.fmtMins(Double(state.appsGoalMins))) a day on your apps")
+                /* each plan says its own number (daily: minutes, opens:
+                   opens, block time: no number) */
+                Text(weekTitle)
                     .font(.fredoka(18, 600))
                 Spacer(minLength: 4)
-                Text(finishedDays == 0 ? "first day" : "\(goodDays) of \(finishedDays) under")
+                Text(finishedDays == 0 ? "first day"
+                     : state.planRule.kind == "daily" ? "\(goodDays) of \(finishedDays) days under"
+                     : "\(goodDays) of \(finishedDays) good days")
                     .font(.fredoka(15, 600))
                     .foregroundStyle(ProgressScreenView.deepGreen)
             }
@@ -104,10 +118,15 @@ struct ProgressWeekCard: View {
             .frame(height: 120, alignment: .bottom)
             .tourTarget("progress-week")
 
-            Text("\(color.name) bars = days under \(Plan.fmtMins(Double(state.appsGoalMins))) on your blocked apps")
+            Text(state.planRule.kind == "daily"
+                 ? "\(color.name) bars = days under \(Plan.fmtMins(Double(state.appsGoalMins))) on your blocked apps"
+                 : "\(color.name) bars = good days on your blocked apps")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink3)
                 .fixedSize(horizontal: false, vertical: true)
+                /* room for the card's corner decoration: it never covers the words */
+                .padding(.leading, ProgressCardDecor.textInset(theme.id).leading)
+                .padding(.trailing, ProgressCardDecor.textInset(theme.id).trailing)
         }
         .padding(.vertical, 14 + 2)   // css border sits outside the padding
         .padding(.horizontal, 16 + 2)

@@ -32,18 +32,20 @@ extension AppState {
     var weekdayKey: String { Addons.SCHOOL_DAYS[Addons.dayIndexOf(Date())] }
 
     var todayItems: [TodayItem] {
-        let mine = planItems.filter { $0.isOn(dateKey: dateKey, weekday: weekdayKey) }
-            .map { TodayItem(id: $0.id, title: $0.title, start: $0.start.isEmpty ? nil : $0.start, end: $0.end, source: .mine) }
+        let minePlan = planItems.filter { $0.isOn(dateKey: dateKey, weekday: weekdayKey) }
         let events = calendarWeek.filter { $0.day == weekdayKey }
             .enumerated()
             .map { i, e in TodayItem(id: e.id.map { "cal-" + $0 } ?? "cal-\(i)-\(e.at)", title: e.title,
                                      start: e.at, end: e.end, source: .calendar) }
         let hidden = hiddenToday
         let outside = (events + (remindersOn ? remindersToday : [])).filter { !hidden.contains($0.id) }
-        /* the same thing in Rilo AND the calendar/reminders shows once
-           (the calendar's one, it's the real one) */
-        let outsideNames = Set(outside.map { Self.sameName($0.title) })
-        let ownOnly = mine.filter { !outsideNames.contains(Self.sameName($0.title)) }
+        /* the same thing in Rilo AND the calendar/reminders (same name AND
+           same time, or a "reminder: …" leftover) shows once: the
+           calendar's one, it's the real one. "practice at 8" of their own
+           next to a calendar "practice at 4" is its own thing and stays. */
+        let ownOnly = minePlan.filter { p in !outside.contains { Self.isCopy(p, of: $0) } }
+            .map { TodayItem(id: $0.id, title: Self.cleanTitle($0.title), start: $0.start.isEmpty ? nil : $0.start,
+                             end: $0.end, source: .mine) }
         /* and anything twice at the same time (two calendars with the same
            event, a leftover copy from the old move bug) shows once */
         var seen: Set<String> = []
@@ -58,6 +60,29 @@ extension AppState {
         var s = t.lowercased().trimmingCharacters(in: .whitespaces)
         if s.hasPrefix("reminder:") { s = String(s.dropFirst(9)).trimmingCharacters(in: .whitespaces) }
         return s
+    }
+
+    /// an own item's title as shown: a leftover "reminder: " prefix goes
+    static func cleanTitle(_ t: String) -> String {
+        let s = t.trimmingCharacters(in: .whitespaces)
+        guard s.lowercased().hasPrefix("reminder:") else { return s }
+        let rest = String(s.dropFirst(9)).trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? s : rest
+    }
+
+    /// their own item is just a copy of this calendar event / reminder:
+    /// the same name at the same time, or a "reminder: …" leftover of
+    /// today's reminder (whatever its time)
+    static func isCopy(_ p: PlanItem, of o: TodayItem) -> Bool {
+        guard o.source != .mine, sameName(p.title) == sameName(o.title) else { return false }
+        if let s = o.start, p.start == s { return true }
+        return o.source == .reminder && p.title.lowercased().trimmingCharacters(in: .whitespaces).hasPrefix("reminder:")
+    }
+
+    /// a one-off item for today that copies this calendar event / reminder
+    /// (never one of their repeating items)
+    func isTodayCopy(_ p: PlanItem, of o: TodayItem) -> Bool {
+        p.days.isEmpty && p.date == dateKey && Self.isCopy(p, of: o)
     }
 
     /// calendar / reminder items taken off (or moved in) Rilo's plan for
@@ -90,7 +115,7 @@ extension AppState {
                         : calendarService.moveReminder(raw, to: todayAt(start))
         let at = Addons.fmtClock(start)
         if moved {
-            if cal { reloadCalendar() } else {
+            if cal { reloadCalendar(); calendarWatchNote(raw) } else {
                 if let i = remindersToday.firstIndex(where: { $0.id == item.id }) { remindersToday[i].start = start }
                 reloadReminders()
             }
@@ -132,6 +157,24 @@ extension AppState {
         Task { @MainActor [weak self] in
             let items = await service.loadRemindersToday()
             if self?.remindersToday != items { self?.remindersToday = items }
+            self?.dropReminderCopies()
+        }
+    }
+
+    /// Old Rilo copies of today's reminders ("reminder: change aligners",
+    /// one-off, today) go, like dropCalendarCopies does for calendar
+    /// events. Any other own item still called "reminder: …" loses the
+    /// prefix.
+    func dropReminderCopies() {
+        let rems = remindersOn ? remindersToday : []
+        let before = planItems.count
+        if !rems.isEmpty {
+            planItems.removeAll { p in rems.contains { isTodayCopy(p, of: $0) } }
+            if planItems.count != before { track("plan", "dropped \(before - planItems.count) old reminder copies") }
+        }
+        for i in planItems.indices where planItems[i].title.lowercased().hasPrefix("reminder:") {
+            let clean = Self.cleanTitle(planItems[i].title)
+            if clean != planItems[i].title { planItems[i].title = clean }
         }
     }
 
@@ -167,30 +210,45 @@ extension AppState {
     /// won't, nothing changes and he says so.
     @discardableResult
     func changeOutside(_ item: TodayItem, title: String, start: String?, end: String?) -> String {
+        changeOutsideResult(item, title: title, start: start, end: end).said
+    }
+
+    /// changeOutside, plus whether iOS really let it change (the editor
+    /// stays open with the honest message when it didn't)
+    func changeOutsideResult(_ item: TodayItem, title: String, start: String?, end: String?) -> (ok: Bool, said: String) {
         let cal = item.source == .calendar
         let raw = String(item.id.dropFirst(4))
         let t = title.trimmingCharacters(in: .whitespaces)
+        /* Rilo shows titles lowercased; the real title only changes when
+           they actually changed it in the title field */
+        let newTitle: String? = (t.isEmpty || t == item.title) ? nil : t
         let ok: Bool
         if cal {
             let s = start ?? item.start ?? "09:00"
-            ok = calendarService.updateEvent(raw, title: t, start: todayAt(s), end: end.map(todayAt))
+            ok = calendarService.updateEvent(raw, title: newTitle, start: todayAt(s), end: end.map(todayAt))
         } else {
-            ok = calendarService.updateReminder(raw, title: t, due: start.map(todayAt))
+            ok = calendarService.updateReminder(raw, title: newTitle, due: start.map(todayAt))
         }
         if ok {
-            if cal { reloadCalendar() } else {
+            if cal { reloadCalendar(); calendarWatchNote(raw) } else {
                 if let i = remindersToday.firstIndex(where: { $0.id == item.id }) {
-                    remindersToday[i].title = t.lowercased()
+                    if let newTitle { remindersToday[i].title = newTitle.lowercased() }
                     if let start { remindersToday[i].start = start }
                 }
                 reloadReminders()
             }
             followUpTick += 1
             track("plan", "changed in \(cal ? "calendar" : "reminders")")
-            return "changed it in rilo and in your \(cal ? "calendar" : "reminders")"
+            return (true, "changed it in rilo and in your \(cal ? "calendar" : "reminders")")
         }
         track("plan", "change refused by \(cal ? "calendar" : "reminders")")
-        return "your \(cal ? "calendar" : "reminders") wouldn't let me change it, so nothing changed. change it in the \(cal ? "calendar" : "reminders") app"
+        return (false, "your \(cal ? "calendar" : "reminders") wouldn't let me change it, so nothing changed. change it in the \(cal ? "calendar" : "reminders") app")
+    }
+
+    /// what Rilo says when iOS won't delete it
+    static func deleteRefused(_ item: TodayItem) -> String {
+        let w = item.source == .calendar ? "calendar" : "reminders"
+        return "your \(w) wouldn't let me delete \(item.title), so it's still there. delete it in the \(w) app"
     }
 
     /// Delete a calendar event (today's one) or reminder from the editor.
@@ -200,11 +258,13 @@ extension AppState {
         let cal = item.source == .calendar
         let raw = String(item.id.dropFirst(4))
         if cal ? calendarService.deleteEvent(raw) : calendarService.deleteReminder(raw) {
-            if cal { reloadCalendar() } else {
+            if cal { reloadCalendar(); calendarWatchNote(raw) } else {
                 remindersToday.removeAll { $0.id == item.id }
                 reloadReminders()
             }
-            planItems.removeAll { $0.isOn(dateKey: dateKey, weekday: weekdayKey) && Self.sameName($0.title) == Self.sameName(item.title) }
+            /* only a one-off copy of it in Rilo goes, never their own
+               repeating item with the same name */
+            planItems.removeAll { isTodayCopy($0, of: item) }
             followUpTick += 1
             track("plan", "deleted in \(cal ? "calendar" : "reminders") (editor)")
             return true
@@ -223,14 +283,16 @@ extension AppState {
             return (c.hour ?? 0) * 60 + (c.minute ?? 0)
         }()
         /* "sync my calendar" / "i updated my calendar, check it" */
-        if PlanTell.isSync(text) { return .say(syncCalendarNow()) }
         let items = todayItems
+        if PlanTell.isSync(text, items: items) { return .say(syncCalendarNow()) }
         if let out = PlanTell.understand(text, items: items, nowMins: now) { return confirmOutsideDelete(out) }
         guard let edit = await brain.planEdit(text, today: items, context: brainContext) else {
             return .say(PlanTell.DIDNT_GET)
         }
         if edit.reply == RiloSafety.REPLY { return .say(edit.reply) }
-        return confirmOutsideDelete(PlanTell.check(edit, items: items))
+        /* the model's guess: held to their words, and a calendar /
+           reminder delete is ALWAYS asked first */
+        return confirmOutsideDelete(PlanTell.check(edit, items: items, text: text), fromModel: true)
     }
 
     /// they said yes once to "delete it there too?"
@@ -238,20 +300,21 @@ extension AppState {
 
     /// Removing a calendar event / reminder deletes it there too. The
     /// first time, Rilo asks ("…delete it there too?"); after that yes, he
-    /// just does it.
-    func confirmOutsideDelete(_ out: PlanTell.Outcome) -> PlanTell.Outcome {
+    /// just does it, but only for the plain-rules path ("delete practice").
+    /// A delete the on-device model came up with is asked every time.
+    func confirmOutsideDelete(_ out: PlanTell.Outcome, fromModel: Bool = false) -> PlanTell.Outcome {
         guard case .edit(var edit) = out else { return out }
         let ext = edit.removeIds.compactMap { id in todayItems.first { $0.id == id && $0.source != .mine } }
         guard let first = ext.first else { return out }
         edit.deleteOutside = true
-        if UserDefaults.standard.bool(forKey: Self.DELETE_OUTSIDE_OK) { return .edit(edit) }
+        if !fromModel && UserDefaults.standard.bool(forKey: Self.DELETE_OUTSIDE_OK) { return .edit(edit) }
         let whereIs = first.source == .calendar ? "your calendar" : "your reminders"
         return .ask("\(first.title) is in \(whereIs). delete it there too?", edit)
     }
 
-    /// Apply a checked edit. Only their own items change; calendar events
-    /// and reminders are read-only. The reply says only what is really on
-    /// the plan afterwards.
+    /// Apply a checked edit: their own items, and calendar events /
+    /// reminders changed in place (deleted there only after a yes). The
+    /// reply says only what really happened.
     @discardableResult
     func applyPlanEdit(_ edit: PlanEdit) -> String {
         var said: [String] = []
@@ -259,28 +322,41 @@ extension AppState {
         for item in edit.add {
             var i = item
             if i.days.isEmpty { i.date = dateKey }
+            /* the same thing at the same time is already in the calendar /
+               reminders: no copy, and he says so */
+            if let dup = todayItems.first(where: { Self.isCopy(i, of: $0) }), i.isOn(dateKey: dateKey, weekday: weekdayKey) {
+                said.append("\(dup.title) at \(Addons.fmtClock(i.start)) is already in your \(dup.source == .calendar ? "calendar" : "reminders")")
+                continue
+            }
             addPlanItem(i)
-            if let got = planItems.first(where: { $0.id == i.id }) {
+            /* only "added" when it really is in the list now (or on its
+               repeat days) */
+            let shows = !i.isOn(dateKey: dateKey, weekday: weekdayKey) || todayItems.contains { $0.id == i.id }
+            if shows, let got = planItems.first(where: { $0.id == i.id }) {
                 said.append("added \(got.title) at \(Addons.fmtClock(got.start))"
                             + (got.end.map { " till \(Addons.fmtClock($0))" } ?? "")
                             + (got.days.isEmpty ? "" : " every \(got.days.joined(separator: ", "))"))
-            } else { missed = true }
+            } else {
+                planItems.removeAll { $0.id == i.id }
+                missed = true
+            }
         }
         for id in edit.removeIds {
-            /* a calendar event / reminder: off Rilo's plan for today; Rilo
-               never deletes anything in their calendar */
+            /* a calendar event / reminder: deleted THERE (after their yes),
+               or nothing changes and he says so */
             if let ext = todayItems.first(where: { $0.id == id && $0.source != .mine }) {
                 let cal = ext.source == .calendar
                 let raw = String(id.dropFirst(4))
                 if edit.deleteOutside {
                     UserDefaults.standard.set(true, forKey: Self.DELETE_OUTSIDE_OK)
                     if cal ? calendarService.deleteEvent(raw) : calendarService.deleteReminder(raw) {
-                        if cal { reloadCalendar() } else {
+                        if cal { reloadCalendar(); calendarWatchNote(raw) } else {
                             remindersToday.removeAll { $0.id == id }
                             reloadReminders()
                         }
-                        /* any copy of it in Rilo goes too */
-                        planItems.removeAll { $0.isOn(dateKey: dateKey, weekday: weekdayKey) && Self.sameName($0.title) == Self.sameName(ext.title) }
+                        /* a one-off copy of it in Rilo goes too (never their
+                           own repeating item with the same name) */
+                        planItems.removeAll { isTodayCopy($0, of: ext) }
                         track("plan", "deleted in \(cal ? "calendar" : "reminders")")
                         said.append("deleted \(ext.title), in rilo and in your \(cal ? "calendar" : "reminders")")
                         continue
@@ -291,13 +367,14 @@ extension AppState {
             }
             let title = planItems.first { $0.id == id }?.title
             planItems.removeAll { $0.id == id }
-            if let title, !planItems.contains(where: { $0.id == id }) { said.append("deleted \(title)") } else { missed = true }
+            if let title, !planItems.contains(where: { $0.id == id }) { said.append("deleted \(Self.cleanTitle(title))") } else { missed = true }
         }
         if edit.removeIds.isEmpty {
+            /* by its exact name only (no "contains" guessing) */
             for t in edit.remove {
                 let before = planItems.count
-                planItems.removeAll { $0.title.lowercased().contains(t.lowercased()) || t.lowercased().contains($0.title.lowercased()) }
-                if planItems.count < before { said.append("deleted \(t)") } else { missed = true }
+                planItems.removeAll { Self.sameName($0.title) == Self.sameName(t) }
+                if planItems.count < before { said.append("deleted \(Self.cleanTitle(t))") } else { missed = true }
             }
         }
         for m in edit.move {
@@ -306,7 +383,7 @@ extension AppState {
                 continue
             }
             let idx = m.id.flatMap { id in planItems.firstIndex { $0.id == id } }
-                ?? planItems.firstIndex { $0.title.lowercased().contains(m.title.lowercased()) || m.title.lowercased().contains($0.title.lowercased()) }
+                ?? planItems.firstIndex { Self.sameName($0.title) == Self.sameName(m.title) }
             guard let i = idx else { missed = true; continue }
             /* keep how long it is */
             if let end = planItems[i].end {
@@ -314,7 +391,7 @@ extension AppState {
                 if len > 0 { planItems[i].end = PlanTell.hhmm(min(Addons.toMins(m.start) + len, 23 * 60 + 59)) }
             }
             planItems[i].start = m.start
-            if planItems[i].start == m.start { said.append("moved \(planItems[i].title) to \(Addons.fmtClock(m.start))") } else { missed = true }
+            if planItems[i].start == m.start { said.append("moved \(Self.cleanTitle(planItems[i].title)) to \(Addons.fmtClock(m.start))") } else { missed = true }
         }
         for h in edit.hobbies { addAbout(h, goal: false); said.append("saved \(h)") }
         for g in edit.goals { addAbout(g, goal: true); said.append("saved \(g)") }

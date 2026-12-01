@@ -20,7 +20,7 @@ struct SuggestionView: View {
     var body: some View {
         let app = state.currentApp
         let minutes = state.settingOf(app).minutes
-        let s = Profile.suggestion(state.about, app: app, nth: nth)
+        let s = Profile.suggestion(state.about, app: app, nth: nth, xp: state.winXpLeft)
         let more = Profile.pickedHobbies(state.about).count > 1
 
         ReplyScreen {
@@ -41,7 +41,9 @@ struct SuggestionView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("do this instead").eyebrow(Color(hex: "#9FD8A9"))
                 Text(s.task).font(.fredoka(24, 600))
-                Text(s.meta).font(.inter(14, 600)).foregroundStyle(Color(hex: "#C9E6CE"))
+                if !s.meta.isEmpty {
+                    Text(s.meta).font(.inter(14, 600)).foregroundStyle(Color(hex: "#C9E6CE"))
+                }
             }
             .foregroundStyle(.white)
             .accessibilityElement(children: .combine)
@@ -59,7 +61,9 @@ struct SuggestionView: View {
                     state.suggestionAccepted(s.task)
                     state.suggestionSaidNo()
                 }
-                Button { state.startSession(Double(minutes), reason: "bored") } label: {
+                /* the normal unlock: "unlock <app>?" → reason → breathing → open
+                   (never straight in, no breathing) */
+                Button { state.checkIn(app, via: "bored") } label: {
                     Text("give me \(minutes) minutes")
                         .font(.fredoka(18, 600))
                         .frame(maxWidth: .infinity)

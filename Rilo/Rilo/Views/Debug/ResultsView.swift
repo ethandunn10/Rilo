@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 /// Port of app/src/screens/Results.jsx: the hidden tester stats screen.
@@ -202,3 +203,4 @@ struct ResultsGroup: View {
         .modifier(ResultsCard())
     }
 }
+#endif

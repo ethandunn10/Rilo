@@ -193,14 +193,19 @@ struct NoDataNote: View {
        forever). The usual reason: App & Website Activity is off. */
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("no screen time from iphone yet")
+            /* two single lines, so it fits Home's short row on an iPhone SE */
+            Text("no screen time yet.")
                 .font(Look.fredoka(17, 700))
                 .foregroundStyle(Look.ink)
-            Text("check settings ▸ screen time ▸ app & website activity is on.")
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text("turn on app & website activity in settings.")
                 .font(Look.fredoka(13, 600))
                 .foregroundStyle(Look.ink2)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
+        .accessibilityElement(children: .combine)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(Look.card)
     }
@@ -258,7 +263,7 @@ struct WeekAverageView: View {
                     .foregroundStyle(Look.ink)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("rilo suggests about \(Look.fmt(suggest)).")
+                Text("rilo suggests about \(Look.fmt(suggest)) a day.")
                     .font(Look.fredoka(16, 700))
                     .foregroundStyle(Look.greenDeep)
                     .padding(.top, 4)

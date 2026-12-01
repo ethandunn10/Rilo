@@ -31,18 +31,17 @@ struct BreakView: View {
                 .bubble(BubbleShape(), fill: RC.card, border: RC.line)
                 .rise(0.1, duration: 0.5)
 
+            /* the break is one normal open (its length is the plan's, not
+               picked here: a 5/10/15 picker would promise a length the
+               unlock doesn't use) */
+            let open = state.settingOf(state.currentApp).minutes
             VStack(alignment: .leading, spacing: 12) {
-                Text("how long?")
+                Text("one open")
                     .accessibilityAddTraits(.isHeader)
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.ink2)
-                HStack(spacing: 8) {
-                    ForEach([5, 10, 15], id: \.self) { m in
-                        lengthButton(m)
-                    }
-                }
-                Text("\(mins):00")
-                    .accessibilityLabel("\(mins) minutes")
+                Text("\(open) min")
+                    .accessibilityLabel("\(open) minutes")
                     .font(.fredoka(46, 700))
                     .frame(maxWidth: .infinity)
             }
@@ -53,8 +52,10 @@ struct BreakView: View {
             Spacer(minLength: 0)
 
             VStack(spacing: 6) {
+                /* the normal unlock: "unlock <app>?" → reason → breathing →
+                   open (never straight in, no breathing) */
                 PillButton(title: "start my break", height: 56) {
-                    state.startSession(Double(mins), reason: "break")
+                    state.checkIn(state.currentApp, via: "break")
                 }
                 Button {
                     state.saidNo()

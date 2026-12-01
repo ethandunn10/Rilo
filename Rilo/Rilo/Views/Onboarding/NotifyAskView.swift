@@ -10,17 +10,27 @@ struct NotifyAskView: View {
     /// they said no (here or to iOS): Rilo says it's fine, once, and moves on
     @State private var declined = false
 
+    /// the permission screen was skipped when Screen Time was already
+    /// allowed (NameView.after), so back goes to the name then
+    private var backTo: Screen {
+        state.screenTimeService.authorization == .approved && ScreenTime.isReal(state.screenTimeService)
+            ? .name : .permission
+    }
+
     var body: some View {
+        GeometryReader { geo in
+        /* iPhone SE (667pt): smaller Rilo and title so it all fits */
+        let small = geo.size.height < 700
         ZStack {
             SkyView(hills: .low)
-            VStack(spacing: 16) {
-                BackButton { state.goTo(.permission, dir: .back) }
+            VStack(spacing: small ? 10 : 16) {
+                BackButton { state.goTo(backTo, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
-                RiloView(skin: AppState.OG_SKIN, mood: "coach", size: 190, talks: true)
+                RiloView(skin: AppState.OG_SKIN, mood: "coach", size: small ? 110 : 190, talks: true)
                 Text("so i can bring you back here when an app's locked.")
-                    .font(.fredoka(28, 600))
-                    .webLineHeight(28, 1.25)
+                    .font(.fredoka(small ? 24 : 28, 600))
+                    .webLineHeight(small ? 24 : 28, small ? 1.2 : 1.25)
                     .foregroundStyle(RC.ink)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -61,6 +71,7 @@ struct NotifyAskView: View {
             .padding(.top, WebLayout.top(56))
             .padding(.horizontal, 24)
             .padding(.bottom, WebLayout.bottom(34))
+        }
         }
     }
 

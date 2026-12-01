@@ -121,6 +121,7 @@ struct InterceptView: View {
                     hobbies: state.profileList("hobby"),
                     goals: state.profileList("goal"),
                     streak: f.streak,
+                    strictOn: state.strict.on,
                     confirmLabel: kind == "borrow" ? "borrow it" : "use the pass",
                     initialReason: debugReason,
                     frost: false,

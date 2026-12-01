@@ -10,8 +10,10 @@ struct HabitAppPickButton: View {
     let habitId: String
     @State private var picking = false
     @State private var selection = FamilyActivitySelection()
+    @State private var note: String? = nil
 
     var body: some View {
+        VStack(spacing: 4) {
         Button {
             selection = RiloTokens.habitSelection(habitId)
             picking = true
@@ -25,11 +27,23 @@ struct HabitAppPickButton: View {
         .buttonStyle(.tap)
         .familyActivityPicker(isPresented: $picking, selection: $selection)
         .onChange(of: selection) { _, next in
+            /* exactly one app (no categories, no websites), or nothing changes */
+            guard next.applicationTokens.count == 1, next.categoryTokens.isEmpty, next.webDomainTokens.isEmpty,
+                  let only = next.applicationTokens.first else {
+                note = "pick just one app (not a category)."
+                return
+            }
+            note = nil
             var sel = FamilyActivitySelection()
-            /* one app only: the first one they picked */
-            if let first = next.applicationTokens.first { sel.applicationTokens = [first] }
+            sel.applicationTokens = [only]
             RiloTokens.setHabitSelection(habitId, sel)
             state.habitAppPicked(habitId)
+        }
+        if let note {
+            Text(note)
+                .font(.fredoka(15, 600))
+                .foregroundStyle(Color(hex: "#C2541F"))
+        }
         }
     }
 }

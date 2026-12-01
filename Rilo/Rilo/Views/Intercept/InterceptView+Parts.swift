@@ -17,7 +17,7 @@ struct InterceptTop: View {
 
             /* §7: kind, not mean. the day is over, midnight is coming. */
             if f.stuck {
-                Text("new opens at midnight. go do something fun.")
+                Text(CheckInView.stuckLine(f.lock))
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)
@@ -139,21 +139,24 @@ struct InterceptWays: View {
 
             /* 1. spend an open — the normal way in, via the check-in (§4) */
             if f.canSpend {
-                wide("open it", sub: "i’ll ask what for, then how long") {
+                wide("open it", sub: state.planRule.kind == "opens" ? "i’ll ask what for, then how long" : "i’ll ask what for first") {
                     state.interceptReason("opened it")
-                    state.go(.whyopen)
+                    /* only the opens plan has the quick ½ / full 1 choice;
+                       the other plans go through the normal unlock */
+                    if state.planRule.kind == "opens" { state.go(.whyopen) } else { state.checkIn(f.app, via: "intercept") }
                 }
             }
 
             /* 2. the emergency pass (§5) */
-            if !f.canSpend && f.passesLeft > 0 {
-                wide("emergency pass · \(JS.num(state.passMinutes(f.app))) min",
-                     sub: state.strict.on ? "one a day. this is it." : "half an open. costs xp.") {
-                    bypass = "pass"
+            if !f.canSpend && f.passesLeft > 0 && f.lock.passable {
+                wide("emergency pass · \(Limits.fmtHalfMins(state.passMinutes(f.app)))",
+                     sub: state.strict.on ? "one a day. this is it." : "half an open. costs \(AppState.PASS_XP) xp.") {
+                    /* the real pass flow: 15s of breathing, mad rilo */
+                    state.checkIn(f.app, via: "intercept pass")
                 }
             }
 
-            /* 3. borrow half an open off tomorrow (§6, normal mode only) */
+            /* 3. borrow half an open off tomorrow (strict mode only) */
             if f.canBorrow {
                 wide("borrow ½ open from tomorrow",
                      sub: "tomorrow \(Apps.name(f.app)) starts \(Limits.fmtOpens(Limits.BORROW_OPENS)) lower. once a day.",

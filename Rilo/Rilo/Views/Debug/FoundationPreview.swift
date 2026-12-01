@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 /// DEMO/DEBUG ONLY: shows the Phase 1 foundation pieces (sky, hills,
@@ -38,3 +39,4 @@ struct FoundationPreview: View {
 }
 
 #Preview { FoundationPreview() }
+#endif

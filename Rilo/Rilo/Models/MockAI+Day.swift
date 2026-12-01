@@ -190,12 +190,13 @@ extension MockAI {
 
     // MARK: their calendar (DEMO ONLY: a fixed week)
     static let DEMO_CALENDAR = [
-        CalendarEvent(day: "mon", at: "16:00", title: "basketball practice", kind: "practice"),
-        CalendarEvent(day: "tue", at: "15:30", title: "tutoring", kind: "study"),
-        CalendarEvent(day: "wed", at: "16:00", title: "basketball practice", kind: "practice"),
-        CalendarEvent(day: "thu", at: "08:30", title: "ap bio test", kind: "test"),
-        CalendarEvent(day: "fri", at: "19:00", title: "game vs. lincoln", kind: "practice"),
-        CalendarEvent(day: "sat", at: "11:00", title: "work shift", kind: "work"),
+        /* stable ids, so the demo week can be moved / changed / deleted */
+        CalendarEvent(day: "mon", at: "16:00", title: "basketball practice", kind: "practice", id: "demo-mon-practice"),
+        CalendarEvent(day: "tue", at: "15:30", title: "tutoring", kind: "study", id: "demo-tue-tutoring"),
+        CalendarEvent(day: "wed", at: "16:00", title: "basketball practice", kind: "practice", id: "demo-wed-practice"),
+        CalendarEvent(day: "thu", at: "08:30", title: "ap bio test", kind: "test", id: "demo-thu-test"),
+        CalendarEvent(day: "fri", at: "19:00", title: "game vs. lincoln", kind: "practice", id: "demo-fri-game"),
+        CalendarEvent(day: "sat", at: "11:00", title: "work shift", kind: "work", id: "demo-sat-shift"),
     ]
 
     static let DAY_NAME = [
@@ -226,34 +227,65 @@ extension MockAI {
     }
 
     // MARK: the nightly 30 seconds (DEMO ONLY: pattern matching, no model)
+    /// whole words only ("read" isn't in "already", "draw" isn't "drawer",
+    /// "test" isn't in "latest")
     private static let TASK_HINTS: [(re: String, title: String, note: String)] = [
-        ("test|quiz|exam|final", "study", "an hour, phone away"),
-        ("homework|hw|essay|project|assignment", "homework", "45 min, phone down"),
-        ("practice|training|game|match|tryout", "practice", "phone stays in the bag"),
-        ("\\bwork\\b|shift|\\bjob\\b", "work shift", "phone away"),
-        ("\\bgym\\b|\\blift|\\brun\\b|workout", "gym", "move your body"),
-        ("guitar|piano|draw|read|paint|write", "your thing", "make time for it"),
-        ("early|wake|morning", "early start", "get to bed on time"),
+        ("\\b(?:test|quiz|exam|final)s?\\b", "study", "an hour, phone away"),
+        ("\\b(?:homework|hw|essay|project|assignment)s?\\b", "homework", "45 min, phone down"),
+        ("\\b(?:practice|training|game|match|tryouts?)\\b", "practice", "phone stays in the bag"),
+        ("\\b(?:work|shift|job)\\b", "work shift", "phone away"),
+        ("\\b(?:gym|lift|lifting|run|running|workout)\\b", "gym", "30 min, phone away"),
+        ("\\b(?:early|wake|waking|morning)\\b", "early start", "get to bed on time"),
     ]
 
+    /// their hobby, in the word they used: "guitar · 20 min, phone in another room"
+    private static let HOBBY_TASKS: [(re: String, title: String)] = [
+        ("\\bguitar\\b", "guitar"), ("\\bpiano\\b", "piano"), ("\\bdraw(?:ing)?\\b", "drawing"),
+        ("\\bread(?:ing)?\\b", "reading"), ("\\bpaint(?:ing)?\\b", "painting"), ("\\bwrit(?:e|ing)\\b", "writing"),
+    ]
+
+    /// the pattern, said without a "no" / "not" / "don't" just before it
+    /// ("i don't have a test" isn't a test)
+    private static func said(_ re: String, _ t: String) -> Bool {
+        guard let rx = try? NSRegularExpression(pattern: re) else { return false }
+        let ns = t as NSString
+        let neg: Set<String> = ["no", "not", "don't", "dont", "without", "never", "cancelled", "canceled", "isn't", "wasn't"]
+        return rx.matches(in: t, range: NSRange(location: 0, length: ns.length)).contains { m in
+            let before = ns.substring(to: m.range.location)
+                .split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init).suffix(3)
+            return !before.contains(where: neg.contains)
+        }
+    }
+
     static func tasksFrom(_ text: String?) -> [NightTask] {
-        let t = (text ?? "").lowercased()
+        let t = (text ?? "").lowercased().replacingOccurrences(of: "’", with: "'")
         var out: [NightTask] = []
-        for h in TASK_HINTS where JS.test(h.re, t) && !out.contains(where: { $0.title == h.title }) {
+        for h in TASK_HINTS where said(h.re, t) && !out.contains(where: { $0.title == h.title }) {
             out.append(NightTask(title: h.title, note: h.note))
+        }
+        for h in HOBBY_TASKS where said(h.re, t) && !out.contains(where: { $0.title == h.title }) {
+            out.append(NightTask(title: h.title, note: "20 min, phone in another room"))
         }
         return out
     }
 
+    /// Nothing is set up until they tap "put it in tomorrow's plan", so he
+    /// never says he set it up. Whole words, and "not good" isn't good.
     static func nightReply(_ text: String?) -> NightReply {
-        let t = (text ?? "").lowercased()
-        if JS.test("bad|rough|awful|terrible|hard|stressed|tired", t) {
-            return NightReply(mood: "letdown", line: "rough one. tomorrow's a clean slate.")
+        let t = (text ?? "").lowercased().replacingOccurrences(of: "’", with: "'")
+        let next = "here's tomorrow. tap below to add it."
+        let goodWords = "good|great|fine|ok|okay|solid|chill|nice|alright|awesome|amazing"
+        let notGood = "\\b(?:not|wasn't|wasnt|isn't|isnt|didn't|didnt|never)\\s+(?:so\\s+|that\\s+|too\\s+|very\\s+|really\\s+|feel\\s+)?(?:\(goodWords))\\b"
+        if JS.test("\\bnot (?:so |that |too )?bad\\b", t) {
+            return NightReply(mood: "proud", line: "nice. \(next)")
         }
-        if JS.test("good|great|fine|ok|okay|solid|chill|nice", t) {
-            return NightReply(mood: "proud", line: "good. let me set tomorrow up for you.")
+        if JS.test(notGood, t) || JS.test("\\b(?:bad|rough|awful|terrible|hard|stressed|tired|sad|sucked|horrible|meh)\\b", t) {
+            return NightReply(mood: "letdown", line: "rough one, sorry. \(next)")
         }
-        return NightReply(mood: "coach", line: "got it. let me set tomorrow up.")
+        if JS.test("\\b(?:\(goodWords))\\b", t) {
+            return NightReply(mood: "proud", line: "good. \(next)")
+        }
+        return NightReply(mood: "coach", line: "got it. \(next)")
     }
 
     /// DEMO ONLY: canned answers so the check-in can be shown without typing
@@ -278,9 +310,8 @@ extension MockAI {
         Friend(id: "f3", name: "sam", skin: "pinkpanda", mood: "coach", streak: 3, nudged: false),
     ]
 
+    /// honest: there's no server, so a nudge never reaches anyone
     static let NUDGE_LINES = [
-        "rilo poked them. they saw it.",
-        "nudge sent. their rilo is staring at them.",
-        "done. rilo told them you noticed.",
+        "demo only: nothing was sent. buddies aren't live yet.",
     ]
 }

@@ -115,8 +115,6 @@ nonisolated enum Limits {
     static let PASSES_UNLIMITED = 999
     /// an emergency pass is always HALF an open: half the per-open minutes
     static func passMinutes(_ minutesPerOpen: Int) -> Double { halfOf(minutesPerOpen) }
-    /// (old saves / demo seeds only)
-    static let PASS_MINUTES: Double = 5
     static let BORROW_OPENS: Double = 0.5
     /// reopening this soon carries on the same session (ms)
     static let CONTINUE_MS: Double = 2 * 60 * 1000
@@ -162,6 +160,14 @@ nonisolated enum Limits {
     // MARK: 4. opens, in halves
     static func halfOf(_ minutes: Int) -> Double { Double(minutes) / 2 }
 
+    /// minutes to the nearest half, one way everywhere: 7.5 → "7½ min", 15 → "15 min"
+    static func fmtHalfMins(_ m: Double) -> String {
+        let h = (max(0, m) * 2).rounded() / 2
+        let whole = Int(h.rounded(.down))
+        let half = h - Double(whole) >= 0.5
+        return (whole == 0 && half ? "½" : "\(whole)\(half ? "½" : "")") + " min"
+    }
+
     /// "2½" rather than "2.5"
     static func fmtOpens(_ n: Double) -> String {
         let v = max(0, JS.round(n * 2) / 2)
@@ -176,7 +182,7 @@ nonisolated enum Limits {
         if setting.mode != .limited { return 0 }
         var total = setting.opens
         if day?.borrowed?.app == app { total += BORROW_OPENS }
-        /* habits first: opens earned by today's habits, on each app */
+        /* habits first: bonus opens (AppState.dayForOpens shares one pool across the apps) */
         total += day?.bonusOpens ?? 0
         if let b = borrow, b.app == app, b.date == dateKey { total -= BORROW_OPENS }
         return max(0, JS.round(total * 2) / 2)

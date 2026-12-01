@@ -7,15 +7,16 @@ extension TalkView {
     var composer: some View {
         VStack(spacing: 9) {
             /* only real answers to the question on screen; none on open questions */
+            /* wrapped onto rows (like the check-in), never a sideways row
+               cut off at the right edge */
             if !question.chips.isEmpty && !thinking {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        ForEach(question.chips, id: \.self) { label in
-                            TalkChip(label: label, on: picked.contains(label)) { choose(label) }
-                        }
+                ChipFlow(spacing: 7) {
+                    ForEach(question.chips, id: \.self) { label in
+                        TalkChip(label: label, on: picked.contains(label)) { choose(label) }
                     }
-                    .padding(.bottom, 2)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 2)
             }
 
             HStack(spacing: 8) {

@@ -71,6 +71,7 @@ extension AppState {
         session = s
         if let app = s.app {
             screenTimeService.startSession(ScreenTimeSession(app: app, minutes: s.cap, kind: s.kind, startedAt: s.startedAt))
+            UserDefaults.standard.set(s.kind, forKey: Self.lastKindKey(app))
             /* they left to scroll: a timer habit that's going starts over */
             resetHabitTimersForUnlock()
         }
@@ -84,6 +85,10 @@ extension AppState {
         if onPool(app) { return "daily" }
         return settingOf(app).mode == .free ? "free" : "open"
     }
+
+    /// the kind of the last session Rilo started on this app (so one that
+    /// ends while Rilo is closed is charged the right way)
+    static func lastKindKey(_ app: String) -> String { "rilo.lastSessionKind.\(app)" }
 
     /// true when Rilo is really blocking (not the DEBUG demo)
     var realScreenTime: Bool { ScreenTime.isReal(screenTimeService) }
@@ -104,7 +109,11 @@ extension AppState {
                 guard tracked.contains(app) else { break }
                 if session.app != app || session.startedAt <= 0 {
                     let m = settingOf(app).minutes
-                    session = Session(app: app, cap: Double(m), carried: 0, charged: 0, kind: sessionKind(app),
+                    /* a pass that ran out while Rilo was closed is still a
+                       pass: it never costs an open */
+                    let wasPass = UserDefaults.standard.string(forKey: Self.lastKindKey(app)) == "pass"
+                    session = Session(app: app, cap: wasPass ? passMinutes(app) : Double(m), carried: 0, charged: 0,
+                                      kind: wasPass ? "pass" : sessionKind(app),
                                       minutes: m, startedAt: JS.nowMs - minutes * 60_000)
                 }
                 finishSession(app, minutesUsed: minutes, goHome: screen == .appopen)
@@ -134,13 +143,16 @@ extension AppState {
     /// Activity is up (iOS only lets Rilo start one while it's on screen,
     /// so if the shield couldn't, it starts here).
     func showRunningShieldSession() {
-        guard realScreenTime, onboarded, let s = RiloShared.session, ["open", "daily", "free"].contains(s.kind),
+        guard realScreenTime, onboarded, let s = RiloShared.session, ["open", "daily", "free", "pass"].contains(s.kind),
               tracked.contains(s.app), JS.nowMs < s.startedAt + s.minutes * 60_000 else { return }
         if session.app != s.app || session.startedAt <= 0 {
             session = Session(app: s.app, cap: s.minutes, carried: 0, charged: 0, kind: s.kind,
                               minutes: Int(s.minutes.rounded()), startedAt: s.startedAt)
         }
-        if !RiloLiveActivity.running { RiloLiveActivity.start(s, from: "app") }
+        /* start() skips it when this app's timer to this end time is already
+           up, and ends any other app's. Opens left: Rilo's own count, from
+           before this open (the shield already took it off the shared rules) */
+        RiloLiveActivity.start(s, from: "app", opensLeft: s.kind == "open" ? availOf(s.app) : nil)
         /* Rilo opens on Home like normal; the session bar on every tab
            shows the countdown and leads to the timer screen */
     }

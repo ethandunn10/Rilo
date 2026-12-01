@@ -176,7 +176,7 @@ struct CheckInView: View {
                        action: tap("start habit") { state.startHabitNow(next.id) })
         }
         if canSkip {
-            PillButton(title: "skip? · \(mins)\(half) min", fill: RC.ink, textColor: .white,
+            PillButton(title: "skip with a pass · \(mins)\(half) min", fill: RC.ink, textColor: .white,
                        action: tap("skip habits") { state.passTapped() })
             Text("15s of breathing. costs \(AppState.PASS_XP) xp.")
                 .font(.fredoka(13, 600)).foregroundStyle(RC.ink2)
@@ -310,7 +310,7 @@ struct CheckInView: View {
             let secondsLeft = max(0, Int((Double(wait) - t).rounded(.up)))
 
             VStack(spacing: 20) {
-                RiloView(skin: state.chosenRilo, mood: state.unlockReason?.label == "skipped habits" ? "angry" : state.unlockIsPass ? "letdown" : AppState.breatheMood(wait), size: 120)
+                RiloView(skin: state.chosenRilo, mood: state.unlockIsPass ? "angry" : AppState.breatheMood(wait), size: 120)
                 Spacer(minLength: 0)
                 ZStack {
                     Circle()

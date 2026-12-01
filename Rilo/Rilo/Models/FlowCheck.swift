@@ -85,11 +85,12 @@ enum FlowCheck {
         at("life math back → estimate", .hours)
         state.estimatePicked(7); await settle()
         ok("life math: 7h → 106 days a year, 44% of waking hours, 106 dots",
-           LifeMathView.daysAYear(7) == 106 && LifeMathView.wakingPct(7) == 44 && LifeMathView.hoursText(7) == "7 hours a day")
+           LifeMathView.daysAYear(7) == 106 && LifeMathView.wakingPct(7) == 44 && LifeMathView.hoursText(7) == "about 7 hours a day")
         ok("life math for every pick is the real math (hours × 365 / 24, hours / 16)",
            EstimateView.CHIPS.map { LifeMathView.daysAYear($0.hours) } == [23, 46, 76, 106, 137]
            && EstimateView.CHIPS.map { LifeMathView.wakingPct($0.hours) } == [9, 19, 31, 44, 56]
-           && LifeMathView.hoursText(1.5) == "1.5 hours a day")
+           && LifeMathView.hoursText(1.5) == "under 2 hours a day" && LifeMathView.hoursText(9) == "8+ hours a day"
+           && LifeMathView.mathHours(1.5) == (2, "up to") && LifeMathView.mathHours(9) == (8, "at least"))
         state.lifeMathDone(); await settle()
         at("life math → goal", .goalpick)
         state.goTo(.lifemath, dir: .back); await settle()
@@ -148,7 +149,7 @@ enum FlowCheck {
             state.go(.paywall); await settle()
             at("your plan → paywall", .paywall)
             state.paywallBack(); await settle()
-            at("paywall back → your plan", .yourplan)
+            at("paywall back → habits", .habitsonboard)
             state.go(.paywall); await settle()
             state.plan = "year"
             /* the purchase service said yes (PaywallView), then: */
@@ -229,7 +230,7 @@ enum FlowCheck {
             switch k {
             case "daily":
                 ok("daily: Home says the pool, nothing about opens",
-                   st == "\(Plan.fmtMins(Double(state.planRule.dailyMins))) left today · your apps together"
+                   st == "\(Plan.fmtMins(Double(state.planRule.dailyMins))) left today · all blocked apps"
                    && !st.contains("open") && limited.isEmpty, "\(st) · limited \(limited)")
             case "opens":
                 ok("opens: Home says opens + 15 min each, no pool",
@@ -274,7 +275,7 @@ enum FlowCheck {
         state.applyPlanRule("daily")
         ok("opens → daily: the open's 15-min timer ends, no carry-on, pool on Home",
            state.runningSession() == nil && state.day.lastSession == nil
-           && state.homeStatus(pkApp).hasSuffix("left today · your apps together")
+           && state.homeStatus(pkApp).hasSuffix("left today · all blocked apps")
            && state.planApps.allSatisfy { state.settingOf($0).mode != .limited })
         await pkUnlock(pkApp)
         ok("…and the next unlock is the pool", state.session.kind == "daily" && state.session.cap > 15, "\(state.session.cap)")
@@ -294,8 +295,8 @@ enum FlowCheck {
            state.homeStatus(pkApp) == "locked till \(Addons.fmtClock(state.bedtime.to))", state.homeStatus(pkApp))
         pkWindowsAway()
         state.applyPlanRule("daily")
-        ok("block time → daily: time left · your apps together, instantly", state.sessionKind(pkApp) == "daily"
-           && state.homeStatus(pkApp).hasSuffix("left today · your apps together") && !state.homeStatus(pkApp).contains("open"))
+        ok("block time → daily: time left · all blocked apps, instantly", state.sessionKind(pkApp) == "daily"
+           && state.homeStatus(pkApp).hasSuffix("left today · all blocked apps") && !state.homeStatus(pkApp).contains("open"))
         /* OPENS on its own (THE 3 PLANS #2): opens + circles + 15 min
            sessions + the half-open rules, through the real unlock flow */
         lines.append("— opens plan on its own")
@@ -306,7 +307,7 @@ enum FlowCheck {
         let opTotal = state.totalOpensFor(pkApp)
         ok("opens: X opens a day, 15 min each, circles on Home",
            opTotal >= 1 && state.settingOf(pkApp).minutes == 15
-           && state.homeStatus(pkApp) == "\(Limits.fmtOpens(opTotal)) \(opTotal == 1 ? "open" : "opens") left · 15 min each"
+           && state.homeStatus(pkApp) == "\(Limits.fmtOpens(opTotal)) \(opTotal > 0 && opTotal <= 1 ? "open" : "opens") left · 15 min each"
            && Limits.circlesFor(opTotal, 0).count == Int(opTotal.rounded(.up)), state.homeStatus(pkApp))
         await pkUnlock(pkApp)
         ok("opens: an unlock is one 15 min open", state.session.kind == "open" && state.session.cap == 15)
@@ -326,9 +327,14 @@ enum FlowCheck {
            windows (pass only), 15 min unlocks outside, as many as needed */
         lines.append("— block time plan on its own")
         state.applyPlanRule("blocktime")
-        ok("block time: the presets, bedtime 10:00pm-7:00am and school on weekdays",
-           state.bedtime.on && state.bedtime.from == "22:00" && state.bedtime.to == "07:00" && state.school.on,
+        let btSaidSchool = state.calendarSchoolHours != nil
+            || (state.about.whys + state.about.details.values.flatMap { $0 } + state.about.facts)
+                .contains { $0.lowercased().contains("school") }
+        ok("block time: bedtime 10:00pm-7:00am, school only when their calendar or about-you has it",
+           state.bedtime.on && state.bedtime.from == "22:00" && state.bedtime.to == "07:00" && state.school.on == btSaidSchool,
            "\(state.bedtime) \(state.school)")
+        ok("block time: the card says the bedtime is a default", state.planShort("blocktime").contains("change it anytime"),
+           state.planShort("blocktime"))
         ok("block time: the card shows the real times", state.planLine("blocktime").contains("10:00pm-7:00am"), state.planLine("blocktime"))
         pkWindowsAway()
         var btCaps: [Double] = []
@@ -375,6 +381,11 @@ enum FlowCheck {
         ok("hobby words only match whole words",
            Listen.hobbiesIn("i'm using my phone") .isEmpty && Listen.goalsIn("i'm happy").isEmpty
            && Listen.hobbiesIn("football") == ["football"] && Listen.hobbiesIn("i like drawing") == ["drawing"])
+        ok("no hobby or goal from 'not', 'hate', 'anymore' or loose words",
+           Listen.hobbiesIn("i hate this app").isEmpty && Listen.hobbiesIn("i don't play basketball anymore").isEmpty
+           && Listen.goalsIn("read 10 pages").isEmpty && Listen.goalsIn("i ran out of money").isEmpty
+           && Listen.hobbiesIn("i quit soccer but i love guitar") == ["guitar"]
+           && Listen.isNonAnswer("not really") && Listen.isNonAnswer("i don't have any"))
         ok("the xp bar is progress inside the level", Levels.levelProgress(4110, 10).pct == 50)
         state.bedtime = pkBed; state.school = pkSchool
         state.applyPlanRule(kind0)
@@ -910,7 +921,7 @@ enum FlowCheck {
             await settle()
         }
         ok("daily limit, nothing used → 2h left, unlocked", !state.lockOf(ruleApp).locked
-           && state.homeStatus(ruleApp) == "2h left today · your apps together", state.homeStatus(ruleApp))
+           && state.homeStatus(ruleApp) == "2h left today · all blocked apps", state.homeStatus(ruleApp))
         await unlockDaily(ruleApp)
         ok("unlock → breathing → a session on the POOL (2h), not 15 min",
            state.session.kind == "daily" && state.session.cap == 120, "\(state.session)")
@@ -929,14 +940,14 @@ enum FlowCheck {
         ok("the other app gets the SAME pool (1h 40m)", state.session.kind == "daily" && state.session.cap == 100, "\(state.session)")
         state.finishSession(otherApp, minutesUsed: 30); await settle()
         ok("using the other app eats the same pool → 1h 10m on both",
-           state.homeStatus(ruleApp) == "1h 10m left today · your apps together"
+           state.homeStatus(ruleApp) == "1h 10m left today · all blocked apps"
            && state.homeStatus(otherApp) == state.homeStatus(ruleApp), state.homeStatus(ruleApp))
         state.day.used[otherApp, default: 0] += 70
         ok("pool at 0 → every picked app locked (Rilo's own count)",
            state.planApps.allSatisfy { state.lockOf($0).kind == "dailylimit" && state.screenTimeRules.apps[$0]?.shielded == true })
         state.day.used = [:]
         RiloShared.noteTotalUsed(75)
-        ok("iOS says 75m used → 45m left", state.homeStatus(ruleApp) == "45m left today · your apps together", state.homeStatus(ruleApp))
+        ok("iOS says 75m used → 45m left", state.homeStatus(ruleApp) == "45m left today · all blocked apps", state.homeStatus(ruleApp))
         RiloShared.noteTotalLimitHit(60)
         ok("BUG: a stale hit at an older 1h limit doesn't lock a 2h limit", !state.lockOf(ruleApp).locked)
         RiloShared.noteTotalLimitHit(120)
@@ -952,7 +963,7 @@ enum FlowCheck {
         RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
         RiloShared.noteTotalUsed(120)
         ok("3h limit, iOS says 2h on the blocked apps → \"1h left\" on every app",
-           state.dailyLimitLeft == 60 && state.planApps.allSatisfy { state.homeStatus($0) == "1h left today · your apps together" },
+           state.dailyLimitLeft == 60 && state.planApps.allSatisfy { state.homeStatus($0) == "1h left today · all blocked apps" },
            state.homeStatus(ruleApp))
         ok("…and the plan line says blocked apps, never the whole phone",
            state.planLine("daily") == "3h a day on your blocked apps, all together. then they lock till tomorrow."
@@ -986,7 +997,7 @@ enum FlowCheck {
         state.finishSession(ruleApp, minutesUsed: 2); await settle()
         ok("used 2 min, relock → 1h 28m left (not back to 1h 30m)", state.dailyLimitLeft == 88, "\(state.dailyLimitLeft)")
         ok("Home and the toast say the same 1h 28m",
-           state.homeStatus(ruleApp) == "1h 28m left today · your apps together"
+           state.homeStatus(ruleApp) == "1h 28m left today · all blocked apps"
            && state.homeStatus(otherApp) == state.homeStatus(ruleApp)
            && state.savedNote?.cost == 0 && state.dailyLeftText == "1h 28m left today", state.homeStatus(ruleApp))
         await unlockDaily(ruleApp)
@@ -1059,7 +1070,7 @@ enum FlowCheck {
            moods.count == 4 && moods[0].hasPrefix("bro") && moods[1].hasPrefix("again??") && moods[2] == "GO OUTSIDE!!!"
            && AppState.passMood(2).shake && !AppState.passMood(0).shake, "\(moods)")
         ok("at bedtime rilo says go to sleep, not go outside",
-           AppState.passMood(0, bedtime: true).line == "bro. go to sleep!" && AppState.passMood(2, bedtime: true).line == "GO TO SLEEP!!!")
+           AppState.passMood(0, bedtime: true).line == "bro. go to sleep!!!" && AppState.passMood(2, bedtime: true).line == "GO TO SLEEP!!!")
         ok("home shows the passes used today", state.passesUsedToday == 4)
         let xpBack = state.xp
         state.checkIn(ruleApp, via: "flowcheck"); await settle()
@@ -1108,9 +1119,9 @@ enum FlowCheck {
         state.bedtime.on = false; state.school.on = false
         state.applyPlanRule("blocktime")
         let windows = state.screenTimeRules.blocks
-        ok("block time: school + after 10pm windows for iOS", state.bedtime.on && state.school.on
+        ok("block time: after 10pm window for iOS; school only if they have school (never assumed)", state.bedtime.on
            && windows.contains { $0.kind == "bedtime" && $0.from == 22 * 60 }
-           && windows.filter { $0.kind == "school" }.count == state.school.days.count)
+           && windows.filter { $0.kind == "school" }.count == (state.school.on ? state.school.days.count : 0))
         ok("block time: still shielded outside the windows, each unlock 15 min",
            state.screenTimeRules.apps[ruleApp]?.shielded == true && state.planOpenMinutes(ruleApp) == 15
            && state.sessionKind(ruleApp) == "free")
@@ -1257,7 +1268,10 @@ enum FlowCheck {
         var r = await tell("move aligners to 10")
         ok("move aligners to 10 → change aligners at 10:00pm (not basketball, not 13:30)",
            item("aligners")?.start == "22:00" && item("basketball")?.start == "13:30"
-           && r.1 == "moved reminder: change aligners to 10:00pm.", r.1)
+           && r.1 == "moved change aligners to 10:00pm.", r.1)
+        ok("an old 'reminder: …' item shows without the prefix",
+           state.todayItems.contains { $0.title == "change aligners" && $0.source == .mine }
+           && !state.todayItems.contains { $0.title.hasPrefix("reminder:") })
         seedTell()
         r = await tell("move practice to 6")
         ok("move practice to 6 → 6:00pm, still an hour and a half long",
@@ -1320,8 +1334,19 @@ enum FlowCheck {
            state.todayItems.filter { $0.title.lowercased() == "change aligners" }.count == 1)
         ok("times always read 10:00pm, never 22:00", Addons.fmtClock("22:00") == "10:00pm" && Addons.fmtClock("13:30") == "1:30pm")
         ok("a model edit that names nothing real changes nothing",
-           PlanTell.check(PlanEdit(reply: "done!", move: [PlanEdit.Move(title: "soccer", start: "10:00")]), items: state.todayItems)
+           PlanTell.check(PlanEdit(reply: "done!", move: [PlanEdit.Move(title: "soccer", start: "10:00")]), items: state.todayItems,
+                          text: "move soccer to 10")
            == .say(PlanTell.DIDNT_GET))
+        ok("a model edit they never said ('hello' → add homework at 7pm) changes nothing",
+           PlanTell.check(PlanEdit(reply: "added!", add: [PlanItem(title: "homework", start: "19:00")], hobbies: ["guitar"]),
+                          items: state.todayItems, text: "hello") == .say(PlanTell.DIDNT_GET))
+        ok("a model add they did say (words AND time) stays",
+           { if case .edit(let e) = PlanTell.check(PlanEdit(reply: "ok", add: [PlanItem(title: "homework", start: "19:00")]),
+                                                   items: state.todayItems, text: "can you put homework in at 7")
+             { return e.add.map(\.title) == ["homework"] } ; return false }())
+        ok("a model add at a time they didn't say is dropped",
+           PlanTell.check(PlanEdit(reply: "ok", add: [PlanItem(title: "homework", start: "19:00")]),
+                          items: state.todayItems, text: "can you put homework in at 8") == .say(PlanTell.DIDNT_GET))
         state.calendar = calTell
         /* calendar events and reminders really move too (or Rilo says why not) */
         if let demo = state.calendarService as? DemoCalendarService {
@@ -1372,9 +1397,19 @@ enum FlowCheck {
                demo.reminders.isEmpty && !state.todayItems.contains { $0.title.contains("aligners") }
                && delSaid == "deleted change aligners, in rilo and in your reminders.", delSaid)
             demo.week.append(CalendarEvent(day: state.weekdayKey, at: "20:00", title: "piano", kind: "other", end: "21:00", id: "ev2"))
+            let pianoMine = PlanItem(title: "piano", start: "20:00", days: [state.weekdayKey])
+            state.planItems.append(pianoMine)
+            if let ev2 = state.todayItems.first(where: { $0.id == "cal-ev2" }) {
+                ok("a delete the on-device model came up with is asked EVERY time (even after a yes)",
+                   { if case .ask = state.confirmOutsideDelete(.edit(PlanEdit(reply: "", remove: ["piano"], removeIds: [ev2.id])),
+                                                               fromModel: true) { return true } ; return false }())
+            }
             r = await tell("remove piano at 8pm")
             ok("after that one yes: 'remove piano at 8pm' deletes it from the calendar, no asking again",
                !demo.week.contains { $0.title == "piano" } && r.1 == "deleted piano, in rilo and in your calendar.", r.1)
+            ok("…and their own REPEATING piano stays (only one-off copies go)",
+               state.planItems.contains { $0.id == pianoMine.id })
+            state.planItems.removeAll { $0.id == pianoMine.id }
             /* the Plan tab's editor: edit, delete and add, on ANY item */
             lines.append("— plan tab: edit and add")
             demo.week = [CalendarEvent(day: state.weekdayKey, at: "19:00", title: "study group", kind: "study",
@@ -1417,12 +1452,39 @@ enum FlowCheck {
                    && said == "your calendar wouldn't let me change it, so nothing changed. change it in the calendar app", said)
             }
             demo.writable = true
+            demo.week.append(CalendarEvent(day: state.weekdayKey, at: "07:00", title: "Math Club", kind: "study", end: "08:00", id: "ev6"))
+            if let club = state.todayItems.first(where: { $0.id == "cal-ev6" }) {
+                var shown = club; shown.title = "math club"
+                state.changeOutside(shown, title: "math club", start: "07:30", end: nil)
+                ok("editor: only the time changed → the real title stays as it was ('Math Club', not lowercased)",
+                   demo.week.first { $0.id == "ev6" }.map { $0.title == "Math Club" && $0.at == "07:30" } == true,
+                   "\(demo.week)")
+            }
+            demo.week.removeAll { $0.id == "ev6" }
             /* "sync my calendar": re-read it, say what changed today */
             lines.append("— calendar sync")
             ok("'sync my calendar' / 'i updated my calendar, check it' are understood as sync",
                ["sync my calendar", "i updated my calendar, check it", "check my calendar", "refresh my calendar",
-                "my calendar changed"].allSatisfy(PlanTell.isSync)
+                "my calendar changed"].allSatisfy { PlanTell.isSync($0, items: state.todayItems) }
                && !PlanTell.isSync("move practice to 7") && !PlanTell.isSync("add guitar 5-6"))
+            ok("an edit that mentions the calendar is NOT a sync ('update my calendar so practice is at 7')",
+               !PlanTell.isSync("update my calendar so practice is at 7")
+               && !PlanTell.isSync("i changed practice in my calendar to 7, move it here too")
+               && !PlanTell.isSync("check my calendar and delete it")
+               && !PlanTell.isSync("update study group in my calendar", items: state.todayItems.filter { $0.title == "study group" }))
+            /* the diff: end times, two events with no id, a move to another day */
+            let wdI = MockAI.DAY_ORDER.firstIndex(of: state.weekdayKey) ?? 0
+            let otherDay = MockAI.DAY_ORDER[(wdI + 1) % 7]
+            let diffSaid = AppState.calendarDiff(
+                before: [CalendarEvent(day: state.weekdayKey, at: "16:00", title: "practice", kind: "other"),
+                         CalendarEvent(day: state.weekdayKey, at: "18:00", title: "practice", kind: "other", end: "19:00"),
+                         CalendarEvent(day: state.weekdayKey, at: "12:00", title: "dentist", kind: "other", id: "x1")],
+                after: [CalendarEvent(day: state.weekdayKey, at: "16:00", title: "practice", kind: "other"),
+                        CalendarEvent(day: state.weekdayKey, at: "18:00", title: "practice", kind: "other", end: "19:30")],
+                week: [CalendarEvent(day: otherDay, at: "12:00", title: "dentist", kind: "other", id: "x1")])
+            ok("sync diff: a new end time, two same-name events kept apart, moved to another day (not 'removed')",
+               diffSaid == "checked your calendar: practice now ends at 7:30pm, moved dentist to \(MockAI.DAY_NAME[otherDay] ?? otherDay).",
+               diffSaid)
             _ = state.syncCalendarNow()
             demo.week.append(CalendarEvent(day: state.weekdayKey, at: "17:00", title: "practice", kind: "other", end: "18:00", id: "ev5"))
             demo.week[0].at = "20:30"
@@ -1431,11 +1493,23 @@ enum FlowCheck {
                r.1 == "checked your calendar: added practice at 5:00pm, moved study group to 8:30pm.", r.1)
             r = await tell("sync my calendar")
             ok("sync again, nothing new → says so", r.1 == "checked your calendar. nothing changed today.", r.1)
-            state.planItems.append(PlanItem(title: "practice", start: "16:00", date: d))
+            if let sg = state.todayItems.first(where: { $0.title == "study group" && $0.source == .calendar }) {
+                state.changeOutside(sg, title: sg.title, start: "21:00", end: nil)
+                r = await tell("sync my calendar")
+                ok("rilo's OWN calendar edit never shows up later as 'changed in your calendar'",
+                   r.1 == "checked your calendar. nothing changed today.", r.1)
+            }
+            state.planItems.append(PlanItem(title: "practice", start: "17:00", date: d))
             _ = state.syncCalendarNow()
-            ok("an old rilo copy of a calendar event is dropped on sync (the calendar wins)",
+            ok("an old rilo copy of a calendar event (same name, same time) is dropped on sync (the calendar wins)",
                !state.planItems.contains { $0.title == "practice" }
                && state.todayItems.filter { $0.title == "practice" }.map(\.start) == ["17:00"])
+            r = await tell("add practice at 8")
+            _ = state.syncCalendarNow()
+            ok("'add practice at 8' next to a calendar practice at 5 → really added, and it stays (not a copy)",
+               r.1 == "added practice at 8:00pm."
+               && state.todayItems.filter { $0.title == "practice" }.map(\.start) == ["17:00", "20:00"], r.1)
+            state.planItems.removeAll { $0.title == "practice" }
             r = await tell("blorp the wibble")
             ok("not understood → 'didn't get that' with an example, never something unrelated",
                r.1.hasPrefix("didn't get that. try"), r.1)
@@ -1486,7 +1560,7 @@ enum FlowCheck {
         hasThing.whys = ["get better at my thing"]; hasThing.facts = ["building a soccer app"]
         let named = IdeaBank.ALL.filter { $0.text.contains("{") }.compactMap { IdeaBank.filled($0, hasThing) }
         ok("…with it, they name it ('practice basketball for 15 min', 'your soccer app')",
-           named.contains { $0.text == "practice basketball for 15 min" } && named.contains { $0.text == "build one small piece of your soccer app in 15 min" }, "\(named.map(\.text).prefix(3))")
+           named.contains { $0.text == "practice basketball for 15 min" } && named.contains { $0.text == "sketch one small piece of your soccer app on paper, 15 min" }, "\(named.map(\.text).prefix(3))")
 
         lines.append("— learning")
         SuggestFeedback.clearAll()
@@ -1521,8 +1595,29 @@ enum FlowCheck {
         let onePmFC = Calendar.current.date(bySettingHour: 13, minute: 0, second: 0, of: Date()) ?? Date()
         ok("no screen ideas (video games, tv, youtube, levels, speedruns, texting)",
            !IdeaBank.ALL.contains { JS.test("video game|youtube|\\btv\\b|netflix|speedrun|\\blevels?\\b|online|scroll|\\btext |\\bcall |tablet|ipad|xbox|playstation|console|watch (a|one|5|how|someone)", $0.text) })
+        var coderFC = About(on: [:]); coderFC.tiles = ["building"]; coderFC.details = ["building": ["coding"]]
+        coderFC.facts = ["building a soccer app", "codes in swift"]
+        ok("no screen for making things either (filming, photos, editing, beats, coding go on paper)",
+           !IdeaBank.ALL.contains { JS.test("\\bfilm (one|a|an|\\d+|your|water)\\b|\\bshoot \\d+ (photos|close-ups)|\\brecord \\d|\\bedit one|\\bcode one|color grade|captions to|web page|coding challenge|script that|headphones on|with headphones|camera|drum loop|selfie|photos? of|computer|laptop|console", $0.text) }
+           && !IdeaBank.known(coderFC).contains { JS.test("\\bcode one|camera|computer", $0.text) })
         ok("every idea has an amount or a time (a number or 'one')",
            IdeaBank.ALL.allSatisfy { JS.test("\\d|\\bone\\b", $0.text) })
+        /* "for 10 min" / "a 20 min walk" → minutes is 10 / 20 (one time in the text only) */
+        let wrongMins = IdeaBank.ALL.filter { i in
+            let said = JS.matches("(?:\\bfor|\\bin|\\ban?|\\bdo|\\bspend|,) (\\d+) min\\b(?! each)", i.text)
+                .compactMap { m -> String? in m.count > 1 ? m[1] : nil }
+            return said.count == 1 && JS.matches("\\d+ min\\b", i.text).count == 1 && Int(said[0]) != i.minutes
+        }
+        ok("an idea's minutes match the time it says", wrongMins.isEmpty, "\(wrongMins.map(\.text).prefix(3))")
+        ok("no idea assumes what they have or did (favorite, today's, you always, newest)",
+           !IdeaBank.ALL.contains { JS.test("favorite|today's|you always|you're learning|your scales|newest|your hardest \\{|you're on", $0.text) })
+        var otherOnly = About(on: [:]); otherOnly.tiles = ["other"]; otherOnly.details = ["other": ["not really"]]
+        otherOnly.whys = ["get better at my thing"]
+        ok("{thing} never comes from typed words rilo doesn't know ('practice not really')",
+           IdeaBank.ranked(otherOnly).allSatisfy { !$0.text.contains("not really") })
+        var gamer = About(on: [:]); gamer.tiles = ["gaming"]; gamer.whys = ["get better at my thing"]
+        ok("{thing} is never a screen hobby ('practice gaming for 15 min')",
+           !IdeaBank.ranked(gamer).contains { $0.text.contains("practice gaming") })
         ok("no vague ideas (skills, something new, rough version, read something)",
            !IdeaBank.ALL.contains { JS.test("skills?\\b|something|rough version|work on your project|\\?$", $0.text) })
         let tileCounts = Dictionary(grouping: IdeaBank.ALL.filter { $0.tile != "why" }, by: { "\($0.tile)/\($0.detail ?? "-")\($0.needsHome ? "/home" : "")" }).mapValues(\.count)
@@ -1537,8 +1632,8 @@ enum FlowCheck {
            IdeaBank.known(knower).contains { $0.text == "practice your free throws for 15 min" }
            && IdeaBank.known(knower).contains { $0.text.contains("crossovers") }
            && IdeaBank.known(knower).map(\.text).contains(knownIdeas.first?.text ?? ""), "\(knownIdeas.prefix(2).map(\.text))")
-        ok("reading ideas name their book ('the fantasy book you're on')",
-           knownIdeas.contains { $0.text.contains("the fantasy book you're on") })
+        ok("reading ideas use the kind they read ('a fantasy book'), never assume one they're on",
+           knownIdeas.contains { $0.text.contains("a fantasy book") } && !knownIdeas.contains { $0.text.contains("you're on") })
         ok("no chore ideas anywhere (tidy, pack, sort, clean up, to-do lists)",
            !IdeaBank.ALL.contains { JS.test("tidy|pack your|sort your|clean up|to-do|fix something|lay out", $0.text) })
         var hooper = About(on: [:]); hooper.tiles = ["sports"]; hooper.details = ["sports": ["basketball"]]
@@ -1751,7 +1846,7 @@ enum FlowCheck {
         ok("last habit done → apps unlock, celebration, +xp, its reward waits (30 min → +15 min)",
            !state.habitsLocked && state.habitsJustUnlocked && state.xp == xpH + Habits.XP && b3 == 15
            && state.lockOf(hApp).kind != "habits" && state.habitToClaim("b") && state.habitToClaim("c")
-           && state.homeStatus(hApp).hasSuffix("your apps together"), state.homeStatus(hApp))
+           && state.homeStatus(hApp).hasSuffix("all blocked apps"), state.homeStatus(hApp))
         state.claimHabitReward("b"); state.claimHabitReward("c")
         ok("all claimed: 10 + 10 + 15 = +35 min", state.habitBonusToday == 35)
         ok("can't finish the same habit twice", state.finishHabit("c", now: now0) == nil && state.habitBonusToday == 35)
@@ -1785,10 +1880,19 @@ enum FlowCheck {
             state.claimHabitReward(id)
         }
         let earnedO = state.habits.list.reduce(0.0) { $0 + $1.rewardOpens }
-        ok("open limit: claimed opens go on each app, minutes untouched",
+        ok("open limit: claimed opens are one shared pool, minutes untouched",
            state.totalOpensFor(hApp) == base + earnedO && state.habitBonusToday == 0 && state.dailyLimitToday == state.planRule.dailyMins
-           && state.habitBonusLine == Habits.opensText(earnedO) + " bonus on each app today",
+           && state.habitBonusLine == Habits.opensText(earnedO).replacingOccurrences(of: " open", with: " bonus open") + " today, for any blocked app",
            "\(state.totalOpensFor(hApp)) vs \(base), \(state.habitBonusLine)")
+        if let other = state.planApps.first(where: { $0 != hApp && state.settingOf($0).mode == .limited }) {
+            let otherBefore = state.totalOpensFor(other)
+            let used0 = state.day.opensUsed[hApp]
+            state.day.opensUsed[hApp] = base + 1
+            ok("shared pool: 1 bonus open used on one app is gone from the others (never 15 min × every app)",
+               state.totalOpensFor(other) == otherBefore - 1 && state.bonusOpensLeft == earnedO - 1,
+               "\(state.totalOpensFor(other)) vs \(otherBefore)")
+            state.day.opensUsed[hApp] = used0
+        }
         var capO = state.habits.day; capO.done = ["a", "b"]; capO.bonusOpens = 2.5; state.habits.day = capO
         state.startHabit("c", now: now0 - 30 * 60_000); state.finishHabit("c", now: now0)
         ok("open limit: caps at 3 bonus opens a day (45 min)", state.claimHabitReward("c") == 0.5 && state.habits.day.bonusOpens == 3)

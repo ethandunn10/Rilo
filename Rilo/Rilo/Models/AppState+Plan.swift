@@ -117,12 +117,20 @@ extension AppState {
             b.from = "22:00"
             b.to = "07:00"
             bedtime = b
-            var sc = school
-            sc.on = true
+            /* school only when we really know they have it: a school event
+               on their calendar, or they said "school" in about you
+               (RILO_RULES §1: never make it up) */
             let cal = calendarSchoolHours
-            sc.from = cal?.from ?? "08:00"
-            sc.to = cal?.to ?? "15:00"
-            school = sc
+            let a = about
+            let saidSchool = (a.whys + a.details.values.flatMap { $0 } + a.facts)
+                .contains { $0.lowercased().contains("school") }
+            if cal != nil || saidSchool {
+                var sc = school
+                sc.on = true
+                sc.from = cal?.from ?? "08:00"
+                sc.to = cal?.to ?? "15:00"
+                school = sc
+            }
         }
         track("plan", "rule: \(kind)")
         syncScreenTime(force: true)
@@ -132,18 +140,30 @@ extension AppState {
     /// numbers follow it (THE PLAN RULES). A tighter plan lands now; in
     /// strict mode a looser one doesn't (loosening waits, like any other).
     func setGoal(_ t: TimeGoal) {
+        /* strict: a bigger goal would loosen the plan, and the plan can't
+           follow it, so the goal stays too (never a number that lies) */
+        if strictLocksPlan && Plan.hoursToMins(t.goal) > Plan.hoursToMins(time.goal)
+            && StartPlan.make(goalHours: t.goal, apps: max(1, planApps.count)).dailyMins > planRule.dailyMins {
+            track("plan", "goal up refused: strict")
+            return
+        }
         time = t
         RiloShared.goalMins = t.goal * 60
         refitPlanToGoal()
     }
 
-    func refitPlanToGoal() {
+    /// `dailyMins`: the exact number they set on the daily limit (the plan
+    /// card's 15-min steps); otherwise the goal's pool. A limit that
+    /// already matches the goal is kept as it is (a 15m limit isn't
+    /// bumped to the 30m pool minimum behind their back).
+    func refitPlanToGoal(dailyMins custom: Int? = nil) {
         guard planRule.chosen else { return }
         let p = startPlan
         var rule = planRule
-        let looser = p.dailyMins > rule.dailyMins
-        if strict.on && looser { track("plan", "goal up: plan stays (strict)"); return }
-        rule.dailyMins = p.dailyMins
+        let target = custom ?? (rule.dailyMins == goalMins ? rule.dailyMins : p.dailyMins)
+        let looser = target > rule.dailyMins
+        if custom == nil && strict.on && looser { track("plan", "goal up: plan stays (strict)"); return }
+        rule.dailyMins = target
         let next = suggestedOpens
         for a in planApps {
             /* strict: an app they'd already tightened past Rilo's number
@@ -153,7 +173,7 @@ extension AppState {
         }
         planRule = rule
         if rule.kind == "opens" { for a in planApps { applySetting(a, rule.opensSettings[a] ?? next) } }
-        track("plan", "refit to the goal: \(p.dailyMins)m")
+        track("plan", "refit to the goal: \(target)m")
         syncScreenTime(force: true)
     }
 
@@ -163,10 +183,19 @@ extension AppState {
     func setDailyLimit(_ mins: Int) {
         /* strict: a bigger limit is loosening; it waits until strict is off */
         if strictLocksPlan && mins > planRule.dailyMins { track("plan", "raise refused: strict"); return }
-        var rule = planRule
-        rule.dailyMins = min(8 * 60, max(15, mins))
-        planRule = rule
-        syncScreenTime(force: true)
+        let m = min(8 * 60, max(15, mins))
+        /* ONE number: the daily limit IS the You tab's goal (both controls
+           write here, so they never disagree) */
+        time.goal = Double(m) / 60
+        RiloShared.goalMins = time.goal * 60
+        guard planRule.chosen else {
+            var rule = planRule
+            rule.dailyMins = m
+            planRule = rule
+            syncScreenTime(force: true)
+            return
+        }
+        refitPlanToGoal(dailyMins: m)
     }
 
     /// The daily limit ran out today: iOS said the blocked apps together
@@ -281,14 +310,14 @@ extension AppState {
         }
         switch planRule.kind {
         case "daily":
-            return "\(dailyLeftText) · your apps together"
+            return "\(dailyLeftText) · all blocked apps"
         case "blocktime":
             if let next = nextBlockStart { return "open · locks at \(Addons.fmtClock(next))" }
             return "open · \(StartPlan.SESSION_MINS) min an unlock"
         default:
             if setting.mode != .limited { return "free right now" }
             let left = availOf(app)
-            return "\(Limits.fmtOpens(left)) \(left == 1 ? "open" : "opens") left · \(setting.minutes) min each"
+            return "\(Limits.fmtOpens(left)) \(left > 0 && left <= 1 ? "open" : "opens") left · \(setting.minutes) min each"
         }
     }
 
@@ -322,7 +351,7 @@ extension AppState {
         default:
             let s = tracked.compactMap { planRule.opensSettings[$0] ?? (settingOf($0).mode == .limited ? settingOf($0) : nil) }.first
                 ?? suggestedOpens
-            return "\(Limits.fmtOpens(s.opens)) opens a day per app, \(s.minutes) min each."
+            return "\(Limits.fmtOpens(s.opens)) \(s.opens > 0 && s.opens <= 1 ? "open" : "opens") a day per app, \(s.minutes) min each."
         }
     }
 
@@ -338,7 +367,7 @@ extension AppState {
         default:
             let s = tracked.compactMap { planRule.opensSettings[$0] ?? (settingOf($0).mode == .limited ? settingOf($0) : nil) }.first
                 ?? suggestedOpens
-            return "\(Limits.fmtOpens(s.opens)) opens a day"
+            return "\(Limits.fmtOpens(s.opens)) \(s.opens > 0 && s.opens <= 1 ? "open" : "opens") a day"
         }
     }
 
@@ -347,8 +376,10 @@ extension AppState {
         switch kind {
         case "daily": return "your blocked apps, all together. then they lock till tomorrow."
         case "blocktime":
+            /* the 10pm-7am bedtime is our default, not theirs: say so */
+            let bed = bedtime.on && bedtime.from == "22:00" && bedtime.to == "07:00" ? "bedtime (change it anytime). " : ""
             let sc = bedtime.on && school.on ? "+ school \(Addons.fmtClock(school.from))-\(Addons.fmtClock(school.to)). " : ""
-            return "\(sc)other times: \(StartPlan.SESSION_MINS)\u{00A0}min unlocks."
+            return "\(bed)\(sc)other times: \(StartPlan.SESSION_MINS)\u{00A0}min unlocks."
         default: return "per app, \(StartPlan.SESSION_MINS) min each."
         }
     }

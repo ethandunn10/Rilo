@@ -19,6 +19,8 @@ nonisolated struct ChatQ: Equatable, Sendable {
     var chips: [String] = []
     /// what their answer gets saved as ("soccer: %@" → "soccer: on a team")
     var saveAs: String? = nil
+    /// an example answer for "didn't get that. try …" on an open question
+    var hint: String? = nil
 }
 
 nonisolated enum ChatQuestions {
@@ -32,6 +34,8 @@ nonisolated enum ChatQuestions {
     static let NUDGE = ChatQ(text: "what do you do when you're not on your phone?", chips: HOBBY_CHIPS)
     /// a chain finished, or nothing to follow up on
     static let MORE = ChatQ(text: "what else are you into?", chips: HOBBY_CHIPS)
+    /// nothing in what they said that Rilo understood (never "got it.")
+    static let LOST = "didn't get that. try “i play soccer” or “i want to sleep more”."
 
     private static let OFTEN = ["once a week", "a few times a week", "every day"]
 
@@ -62,32 +66,47 @@ nonisolated enum ChatQuestions {
         case "drawing", "painting", "art":
             return [
                 ChatQ(text: "do you draw on paper or on a tablet?", chips: ["paper", "tablet", "both"], saveAs: "draws on %@"),
-                ChatQ(text: "what do you like to draw most?", saveAs: "likes to draw %@"),
+                ChatQ(text: "what do you like to draw most?", saveAs: "likes to draw %@", hint: "animals"),
             ]
         case "gym", "running", "workout", "lifting":
+            /* saved as "gym: 3–4 days a week" (the chip already says "days") */
             return [
-                ChatQ(text: "how many days a week do you go?", chips: ["1-2", "3-4", "5 or more"], saveAs: "\(h) %@ days a week"),
-                ChatQ(text: "are you training for something?", chips: ["a sport", "just to get fit", "not really"], saveAs: "\(h): %@"),
+                ChatQ(text: "how many days a week do you go?", chips: ["1–2 days", "3–4 days", "5+ days"], saveAs: "\(h): %@ a week"),
+                ChatQ(text: "are you training for something?", chips: ["a sport", "to get fit", "not really"], saveAs: "\(h): %@"),
             ]
         case "coding":
             return [
-                ChatQ(text: "what are you building right now?", saveAs: "building %@"),
+                ChatQ(text: "anything you're building right now?", saveAs: "building %@", hint: "a soccer app"),
                 ChatQ(text: "what language do you code in?", chips: ["python", "swift", "javascript", "something else"], saveAs: "codes in %@"),
             ]
         case "reading":
             return [ChatQ(text: "what kind of books do you like?", chips: ["fantasy", "mystery", "true stories", "comics"], saveAs: "reads %@")]
         case "gaming":
-            return [ChatQ(text: "what game are you playing the most?", saveAs: "plays %@")]
+            return [ChatQ(text: "what game are you playing the most?", saveAs: "plays %@", hint: "chess")]
         case "making videos":
-            return [ChatQ(text: "what kind of videos do you make?", saveAs: "makes %@ videos")]
+            return [ChatQ(text: "what kind of videos do you make?", saveAs: "makes %@ videos", hint: "comedy")]
         default:
             return [ChatQ(text: "how often do you get to do \(h)?", chips: OFTEN, saveAs: "\(h) %@")]
         }
     }
 
     /// a goal they said: one plain question about it
+    /// ("to get fit", "for better grades": never "for get fit")
     static func forGoal(_ goal: String) -> ChatQ {
-        ChatQ(text: "what's one small thing you could do today for \(goal)?", saveAs: "for \(goal): %@")
+        ChatQ(text: "what's one small thing you could do today \(goalPhrase(goal))?", saveAs: "for \(goal): %@",
+              hint: "go to bed by 10")
+    }
+
+    /// a goal as the end of a sentence: verbs get "to", things get "for"
+    static func goalPhrase(_ goal: String) -> String {
+        let g = goal.lowercased()
+        let fixed = ["less phone": "to use your phone less", "make a team": "to make the team",
+                     "grow my content": "to grow your content"]
+        if let f = fixed[g] { return f }
+        let verbs: Set<String> = ["get", "grow", "build", "sleep", "read", "learn", "make", "save", "spend",
+                                  "be", "stop", "go", "play", "eat", "finish", "start", "use", "practice"]
+        let first = g.split(separator: " ").first.map(String.init) ?? ""
+        return verbs.contains(first) ? "to \(g)" : "for \(g)"
     }
 
     /// their answer, saved in THEIR words only ("soccer: on a team")
@@ -108,7 +127,9 @@ nonisolated enum ChatQuestions {
 
     /// the model's reaction, kept only if it adds nothing they didn't say
     /// (no days, times, places or people they never mentioned) and has no
-    /// question in it (Rilo's question is the written one). nil = use "nice."
+    /// question in it (Rilo's question is the written one). nil = nothing
+    /// usable: if Rilo found nothing else either, he says LOST ("didn't
+    /// get that. try …"), never a made-up "nice."
     static func cleanReaction(_ reply: String, message: String) -> String? {
         let first = reply.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init)?
             .trimmingCharacters(in: .whitespaces) ?? ""

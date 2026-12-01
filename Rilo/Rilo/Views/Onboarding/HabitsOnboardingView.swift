@@ -8,10 +8,11 @@ struct HabitsOnboardingView: View {
     @Environment(AppState.self) private var state
     @State private var list: [Habit] = []
 
+    private var earns: Bool { state.planRule.kind == "daily" || state.planRule.kind == "opens" }
+
     /// block time earns no bonus (RILO_RULES §9), so it doesn't promise one
     private var subline: String {
         let unlock = "pick up to 3 things to do first. your blocked apps unlock when they're done"
-        let earns = state.planRule.kind == "daily" || state.planRule.kind == "opens"
         return earns ? unlock + ", and each one earns bonus time." : unlock + "."
     }
 
@@ -26,7 +27,7 @@ struct HabitsOnboardingView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 14) {
                         RiloView(skin: AppState.OG_SKIN, mood: "coach", size: 110, talks: true)
-                        Text("earn your scrolling?")
+                        Text(earns ? "earn your scrolling?" : "do these first?")
                             .font(.fredoka(32, 700))
                             .foregroundStyle(RC.ink)
                             .multilineTextAlignment(.center)

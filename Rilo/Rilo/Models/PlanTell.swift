@@ -23,12 +23,45 @@ nonisolated enum PlanTell {
     static let DIDNT_GET = "didn't get that. try \u{201C}move practice to 7\u{201D}, \u{201C}add guitar 5-6\u{201D} or \u{201C}sync my calendar\u{201D}."
 
     /// "sync my calendar", "i updated my calendar, check it", "check my
-    /// calendar", "refresh calendar", "my calendar changed"
-    static func isSync(_ raw: String) -> Bool {
+    /// calendar", "refresh calendar", "my calendar changed". NOT when it
+    /// also says a time, names something on today's plan, or asks for an
+    /// edit ("update my calendar so practice is at 7" is a move).
+    static func isSync(_ raw: String, items: [TodayItem] = []) -> Bool {
         let t = normalize(raw)
         guard JS.test(#"\b(calendar|cal|schedule)\b"#, t) else { return false }
-        return JS.test(#"\b(sync|resync|re-sync|check|recheck|re-check|refresh|reload|re-read|reread|update|updated|changed|look at|pull)\b"#, t)
-            && !JS.test(#"^(move|change|push|shift|reschedule|put|add|delete|remove|cancel)\s"#, t)
+        guard JS.test(#"\b(sync|resync|re-sync|check|recheck|re-check|refresh|reload|re-read|reread|update|updated|changed|look at|pull)\b"#, t)
+        else { return false }
+        if JS.test(#"\b(move|moved|push|shift|reschedule|put|add|delete|remove|cancel|drop|rename)\b"#, t) { return false }
+        if !times(in: t).isEmpty { return false }
+        let said = words(t)
+        let names = items.contains { item in
+            let w = words(item.title)
+            return !w.isEmpty && w.allSatisfy { iw in said.contains { same($0, iw) } }
+        }
+        return !names
+    }
+
+    /// every time written in the text, as the minutes it could mean
+    /// ("7" → 7:00am and 7:00pm, "7pm" → 7:00pm, "noon" → 12:00pm)
+    static func times(in raw: String) -> Set<Int> {
+        let t = raw.lowercased()
+        var out: Set<Int> = []
+        if JS.test(#"\bnoon\b"#, t) { out.insert(720) }
+        if JS.test(#"\bmidnight\b"#, t) { out.insert(0) }
+        for m in JS.matches(#"(?:^|[^\d:])(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?(?![\d:a-z])"#, t) {
+            guard let h = m[1].flatMap(Int.init), h <= 23 else { continue }
+            let mins = m[2].flatMap(Int.init) ?? 0
+            guard mins <= 59 else { continue }
+            if let ap = m[3] {
+                guard (1...12).contains(h) else { continue }
+                out.insert((h % 12 + (ap.hasPrefix("p") ? 12 : 0)) * 60 + mins)
+            } else if h == 0 || h >= 12 {
+                out.insert(h * 60 + mins)
+            } else {
+                out.insert(h * 60 + mins); out.insert((h + 12) * 60 + mins)
+            }
+        }
+        return out
     }
 
     // MARK: reading the words
@@ -264,16 +297,34 @@ nonisolated enum PlanTell {
 
     // MARK: checking what the model made
 
-    /// the model's changes, held to the same rules: its moves and removes
-    /// must match exactly one of their own items by its words
-    static func check(_ edit: PlanEdit, items: [TodayItem]) -> Outcome {
-        var out = PlanEdit(reply: "", add: edit.add, hobbies: edit.hobbies, goals: edit.goals)
+    /// true when the user's own words name this title (at least half of
+    /// its real words, and at least one)
+    static func said(_ title: String, in text: String) -> Bool {
+        let have = words(text)
+        let want = words(title)
+        guard !want.isEmpty else { return false }
+        let hits = want.filter { w in have.contains { same(w, $0) } }.count
+        return hits > 0 && Double(hits) / Double(want.count) >= 0.5
+    }
+
+    /// the model's changes, held to the same rules AND to what they really
+    /// said: every add / move / remove / hobby / goal has to be named in
+    /// their words, and an add's or move's time has to be a time they
+    /// wrote. Its moves and removes must match exactly one item by its words.
+    static func check(_ edit: PlanEdit, items: [TodayItem], text: String) -> Outcome {
+        let saidTimes = times(in: normalize(text))
+        func saidTime(_ hhmm: String) -> Bool { saidTimes.contains(Addons.toMins(hhmm)) }
+        var out = PlanEdit(reply: "")
+        out.add = edit.add.filter { said($0.title, in: text) && saidTime($0.start)
+            && ($0.end.map(saidTime) ?? true) }
+        out.hobbies = edit.hobbies.filter { said($0, in: text) }
+        out.goals = edit.goals.filter { said($0, in: text) }
         for r in edit.remove {
-            guard case .one(let item) = pick(r, in: items) else { continue }
+            guard case .one(let item) = pick(r, in: items), said(item.title, in: text) else { continue }
             out.remove.append(item.title); out.removeIds.append(item.id)
         }
         for m in edit.move {
-            guard case .one(let item) = pick(m.title, in: items) else { continue }
+            guard case .one(let item) = pick(m.title, in: items), said(item.title, in: text), saidTime(m.start) else { continue }
             out.move.append(PlanEdit.Move(title: item.title, start: m.start, id: item.id))
         }
         if out.add.isEmpty && out.remove.isEmpty && out.move.isEmpty && out.hobbies.isEmpty && out.goals.isEmpty {

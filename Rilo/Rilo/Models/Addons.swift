@@ -50,14 +50,20 @@ nonisolated enum Addons {
         return "proud"
     }
 
-    static func moodNote(used: Double, goal: Double, sinceBlockedMins: Double, asleep: Bool) -> String {
+    /// `opens`: used / goal are opens (the open limit), not minutes
+    static func moodNote(used: Double, goal: Double, sinceBlockedMins: Double, asleep: Bool, opens: Bool = false) -> String {
         if asleep { return "i’m asleep. you should be too." }
         if sinceBlockedMins >= IDLE_FOR_CHILL { return "no apps in a while. i’m chilling." }
         if goal <= 0 { return "" }
         let share = used / goal
+        if opens {
+            if share >= 1 { return "no opens left today." }
+            if share >= 0.8 { return "almost out of opens." }
+            return "opens left. keep them for later."
+        }
         if share >= 1.25 { return "way over. i’m not thrilled." }
         if share >= 1 { return "over your goal for today." }
-        if share >= 0.8 { return "close to the line." }
+        if share >= 0.8 { return "almost at your limit." }
         return "under your goal. keep it there."
     }
 

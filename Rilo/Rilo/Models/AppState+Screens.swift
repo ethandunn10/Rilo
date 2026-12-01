@@ -132,10 +132,10 @@ extension AppState {
         isPro = trial || ProStore.shared.entitled == true
     }
 
-    /// back from onboarding's paywall goes to Your plan; from a locked
+    /// back from onboarding's paywall goes to the habits step before it; from a locked
     /// feature it goes back where it came from
     func paywallBack() {
-        if screen == .paywall { goTo(.yourplan, dir: .back) } else { goTo(cameFrom ?? .home, dir: .back) }
+        if screen == .paywall { goTo(.habitsonboard, dir: .back) } else { goTo(cameFrom ?? .home, dir: .back) }
     }
 
     /// call when leaving the paywall forward (before go(paywallNext)):

@@ -246,7 +246,10 @@ struct CheckInChatView: View {
         text = ""
         /* saved right away (not repeated back): the next question instead */
         learned += state.saveCheckInAnswer(t, save: p.save, qid: p.id)
-        if let id = p.bankId, let q = CheckInBank.ALL.first(where: { $0.id == id }) {
+        /* "not really" / "i don't have any": nothing to follow up on
+           (a yes/no question's "no" still moves on the same way) */
+        if let id = p.bankId, let q = CheckInBank.ALL.first(where: { $0.id == id }),
+           !Listen.isNonAnswer(t) || AppState.isYes(t) {
             var more = CheckInBank.followUps(for: t, about: state.about).map {
                 Prompt(id: $0.id, text: $0.text, chips: $0.chips, save: $0.save, bankId: nil, topic: nil)
             }

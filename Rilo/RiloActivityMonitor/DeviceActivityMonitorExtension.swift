@@ -175,9 +175,18 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
     /// the `kind` locks lift; each app goes back to its rule's usual shield
     private func unlockAll(_ kind: String) {
         var rules = RiloShared.rules
+        /* habits still not done today: the apps stay locked for habits
+           (so the shield says "habits first", not "tap to unlock") */
+        let w = RiloShared.habitWatch
+        let habitsLeft = kind != "habits" && w.on && !w.ids.isEmpty && !Set(w.ids).isSubset(of: Set(w.done))
         for (k, var a) in rules.apps where a.lockKind == kind {
-            a.lockKind = nil
-            a.shielded = RiloShared.baseShielded(a, rules)
+            if habitsLeft && a.mode != "always" {
+                a.lockKind = "habits"
+                a.shielded = true
+            } else {
+                a.lockKind = nil
+                a.shielded = RiloShared.baseShielded(a, rules)
+            }
             rules.apps[k] = a
         }
         RiloShared.rules = rules

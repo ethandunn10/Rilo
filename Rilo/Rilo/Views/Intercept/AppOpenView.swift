@@ -9,25 +9,37 @@ import SwiftUI
 /// half an open.
 struct AppOpenView: View {
     @Environment(AppState.self) private var state
-    @State private var left: Double = -1
+    @Environment(\.scenePhase) private var scenePhase
+    /// the clock's "now", ticked every second; time left is always worked
+    /// out from when the session started, so leaving this screen or going
+    /// to the background never restarts or pauses it
+    @State private var now = Date()
+    /// DEBUG only: seconds burned by the demo button / -burned
+    @State private var burned: Double = 0
     @State private var done = false
     @State private var timer: Timer? = nil
 
     var body: some View {
         let session = state.session
         let app = state.currentApp
-        let minutes = session.cap
-        let total = minutes * 60
-        let shownLeft = left < 0 ? total : left
+        let shownLeft = secondsLeft(at: now)
         let clock = session.kind == "daily" ? SessionBar.hms(shownLeft)
             : "\(Int(shownLeft / 60)):\(String(format: "%02d", Int(shownLeft.truncatingRemainder(dividingBy: 60))))"
         /* minutes spent so far — the clock on screen is the truth */
-        let spent = minutes - shownLeft / 60
+        let spent = spentMins(at: now)
 
         ZStack {
             Color(hex: "#0C0F0D").ignoresSafeArea()
 
             VStack(spacing: 14) {
+                /* the emergency pass: Rilo is mad (RILO_RULES §8) */
+                if session.kind == "pass" {
+                    RiloView(skin: state.chosenRilo, mood: "angry", size: 96)
+                    Text("go outside!!!")
+                        .font(.fredoka(22, 700))
+                        .foregroundStyle(.white)
+                }
+
                 AppLogo(label: app, size: 64, radius: 16)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
 
@@ -59,7 +71,7 @@ struct AppOpenView: View {
                 Spacer(minLength: 0)
 
                 #if DEBUG
-                Button { left = max(0, shownLeft - 5 * 60) } label: {
+                Button { burned += min(5 * 60, shownLeft) } label: {
                     Text("demo: burn 5 min")
                         .font(.fredoka(17, 600))
                         .foregroundStyle(.white)
@@ -70,8 +82,8 @@ struct AppOpenView: View {
                 .buttonStyle(.tap)
                 #endif
 
-                Button { finish(spent) } label: {
-                    Text("close app")
+                Button { finish(spentMins(at: Date())) } label: {
+                    Text("relock it now")
                         .font(.fredoka(19, 600))
                         .foregroundStyle(RC.ink)
                         .frame(maxWidth: .infinity, minHeight: 56)
@@ -86,14 +98,35 @@ struct AppOpenView: View {
         }
         .onAppear(perform: start)
         .onDisappear { timer?.invalidate() }
+        /* back from the background: the clock is right straight away */
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { tick() }
+        }
+    }
+
+    /// seconds left: the cap minus the real time since the session started
+    private func secondsLeft(at date: Date) -> Double {
+        let s = state.session
+        let total = s.cap * 60
+        guard s.startedAt > 0 else { return max(0, total - burned) }
+        let elapsed = max(0, (date.timeIntervalSince1970 * 1000 - s.startedAt) / 1000)
+        return max(0, total - elapsed - burned)
+    }
+
+    /// minutes used so far, never more than the cap
+    private func spentMins(at date: Date) -> Double {
+        let cap = state.session.cap
+        return min(cap, max(0, cap - secondsLeft(at: date) / 60))
     }
 
     /// what this session will cost once they close it
     private func costNote(spent: Double) -> String {
         let session = state.session
-        if session.kind == "pass" { return "your emergency pass. \(WhyOpenView.mins(session.cap)), no opens spent." }
+        if session.kind == "pass" {
+            return "your emergency pass. \(Limits.fmtHalfMins(state.passMinutes(state.currentApp))), no opens spent."
+        }
         if session.kind == "daily" { return "this uses your daily limit. relock early to save the rest." }
-        if session.kind == "free" { return "\(session.minutes) min, then it locks again." }
+        if session.kind == "free" { return "\(Limits.fmtHalfMins(session.cap)), then it locks again." }
         if session.kind == "always" { return "always allowed. this one's free." }
         let half = Limits.halfOf(session.minutes)
         let run = session.carried + spent
@@ -111,24 +144,23 @@ struct AppOpenView: View {
 
     /// real seconds, so a session feels like time passing
     private func start() {
-        let cap = state.session.cap
-        left = cap * 60
         #if DEBUG
         /* -burned <min>: that much of the session already gone (the demo button) */
-        if let b = DemoSeed.arg("-burned"), let m = Double(b) { left = max(0, left - m * 60) }
+        if burned == 0, let b = DemoSeed.arg("-burned"), let m = Double(b) { burned = max(0, m * 60) }
         #endif
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { t in
-            MainActor.assumeIsolated {
-                if left <= 1 {
-                    t.invalidate()
-                    left = 0
-                    /* hit the cap — that's the whole open, the app locks */
-                    finish(cap)
-                } else {
-                    left -= 1
-                }
-            }
+        tick()
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated { tick() }
+        }
+    }
+
+    private func tick() {
+        now = Date()
+        if !done && secondsLeft(at: now) <= 0 {
+            timer?.invalidate()
+            /* hit the cap — that's the whole open, the app locks */
+            finish(state.session.cap)
         }
     }
 }

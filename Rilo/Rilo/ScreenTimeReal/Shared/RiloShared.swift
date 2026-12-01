@@ -546,8 +546,9 @@ nonisolated enum RiloShared {
 
 #if canImport(ActivityKit) && os(iOS)
 /// One open's timer on the Lock Screen and in the Dynamic Island. Started by
-/// the shield (ShieldActionExtension) or by Rilo itself, drawn by the widget
-/// extension (RiloLiveActivity). Tapping it opens Rilo on the relock screen.
+/// Rilo while it's on screen (iOS won't let the shield start one), drawn by
+/// the widget extension (RiloLiveActivity). Tapping it opens Rilo on the
+/// relock screen.
 nonisolated struct RiloSessionAttributes: ActivityAttributes {
     nonisolated struct ContentState: Codable, Hashable, Sendable {
         var endsAt: Date
@@ -565,14 +566,23 @@ nonisolated struct RiloSessionAttributes: ActivityAttributes {
     /// true: the daily limit's shared pool, so the countdown is what's
     /// left of TODAY ("1:32:00 left today"), not one open
     var dailyPool: Bool? = nil
+    /// the session's kind ('open' | 'pass' | 'free' | 'daily'), so a pass
+    /// and block time say what they are (optional: older builds' activities)
+    var kind: String? = nil
+    /// the session's length in minutes ("15 min, then it locks")
+    var minutes: Double? = nil
 
-    var label: String { name ?? "your locked apps" }
+    /// single-app sessions are "this app"; only the daily pool is all of them
+    var label: String { name ?? (dailyPool == true ? "your blocked apps" : "this app") }
 }
 
 nonisolated enum RiloLiveActivity {
     /// Start the timer for `session`. Returns nil on success, or why not.
+    /// `opensLeft`: the app's opens left from before this open (the shield
+    /// path has already taken this open off the shared rules, so the caller
+    /// passes Rilo's own count); nil reads the shared rules.
     @discardableResult
-    static func start(_ session: SharedSession, from who: String) -> String? {
+    static func start(_ session: SharedSession, from who: String, opensLeft: Double? = nil) -> String? {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             RiloShared.liveActivityLog = "\(who): live activities are off for rilo"
             return "off"
@@ -585,12 +595,15 @@ nonisolated enum RiloLiveActivity {
             $0.attributes.app == session.app && $0.content.state.endsAt == session.endsAt
         }) { return nil }
         let rule = RiloShared.rules.apps[session.app]
+        /* circles only on an open (never the daily pool or a pass) */
+        let circles = rule?.mode == "limited" && session.kind == "open"
         let attrs = RiloSessionAttributes(app: session.app, name: RiloShared.userName(session.app),
                                           skin: RiloShared.widget?.skin ?? "original",
-                                          /* circles only on an open (never the daily pool) */
-                                          opensLeft: rule?.mode == "limited" && session.kind == "open" ? rule?.opensLeft : nil,
-                                          opensPerDay: rule?.mode == "limited" && session.kind == "open" ? rule?.opensPerDay : nil,
-                                          dailyPool: session.kind == "daily" ? true : nil)
+                                          opensLeft: circles ? (opensLeft ?? rule?.opensLeft) : nil,
+                                          opensPerDay: circles ? rule?.opensPerDay : nil,
+                                          dailyPool: session.kind == "daily" ? true : nil,
+                                          kind: session.kind,
+                                          minutes: session.minutes)
         let state = RiloSessionAttributes.ContentState(endsAt: session.endsAt)
         do {
             _ = try Activity.request(attributes: attrs,

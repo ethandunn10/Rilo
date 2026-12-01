@@ -49,13 +49,19 @@ nonisolated enum Profile {
     /// `app` is the app they were about to open, so Rilo names the right one.
     /// The old "i'm bored" card (demo intercept screens): the same idea
     /// bank pick, never a made-up hobby.
-    static func suggestion(_ about: About?, app: String = "the feed", nth: Int = 0) -> Suggestion {
+    /// `xp`: only promise "+10 xp" when today's win xp isn't used up
+    /// (AppState.winXpLeft)
+    static func suggestion(_ about: About?, app: String = "the feed", nth: Int = 0, xp: Bool = true) -> Suggestion {
         guard let about, let idea = IdeaBank.ranked(about).dropFirst(max(0, nth)).first ?? IdeaBank.ranked(about).first else {
             return Suggestion(hobby: nil, bubble: "what's something you'd rather be doing?",
                               task: "tell rilo what you're into", meta: "")
         }
+        /* the text already says how long ("for 10 min", "1 hour"): no second time */
+        let saysTime = JS.test("\\d+ (?:min|sec|hour)", idea.text)
+        let meta = [saysTime ? nil : "about \(idea.minutes) min", xp ? "+10 xp" : nil].compactMap { $0 }
+            .joined(separator: " · ")
         return Suggestion(hobby: idea.detail ?? idea.tile, bubble: "bored? here's one. \(app) will still be here.",
-                          task: idea.text, meta: "about \(idea.minutes >= 30 ? "30+" : "\(idea.minutes)") min · +10 xp")
+                          task: idea.text, meta: meta)
     }
 
 

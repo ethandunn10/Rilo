@@ -20,7 +20,6 @@ struct PickAppsView: View {
             SkyView(hills: .low)
 
             VStack(spacing: 14) {
-                Dots(active: 3)
                 BackButton { state.goTo(.notifyask, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
 

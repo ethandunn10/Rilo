@@ -8,6 +8,8 @@ import PhotosUI
 struct HabitTimerView: View {
     @Environment(AppState.self) private var state
     @State private var pick: PhotosPickerItem? = nil
+    /// "check now" found it not done yet
+    @State private var checked = false
 
     /// 20:00, 4:05
     static func clock(_ secs: Double) -> String {
@@ -133,8 +135,16 @@ struct HabitTimerView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             HabitAppPickButton(habitId: h.id)
+            if checked {
+                Text("not yet. keep going in the app. rilo checks on its own.")
+                    .font(.fredoka(16, 600))
+                    .foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             PillButton(title: "check now", fill: RC.greenDeep, textColor: .white) {
                 state.pullHabitsDoneByApp()
+                checked = !state.habitDone(h.id)
             }
         }
         .padding(.top, WebLayout.top(56))
@@ -177,7 +187,9 @@ struct HabitTimerView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             RiloView(skin: state.chosenRilo, mood: "proud", size: 160, motion: .jump, talks: true)
-            Text(claim ? "you did it." : all ? "apps unlocked. you earned it." : "nice. \(h.name) is done.")
+            Text(claim ? "you did it: \(h.name) ✓"
+                 : all ? (state.stillLockedAfterHabits == nil ? "apps unlocked. you earned it." : "habits done ✓")
+                 : "\(h.name) ✓ done.")
                 .font(.fredoka(30, 700))
                 .foregroundStyle(RC.ink)
                 .multilineTextAlignment(.center)
@@ -223,10 +235,13 @@ struct HabitTimerView: View {
     private func sub(_ h: Habit, all: Bool) -> String {
         var parts = ["+\(Habits.XP) xp"]
         let kind = state.planRule.kind
-        if kind == "daily" || kind == "opens" {
-            if !state.habitBonusLine.isEmpty { parts.append(state.habitBonusLine) }
-            else { parts.append(kind == "daily" ? "today's 45 min bonus max is used up" : "today's 3 open bonus max is used up") }
+        let d = state.habitDay
+        if (kind == "daily" && d.bonusMins >= Habits.CAP_MINS) || (kind == "opens" && d.bonusOpens >= Habits.CAP_OPENS) {
+            parts.append("you've earned the most bonus for today (45 min)")
+        } else if !state.habitBonusLine.isEmpty {
+            parts.append(state.habitBonusLine)
         }
+        if all, let why = state.stillLockedAfterHabits { parts.append(why) }
         return parts.joined(separator: " · ")
     }
 }

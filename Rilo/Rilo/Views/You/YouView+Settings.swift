@@ -73,7 +73,7 @@ extension YouView {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("creator mode").font(.fredoka(19, 600))
                         .accessibilityAddTraits(.isHeader)
-                    Text("posting isn't scrolling. turn it on for a home button that times posting and research separately.")
+                    Text("posting isn't scrolling. turn it on to time posting and research separately.")
                         .font(.inter(12, 600))
                         .webLineHeight(12, 1.35)
                         .foregroundStyle(RC.ink3)
@@ -172,7 +172,7 @@ extension YouView {
         let on = state.calendar.on && (state.calendarService.isDemo || state.calendarService.hasAccess)
         return YouRowCard(delay: 0.23, skin: state.chosenRilo, mood: on ? "proud" : "coach",
                           title: "your calendar",
-                          sub: on ? "connected. rilo plans around your week." : "let rilo plan around practices and tests.") {
+                          sub: on ? "connected. rilo plans around your week." : "let rilo plan around your day.") {
             state.go(.calendar)
         }
     }

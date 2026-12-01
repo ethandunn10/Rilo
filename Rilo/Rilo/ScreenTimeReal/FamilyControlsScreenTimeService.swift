@@ -107,7 +107,10 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         shieldNow()
         /* the daily-limit rule: the total to watch for (0 = none) */
         let limit = rules.planRule == "daily" ? rules.dailyMins : 0
-        if limit != dailyLimit || RiloShared.dailyArmedVersion != RiloTokens.DAILY_EVENTS_VERSION {
+        /* (or the apps it counts changed: an app made always-allowed stops counting) */
+        let planKeysChanged = limit > 0
+            && Self.dailyPlanTokens().signature != (UserDefaults.standard.string(forKey: Self.DAILY_PLAN_KEYS) ?? "")
+        if limit != dailyLimit || planKeysChanged || RiloShared.dailyArmedVersion != RiloTokens.DAILY_EVENTS_VERSION {
             dailyLimit = limit
             startDailySchedule(force: true)
         }
@@ -179,13 +182,18 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
 
     func endSession(app: String, minutesUsed: Double) {
         if RiloShared.pendingRelock == app { RiloShared.pendingRelock = nil }
-        if RiloShared.session?.app == app {
+        let current = RiloShared.session
+        if current?.app == app {
             RiloShared.session = nil
             /* the monitor's safety net reads this: a Rilo session ran today */
             if minutesUsed > 0 { RiloShared.addUsage(app: app, minutes: minutesUsed) }
         }
-        activity.stopMonitoring([.riloSession, .riloRelock])
-        RiloLiveActivity.endAll()
+        /* the shield may have started a NEW session on another app while
+           this one ran: its monitors and timer are that session's, so leave them */
+        if current == nil || current?.app == app {
+            activity.stopMonitoring([.riloSession, .riloRelock])
+            RiloLiveActivity.endAll()
+        }
         shieldNow()
     }
 
@@ -193,6 +201,18 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
 
     /// midnight to midnight, repeating: the monitor's intervalDidStart is
     /// the daily reset even when Rilo isn't running
+    /// the picked apps the daily limit counts (not always-allowed), and a
+    /// signature of them so a change re-registers the events
+    static let DAILY_PLAN_KEYS = "rilo.dailyArmedPlanKeys"
+    static func dailyPlanTokens(_ sel: FamilyActivitySelection = RiloTokens.selection)
+        -> (apps: Set<ApplicationToken>, cats: Set<ActivityCategoryToken>, signature: String) {
+        let rules = RiloShared.rules.apps
+        let apps = sel.applicationTokens.filter { rules[RiloTokens.key(for: $0)]?.mode != "always" }
+        let cats = sel.categoryTokens.filter { rules[RiloTokens.key(for: $0)]?.mode != "always" }
+        let keys = apps.map { RiloTokens.key(for: $0) }.sorted() + cats.map { RiloTokens.key(for: $0) }.sorted()
+        return (apps, cats, keys.joined(separator: ","))
+    }
+
     private func startDailySchedule(force: Bool = false) {
         guard allowed else { return }
         guard force || !activity.activities.contains(.riloDaily) else { return }
@@ -218,9 +238,14 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
            mark every 5 minutes. At the number every blocked app locks, even
            with Rilo closed; already over = iOS fires it straight away
            (past activity counts). */
-        if dailyLimit > 0 && (!sel.applicationTokens.isEmpty || !sel.categoryTokens.isEmpty) {
+        /* only the plan's apps: an always-allowed app never counts toward
+           the limit (an app with no rule yet still counts) */
+        let plan = Self.dailyPlanTokens(sel)
+        let appsChanged = plan.signature != (UserDefaults.standard.string(forKey: Self.DAILY_PLAN_KEYS) ?? "")
+        UserDefaults.standard.set(plan.signature, forKey: Self.DAILY_PLAN_KEYS)
+        if dailyLimit > 0 && (!plan.apps.isEmpty || !plan.cats.isEmpty) {
             func total(_ mins: Int) -> DeviceActivityEvent {
-                DeviceActivityEvent(applications: sel.applicationTokens, categories: sel.categoryTokens,
+                DeviceActivityEvent(applications: plan.apps, categories: plan.cats,
                                     webDomains: sel.webDomainTokens,
                                     threshold: DateComponents(hour: mins / 60, minute: mins % 60),
                                     includesPastActivity: true)
@@ -232,6 +257,9 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
            midnight for the new events */
         if RiloShared.dailyArmedLimit != max(0, dailyLimit) || RiloShared.dailyArmedVersion != RiloTokens.DAILY_EVENTS_VERSION {
             RiloShared.dailyUse = RiloShared.DailyUse(date: RiloShared.todayKey())
+            RiloShared.totalUse = RiloShared.TotalUse(date: RiloShared.todayKey())
+        } else if appsChanged && dailyLimit > 0 {
+            /* different apps counted: their total starts clean (iOS re-sends it from midnight) */
             RiloShared.totalUse = RiloShared.TotalUse(date: RiloShared.todayKey())
         }
         RiloShared.dailyArmedLimit = max(0, dailyLimit)
@@ -271,7 +299,8 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
     private func updateWidget(_ rules: ScreenTimeRules) {
         /* opens only exist on the open limit plan */
         let limited = rules.planRule == "opens" ? rules.apps.values.filter { $0.mode == .limited } : []
-        let snap = WidgetSnapshot(dateKey: rules.dateKey, mood: rules.mood, note: rules.note, skin: rules.skin,
+        let face = Self.widgetMood(rules, limited: limited)
+        let snap = WidgetSnapshot(dateKey: rules.dateKey, mood: face.mood, note: face.note, skin: rules.skin,
                                   opensLeft: limited.reduce(0) { $0 + $1.opensLeft }, limitedApps: limited.count,
                                   updatedAt: RiloShared.nowMs)
         var same = lastWidget
@@ -280,5 +309,30 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         lastWidget = snap
         RiloShared.widget = snap
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Rilo's face + line for the widget, by the plan: the daily limit
+    /// counts minutes (rules.mood / note), opens count opens left, block
+    /// time says whether a lock is on. Never the minutes goal on the others.
+    static func widgetMood(_ rules: ScreenTimeRules, limited: [ScreenTimeRules.App]) -> (mood: String, note: String) {
+        switch rules.planRule {
+        case "opens":
+            if rules.mood == "sleepy" { return (rules.mood, rules.note) }
+            guard !limited.isEmpty else { return ("coach", "open rilo to set your opens.") }
+            let left = limited.reduce(0) { $0 + $1.opensLeft }
+            let perDay = limited.reduce(0) { $0 + $1.opensPerDay }
+            if left <= 0 { return ("letdown", "no opens left today. go do something real.") }
+            if left <= 1 || (perDay > 0 && left <= perDay / 4) { return ("curious", "almost out of opens. make them count.") }
+            return ("proud", "you've still got opens left. nice.")
+        case "blocktime":
+            switch rules.scheduleKind {
+            case "bedtime": return ("sleepy", "bedtime lock is on. get some sleep.")
+            case "school": return ("coach", "school lock is on. focus up.")
+            case "focus": return ("coach", "focus lock is on. you got this.")
+            default: return ("proud", "no lock right now. use it well.")
+            }
+        default:
+            return (rules.mood, rules.note)
+        }
     }
 }

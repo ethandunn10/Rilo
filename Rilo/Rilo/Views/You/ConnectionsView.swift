@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Connect what's really on their phone, read-only: Calendar (Apple
+/// Connect what's really on their phone: Calendar (Apple
 /// Calendar, which includes Google / Outlook calendars synced to the phone)
-/// and Reminders. Each "connect" is iOS's own permission prompt, with
+/// and Reminders (changed only when they ask Rilo or edit on the Plan
+/// tab). Each "connect" is iOS's own permission prompt, with
 /// Rilo's loader while it's up. Nothing else (Notes has no way in; Google
 /// Tasks and Notion would need a server), and no pretend "connected".
 /// Onboarding shows it once (skippable); You ▸ calendar opens it too.
@@ -27,9 +28,11 @@ struct ConnectionsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 RiloView(skin: onboarding ? AppState.OG_SKIN : state.chosenRilo, mood: "curious", size: 130, talks: true)
-                Text("connect your calendar")
+                Text("connect your calendar and reminders")
                     .font(.fredoka(28, 700))
                     .foregroundStyle(RC.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text("so i can plan around your day. it all stays on your phone.")
                     .font(.fredoka(16, 600))
@@ -45,12 +48,17 @@ struct ConnectionsView: View {
                 }
                 Spacer(minLength: 0)
                 if onboarding {
-                    PillButton(title: "continue", fill: RC.greenDeep, textColor: .white) { state.go(.aboutyou) }
-                    Button("skip for now") { state.go(.aboutyou) }
-                        .font(.fredoka(17, 600))
-                        .foregroundStyle(RC.ink)
-                        .frame(minHeight: 44)
-                        .buttonStyle(.tap)
+                    /* one way on: "skip for now" until something's
+                       connected, then "continue" */
+                    if (state.calendar.on && state.calendarService.hasAccess) || state.remindersOn {
+                        PillButton(title: "continue", fill: RC.greenDeep, textColor: .white) { state.go(.aboutyou) }
+                    } else {
+                        Button("skip for now") { state.go(.aboutyou) }
+                            .font(.fredoka(17, 600))
+                            .foregroundStyle(RC.ink)
+                            .frame(minHeight: 58)
+                            .buttonStyle(.tap)
+                    }
                 }
             }
             .padding(.top, WebLayout.top(56))

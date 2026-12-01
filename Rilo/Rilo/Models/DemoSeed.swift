@@ -386,7 +386,7 @@ enum DemoSeed {
         case .appopen:
             let s = state.settingOf("tiktok")
             let kind = arg("-appkind") ?? "open"
-            state.session = Session(app: "tiktok", cap: kind == "pass" ? Limits.PASS_MINUTES : Double(s.minutes),
+            state.session = Session(app: "tiktok", cap: kind == "pass" ? state.passMinutes("tiktok") : Double(s.minutes),
                                     carried: 0, charged: 0, kind: kind, minutes: s.minutes)
         case .daysummary:
             let goal = Double(state.goalMins)

@@ -15,7 +15,7 @@ struct WhyOpenView: View {
     @State private var length: String? = nil
 
     /// "7.5 min" reads better than "7.5m"; a whole number loses the .0
-    static func mins(_ n: Double) -> String { "\(JS.num(JS.round(n * 10) / 10)) min" }
+    static func mins(_ n: Double) -> String { Limits.fmtHalfMins(n) }
 
     var body: some View {
         let app = state.currentApp

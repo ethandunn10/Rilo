@@ -15,14 +15,26 @@ struct LifeMathView: View {
 
     static func daysAYear(_ hours: Double) -> Int { Int((hours * 365 / 24).rounded()) }
     static func wakingPct(_ hours: Double) -> Int { Int((hours / 16 * 100).rounded()) }
-    /// "7 hours a day", "1.5 hours a day"
+    /// their range in words, never a made-up exact number:
+    /// "under 2 hours a day", "about 5 hours a day", "8+ hours a day"
     static func hoursText(_ hours: Double) -> String {
+        if hours < 2 { return "under 2 hours a day" }
+        if hours > 8 { return "8+ hours a day" }
         let n = hours == hours.rounded() ? String(Int(hours)) : String(format: "%.1f", hours)
-        return "\(n) hours a day"
+        return "about \(n) hours a day"
+    }
+
+    /// the end of their range the math is honest about: under 2h → "up
+    /// to" 2h, 8h+ → "at least" 8h, the rest → "about" the middle
+    static func mathHours(_ hours: Double) -> (hours: Double, word: String) {
+        if hours < 2 { return (2, "up to") }
+        if hours > 8 { return (8, "at least") }
+        return (hours, "about")
     }
 
     var body: some View {
-        let days = Self.daysAYear(hours)
+        let math = Self.mathHours(hours)
+        let days = Self.daysAYear(math.hours)
         GeometryReader { geo in
             let small = geo.size.height < 700
             ZStack {
@@ -32,7 +44,7 @@ struct LifeMathView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Spacer(minLength: 0)
                     RiloView(skin: AppState.OG_SKIN, mood: "letdown", size: small ? 90 : 120, talks: true)
-                    Text("that's a lot of life. let's get some back.")
+                    Text(hours < 2 ? "let's keep it that way." : "that's a lot of life. let's get some back.")
                         .font(.fredoka(17, 600))
                         .foregroundStyle(RC.ink2)
                         .multilineTextAlignment(.center)
@@ -42,20 +54,26 @@ struct LifeMathView: View {
                         .foregroundStyle(RC.ink)
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: 4) {
-                        Text("that's \(days) days a year on your phone")
+                        Text("that's \(math.word) \(days) days a year on your phone")
                             .font(.fredoka(19, 700))
                             .foregroundStyle(Color(hex: "#C2541F"))
-                        Text("about \(Self.wakingPct(hours))% of your waking hours")
+                        Text("\(math.word) \(Self.wakingPct(math.hours))% of your waking hours")
                             .font(.fredoka(16, 600))
                             .foregroundStyle(RC.ink2)
                     }
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    YearDots(filled: days)
-                        .padding(.top, 4)
-                    Text("each dot is a day. orange = on your phone.")
-                        .font(.inter(12, 600))
-                        .foregroundStyle(RC.ink2)
+                    /* a light card behind the year, so the bottom rows
+                       stay readable where they sit on the hills (SE) */
+                    VStack(spacing: 6) {
+                        YearDots(filled: days)
+                        Text("each dot is a day. orange = on your phone.")
+                            .font(.inter(12, 600))
+                            .foregroundStyle(RC.ink2)
+                    }
+                    .padding(small ? 8 : 10)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.85)))
+                    .padding(.top, 4)
                     Spacer(minLength: 0)
                     PillButton(title: "continue", fill: RC.greenDeep, textColor: .white) {
                         state.lifeMathDone()

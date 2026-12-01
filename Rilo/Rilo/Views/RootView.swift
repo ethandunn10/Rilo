@@ -109,7 +109,11 @@ struct RootView: View {
         case .connect: ConnectionsView(onboarding: true)
         case .talkchat: TalkView()
         /* hidden tester stats */
+        #if DEBUG
         case .results: ResultsView()
+        #else
+        case .results: HomeView()
+        #endif
         }
     }
 }

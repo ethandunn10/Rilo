@@ -198,16 +198,27 @@ struct TalkView: View {
             return
         }
 
+        if RiloSafety.isCrisis(text) {
+            draft = ""; picked = []
+            riloSays(RiloSafety.REPLY, "coach")
+            return
+        }
+
+        /* a follow-up answered with a question, "i quit" or "i don't…"
+           (not one of its chips): not an answer, so nothing is saved and
+           the same question stays, with an example of what works */
+        if asked.saveAs != nil, Self.notAnAnswer(text, to: asked) {
+            draft = ""; picked = []
+            track("talk", "chat: not an answer")
+            question = asked
+            riloSays(Self.didntGet(asked), "coach")
+            return
+        }
+
         thinking = true
         draft = ""
         picked = []
         track("talk", "chat")
-
-        if RiloSafety.isCrisis(text) {
-            thinking = false
-            riloSays(RiloSafety.REPLY, "coach")
-            return
-        }
 
         let context = state.brainContext
         let history = Array(chat.suffix(6))
@@ -227,6 +238,17 @@ struct TalkView: View {
                 goals = turn.goalsToAdd.filter { g in ChatQuestions.onlyWhatTheySaid([g], message: text).count == 1 }
                 learned += ChatQuestions.onlyWhatTheySaid(turn.learned, message: text)
                 lead = ChatQuestions.cleanReaction(turn.reply, message: text)
+                /* nothing understood (no hobby, no goal, no real reaction):
+                   say so, with an example, never "got it" */
+                let lost = turn.reply.lowercased().hasPrefix("didn't get that") || lead == nil
+                if hobbies.isEmpty && goals.isEmpty && learned.isEmpty && lost {
+                    later(220) {
+                        thinking = false
+                        question = asked
+                        riloSays(ChatQuestions.LOST, "coach")
+                    }
+                    return
+                }
             }
             state.learn(ChatTurn(reply: "", mood: "proud", learned: learned, hobbiesToAdd: hobbies, goalsToAdd: goals))
 
@@ -249,6 +271,20 @@ struct TalkView: View {
             }
         }
         timers.append(task)
+    }
+
+    /// a typed answer to a follow-up that isn't one: a question back, "i
+    /// quit", "i don't…" (a tapped / typed chip always counts)
+    static func notAnAnswer(_ text: String, to q: ChatQ) -> Bool {
+        let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.chips.contains(where: { $0.lowercased() == t }) { return false }
+        return t.contains("?") || JS.test("\\b(?:quit|don'?t|didn'?t|hate|stop|stopped)\\b", t.replacingOccurrences(of: "’", with: "'"))
+    }
+
+    /// "didn't get that. try “guard” or “forward”." (that question's own chips)
+    static func didntGet(_ q: ChatQ) -> String {
+        let ex = q.chips.isEmpty ? [q.hint ?? "a few words"] : Array(q.chips.prefix(2))
+        return "didn't get that. try " + ex.map { "“\($0)”" }.joined(separator: " or ") + "."
     }
 
     /// Rilo says it: a short reaction, then the ONE question

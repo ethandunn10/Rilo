@@ -11,6 +11,8 @@ struct ContentView: View {
     var body: some View {
         let foundation = DemoSeed.foundation
         Group {
+            /* the tester previews are DEBUG only (never in TestFlight / App Store) */
+            #if DEBUG
             if foundation.on {
                 FoundationPreview()
             } else if DemoSeed.arg("-screen") == "strictcard" {
@@ -18,6 +20,9 @@ struct ContentView: View {
             } else {
                 RootView()
             }
+            #else
+            RootView()
+            #endif
         }
         .environment(state)
         .environment(\.riloTheme, Themes.info(foundation.theme ?? state.theme))

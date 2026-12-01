@@ -7,12 +7,12 @@ import Foundation
 ///   reads every calendar on the phone, so Google, Outlook, Yahoo, iCloud...
 ///   all come along whenever that account is added in iPhone Settings ▸
 ///   Calendar ▸ Accounts. Rilo reads it, and changes an event or reminder
-///   ONLY when they tell him to ("move my aligners to 10"): the time,
-///   nothing else, never a delete. Free, no account, no API key, nothing
-///   leaves the phone.
-/// - `DemoCalendarService`: the fixed week in MockAI.DEMO_CALENDAR, with the
-///   pretend system sheet (CalendarSystemSheet). Used by the DEBUG
-///   screenshot seeds and the self/flow checks.
+///   ONLY when they tell him to ("move my aligners to 10") or edit it on
+///   the Plan tab: today's one, in place. A delete only after they say yes.
+///   Free, no account, no API key, nothing leaves the phone.
+/// - `DemoCalendarService`: the fixed week in MockAI.DEMO_CALENDAR (no
+///   iOS prompt). Used by the DEBUG screenshot seeds and the self/flow
+///   checks.
 ///
 /// AppState keeps what was read in `calendarEvents` (not saved; reloaded on
 /// launch and whenever the app comes back to the front).
@@ -26,7 +26,7 @@ protocol CalendarService: AnyObject {
     func requestAccess() async -> CalendarGrant?
     /// the next 7 days, from every calendar, starting today
     func loadWeek() -> [CalendarEvent]
-    /// Reminders (read-only): allowed?
+    /// Reminders: allowed?
     var hasRemindersAccess: Bool { get }
     func requestRemindersAccess() async -> Bool
     /// the not-done reminders due today
@@ -40,11 +40,13 @@ protocol CalendarService: AnyObject {
     /// said no, or it's read-only)
     func deleteEvent(_ id: String) -> Bool
     func deleteReminder(_ id: String) -> Bool
-    /// change today's occurrence of an event in place: title, start, end
-    /// (nil = keep its length). The SAME event, never a copy.
-    func updateEvent(_ id: String, title: String, start: Date, end: Date?) -> Bool
-    /// change a reminder in place: title, and its due time (nil = keep it)
-    func updateReminder(_ id: String, title: String, due: Date?) -> Bool
+    /// change today's occurrence of an event in place: title (nil = keep
+    /// its real title), start, end (nil = keep its length). The SAME
+    /// event, never a copy.
+    func updateEvent(_ id: String, title: String?, start: Date, end: Date?) -> Bool
+    /// change a reminder in place: title (nil = keep it), and its due time
+    /// (nil = keep it)
+    func updateReminder(_ id: String, title: String?, due: Date?) -> Bool
 }
 
 /// what an "allow" found
@@ -95,19 +97,19 @@ final class DemoCalendarService: CalendarService {
         reminders.remove(at: i)
         return true
     }
-    func updateEvent(_ id: String, title: String, start: Date, end: Date?) -> Bool {
+    func updateEvent(_ id: String, title: String?, start: Date, end: Date?) -> Bool {
         guard writable, let i = week.firstIndex(where: { $0.id == id }) else { return false }
         let old = week[i]
         let at = TodayItem.hhmm(start)
         if let end { week[i].end = TodayItem.hhmm(end) }
         else if let e = old.end { week[i].end = PlanTell.hhmm(Addons.toMins(at) + max(0, Addons.toMins(e) - Addons.toMins(old.at))) }
         week[i].at = at
-        week[i].title = title
+        if let title { week[i].title = title }
         return true
     }
-    func updateReminder(_ id: String, title: String, due: Date?) -> Bool {
+    func updateReminder(_ id: String, title: String?, due: Date?) -> Bool {
         guard writable, remindersAccess, let i = reminders.firstIndex(where: { $0.id == "rem-" + id }) else { return false }
-        reminders[i].title = title
+        if let title { reminders[i].title = title }
         if let due { reminders[i].start = TodayItem.hhmm(due) }
         return true
     }
@@ -137,15 +139,33 @@ final class EventKitCalendarService: CalendarService {
         guard let end = cal.date(byAdding: .day, value: 7, to: start) else { return [] }
         let pred = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         return store.events(matching: pred)
-            .filter { !$0.isAllDay && $0.startDate >= start }
+            /* today's too when it started before midnight and runs into
+               today; never a cancelled one or one they said no to */
+            .filter { !$0.isAllDay && $0.endDate > start && $0.status != .canceled && !Self.declined($0) }
             .sorted { $0.startDate < $1.startDate }
             .map { e in
-                var ev = CalendarMapping.event(title: e.title ?? "", start: e.startDate, calendar: cal)
+                var ev = CalendarMapping.event(title: e.title ?? "", start: max(e.startDate, start), calendar: cal)
                 if let end = e.endDate { ev.end = TodayItem.hhmm(end) }
                 ev.repeats = e.hasRecurrenceRules
                 ev.id = e.eventIdentifier
                 return ev
             }
+    }
+
+    /// they said no to this invite
+    private static func declined(_ e: EKEvent) -> Bool {
+        e.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
+    }
+
+    /// today's occurrence of this event. A repeating event that has no
+    /// occurrence today is NOT looked up by id (that gives the series'
+    /// first one, and changing it would change the wrong day).
+    private func todays(_ id: String, day0: Date, day1: Date) -> EKEvent? {
+        if let e = store.events(matching: store.predicateForEvents(withStart: day0, end: day1, calendars: nil))
+            .first(where: { $0.eventIdentifier == id }) { return e }
+        guard let e = store.event(withIdentifier: id), !e.hasRecurrenceRules,
+              e.endDate > day0, e.startDate < day1 else { return nil }
+        return e
     }
 
     var hasRemindersAccess: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
@@ -180,9 +200,7 @@ final class EventKitCalendarService: CalendarService {
         let cal = Calendar.current
         let day0 = cal.startOfDay(for: start)
         guard hasAccess, let day1 = cal.date(byAdding: .day, value: 1, to: day0) else { return false }
-        let today = store.events(matching: store.predicateForEvents(withStart: day0, end: day1, calendars: nil))
-            .first { $0.eventIdentifier == id }
-        guard let e = today ?? store.event(withIdentifier: id), e.calendar.allowsContentModifications else { return false }
+        guard let e = todays(id, day0: day0, day1: day1), e.calendar.allowsContentModifications else { return false }
         let len = e.endDate.timeIntervalSince(e.startDate)
         e.startDate = start
         e.endDate = start.addingTimeInterval(max(0, len))
@@ -224,26 +242,25 @@ final class EventKitCalendarService: CalendarService {
         return true
     }
 
-    func updateEvent(_ id: String, title: String, start: Date, end: Date?) -> Bool {
+    func updateEvent(_ id: String, title: String?, start: Date, end: Date?) -> Bool {
         /* TODAY's occurrence, edited in place (like moveEvent) */
         let cal = Calendar.current
         let day0 = cal.startOfDay(for: start)
         guard hasAccess, let day1 = cal.date(byAdding: .day, value: 1, to: day0) else { return false }
-        let today = store.events(matching: store.predicateForEvents(withStart: day0, end: day1, calendars: nil))
-            .first { $0.eventIdentifier == id }
-        guard let e = today ?? store.event(withIdentifier: id), e.calendar.allowsContentModifications else { return false }
+        guard let e = todays(id, day0: day0, day1: day1), e.calendar.allowsContentModifications else { return false }
         let len = e.endDate.timeIntervalSince(e.startDate)
-        e.title = title
+        /* the real title only changes when they changed it */
+        if let title { e.title = title }
         e.startDate = start
         e.endDate = end.flatMap { $0 > start ? $0 : nil } ?? start.addingTimeInterval(max(0, len))
         do { try store.save(e, span: .thisEvent, commit: true) } catch { return false }
         return true
     }
 
-    func updateReminder(_ id: String, title: String, due: Date?) -> Bool {
+    func updateReminder(_ id: String, title: String?, due: Date?) -> Bool {
         guard hasRemindersAccess, let r = store.calendarItem(withIdentifier: id) as? EKReminder,
               r.calendar.allowsContentModifications else { return false }
-        r.title = title
+        if let title { r.title = title }
         if let due {
             let oldDue = r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
             r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)

@@ -27,7 +27,7 @@ struct HabitsHomeCard: View {
                     .padding(.vertical, 6)
             }
             if allDone && !claims {
-                Text("habits done ✓ your apps are unlocked")
+                Text(state.stillLockedAfterHabits.map { "habits done ✓ · \($0)" } ?? "habits done ✓ your apps are unlocked")
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.greenDeep)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
@@ -76,6 +76,12 @@ struct HabitsHomeCard: View {
                     state.claimHabitReward(h.id)
                     Haptics.success()
                 }
+            } else if !done && state.habitReady(h.id) {
+                small("finish", filled: true) {
+                    state.finishHabit(h.id)
+                    state.openHabit(h.id)
+                    Haptics.success()
+                }
             } else if !done {
                 small(state.habitRunning(h.id) ? "open" : "start", filled: false) {
                     state.startHabitNow(h.id)
@@ -104,13 +110,15 @@ struct HabitsHomeCard: View {
     /// "not done yet · earns +10 min", "in progress · 18:32 left", "done ✓"
     private func status(_ h: Habit, done: Bool) -> String {
         if done { return "done ✓" }
+        let reward = state.habitRewardLine(h)
+        let tail = reward.isEmpty ? "" : " · \(reward)"
+        if state.habitReady(h.id) { return "time's up · tap finish" + tail }
         if state.habitRunning(h.id) {
-            return "in progress · \(HabitTimerView.clock(state.habitRemaining(h.id))) left"
+            return "in progress · \(HabitTimerView.clock(state.habitRemaining(h.id))) left" + tail
         }
         if state.habitElapsed(h.id) > 0 {
-            return "paused · \(HabitTimerView.clock(state.habitRemaining(h.id))) left"
+            return "paused · \(HabitTimerView.clock(state.habitRemaining(h.id))) left" + tail
         }
-        let reward = state.habitRewardLine(h)
-        return reward.isEmpty ? "not done yet" : "not done yet · \(reward)"
+        return "not done yet" + tail
     }
 }

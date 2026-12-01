@@ -25,9 +25,16 @@ struct AboutYouSettingsView: View {
                             .font(.fredoka(26, 700))
                             .foregroundStyle(RC.ink)
                         Spacer()
-                        Button("done") { dismiss() }
-                            .font(.fredoka(17, 600))
-                            .foregroundStyle(RC.greenDeep)
+                        /* a solid pill: readable over the sun in the sky */
+                        Button { dismiss() } label: {
+                            Text("done")
+                                .font(.fredoka(17, 600))
+                                .foregroundStyle(RC.greenDeep)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 36)
+                                .background(Capsule().fill(Color.white))
+                        }
+                        .frame(minHeight: 44)
                     }
                     Text("it all stays on your phone. rilo uses it to suggest things.")
                         .font(.fredoka(14, 500))
@@ -144,7 +151,7 @@ struct AboutYouSettingsView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(text).font(.fredoka(15, 600)).foregroundStyle(RC.ink)
-                        Text("👍 \(score.done)  ·  👎 \(score.skipped)")
+                        Text("done \(score.done) time\(score.done == 1 ? "" : "s") · skipped \(score.skipped) time\(score.skipped == 1 ? "" : "s")")
                             .font(.fredoka(13, 500))
                             .foregroundStyle(RC.ink2)
                     }
