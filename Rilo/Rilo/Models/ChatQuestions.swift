@@ -39,6 +39,18 @@ nonisolated enum ChatQuestions {
 
     private static let OFTEN = ["once a week", "a few times a week", "every day"]
 
+    /// the follow-ups for one hobby they haven't answered yet: a question
+    /// whose answer is already saved (or was deleted) in `known` is skipped,
+    /// so chat never asks the same thing twice. Pass
+    /// `state.about.facts + state.about.forgotten`.
+    static func unasked(_ hobby: String, known: [String]) -> [ChatQ] {
+        chain(hobby).filter { q in
+            guard let f = q.saveAs, let r = f.range(of: "%@") else { return true }
+            let prefix = String(f[..<r.lowerBound])
+            return prefix.isEmpty || !known.contains { $0.hasPrefix(prefix) }
+        }
+    }
+
     /// the follow-ups for one hobby, in order
     static func chain(_ hobby: String) -> [ChatQ] {
         let h = hobby.lowercased()
@@ -59,20 +71,24 @@ nonisolated enum ChatQuestions {
         }
         switch h {
         case "guitar", "piano", "drums", "music", "singing":
+            /* "how long have you been playing guitar?", never "doing singing" */
+            let doing = h == "singing" ? "singing" : h == "music" ? "making music" : "playing \(h)"
             return [
-                ChatQ(text: "how long have you been doing \(h)?", chips: ["just started", "a few months", "a year or more"], saveAs: "\(h): %@"),
+                ChatQ(text: "how long have you been \(doing)?", chips: ["just started", "a few months", "a year or more"],
+                      saveAs: "been \(doing): %@"),
                 ChatQ(text: "do you learn songs or make your own?", chips: ["learn songs", "make my own", "both"], saveAs: "\(h): %@"),
             ]
         case "drawing", "painting", "art":
+            let verb = h == "painting" ? "paint" : "draw"
             return [
-                ChatQ(text: "do you draw on paper or on a tablet?", chips: ["paper", "tablet", "both"], saveAs: "draws on %@"),
-                ChatQ(text: "what do you like to draw most?", saveAs: "likes to draw %@", hint: "animals"),
+                ChatQ(text: "do you \(verb) on paper or on a tablet?", chips: ["paper", "tablet", "both"], saveAs: "\(verb)s on %@"),
+                ChatQ(text: "what do you like to \(verb) most?", saveAs: "likes to \(verb) %@", hint: "animals"),
             ]
         case "gym", "running", "workout", "lifting":
             /* saved as "gym: 3–4 days a week" (the chip already says "days") */
             return [
                 ChatQ(text: "how many days a week do you go?", chips: ["1–2 days", "3–4 days", "5+ days"], saveAs: "\(h): %@ a week"),
-                ChatQ(text: "are you training for something?", chips: ["a sport", "to get fit", "not really"], saveAs: "\(h): %@"),
+                ChatQ(text: "are you training for something?", chips: ["a sport", "to get fit", "not really"], saveAs: "\(h), training for: %@"),
             ]
         case "coding":
             return [

@@ -152,7 +152,7 @@ struct CheckInView: View {
             if state.borrowableFor(app) {
                 textButton("or borrow ½ an open from tomorrow", action: tap("borrow") { state.borrowTapped() })
             }
-            textButton(state.winXpLeft ? "never mind (+xp)" : "never mind", action: tap("never mind") { state.checkInNeverMind(app) })
+            textButton(state.winXpLeft ? "never mind · +\(AppState.NEVER_MIND_XP) xp" : "never mind", action: tap("never mind") { state.checkInNeverMind(app) })
         } else {
             /* bedtime / school / focus end at a time: never "the rest of the day" */
             title(["bedtime", "school", "focus"].contains(lock.kind ?? "") ? Self.stuckTitle(lock) : "locked for the rest of the day.")
@@ -171,8 +171,11 @@ struct CheckInView: View {
         let half = state.passMinutes(app).truncatingRemainder(dividingBy: 1) >= 0.5 ? "½" : ""
         title("you haven't done your habits yet.")
         if let next = state.habitsLeft.first {
-            PillButton(title: "start \(Habits.emoji(next.name)) \(next.name)", fill: RC.greenDeep, textColor: .white,
-                       action: tap("start habit") { state.startHabitNow(next.id) })
+            /* the one that's going first, and "continue" when it is */
+            let goingId = state.habitsLeft.first { state.habitRunning($0.id) || state.habitElapsed($0.id) > 0 }?.id
+            let h = goingId.flatMap { state.habit($0) } ?? next
+            PillButton(title: "\(state.habitStartWord(h.id)) \(Habits.emoji(h.name)) \(h.name)", fill: RC.greenDeep, textColor: .white,
+                       action: tap("start habit") { state.startHabitNow(h.id) })
         }
         if canSkip {
             PillButton(title: "skip with a pass · \(mins)\(half) min", fill: RC.ink, textColor: .white,

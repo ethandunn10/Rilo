@@ -62,3 +62,70 @@ enum Toast {
         #endif
     }
 }
+
+// MARK: "+10 xp": the one xp toast
+
+/// Every time xp really goes up (AppState.awardXp is the one place it
+/// does), this says so for 3s at the top of whatever screen is showing:
+/// "+10 xp", "+15 xp · level 10", "+15 xp · level 10 · bamboo theme
+/// unlocked". It only ever shows xp that was actually added, so it can't
+/// promise anything (a capped "never mind" past the daily few shows nothing).
+@Observable @MainActor
+final class XpToast {
+    static let shared = XpToast()
+
+    /// the line showing now (nil = nothing)
+    private(set) var text: String?
+    /// bumps on every new toast so a second one restarts the 3s
+    private(set) var key = 0
+    /// the last xp shown (FlowCheck reads it)
+    private(set) var lastAmount = 0
+
+    /// `from`/`to`: the level before and after this xp
+    func show(_ amount: Int, from: Int, to: Int) {
+        guard amount > 0 else { return }
+        var parts = ["+\(amount) xp"]
+        if to > from { parts.append("level \(to)") }
+        if let t = Themes.unlockedBetween(from, to).last { parts.append("\(t.name) theme unlocked") }
+        let line = parts.joined(separator: " · ")
+        lastAmount = amount
+        withAnimation(.spring(duration: 0.3)) {
+            text = line
+            key += 1
+        }
+    }
+
+    func clear() { text = nil }
+}
+
+/// Drawn once, over every screen (RootView).
+struct XpToastOverlay: View {
+    let toast = XpToast.shared
+
+    var body: some View {
+        if let text = toast.text {
+            VStack {
+                RiloToast(edge: .top, key: toast.key, onDismiss: { toast.clear() }) {
+                    HStack(spacing: 6) {
+                        Text("⭐")
+                        Text(text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .font(.fredoka(16, 600))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(RC.ink))
+                    .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(text)
+                Spacer()
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+}

@@ -35,33 +35,33 @@ nonisolated enum CheckInBank {
     static let ALL: [Question] = [
         /* hobbies */
         Question(id: "h-free", topic: "hobbies", text: "what do you like doing when you're not on your phone?", chips: .hobby, save: .hobbies),
-        Question(id: "h-new", topic: "hobbies", text: "what's a new hobby you want to try?", chips: .none, save: .fact("wants to try")),
+        Question(id: "h-new", topic: "hobbies", text: "what's one thing you've always wanted to try?", chips: .none, save: .fact("wants to try")),
         Question(id: "h-good", topic: "hobbies", text: "what's something you're really good at?", chips: .none, save: .fact("good at")),
-        Question(id: "h-kid", topic: "hobbies", text: "what did you love doing as a kid?", chips: .none, save: .fact("loved as a kid")),
-        Question(id: "h-saturday", topic: "hobbies", text: "what would you do with a totally free saturday?", chips: .hobby, save: .hobbies),
+        Question(id: "h-proud", topic: "hobbies", text: "what's something you made or did that you're proud of?", chips: .none, save: .fact("proud of")),
+        Question(id: "h-saturday", topic: "hobbies", text: "a free saturday with no phone: what would you do?", chips: .hobby, save: .hobbies),
         /* goals */
         Question(id: "g-week", topic: "goals", text: "what's one thing you want to get done this week?", chips: .none, save: .fact("this week's goal")),
-        Question(id: "g-year", topic: "goals", text: "what do you want to get better at this year?", chips: .none, save: .fact("wants to get better at")),
+        Question(id: "g-year", topic: "goals", text: "what's one thing you want to get better at this year?", chips: .none, save: .fact("wants to get better at")),
         Question(id: "g-why", topic: "goals", text: "why do you want less screen time?", chips: .goal, save: .why),
         Question(id: "g-putoff", topic: "goals", text: "what's one thing you keep putting off?", chips: .none, save: .fact("keeps putting off")),
         /* school */
         Question(id: "s-grade", topic: "school", text: "what grade are you in?", chips: .none, save: .fact("grade")),
         Question(id: "s-hard", topic: "school", text: "what's your hardest class right now?", chips: .none, save: .fact("hardest class")),
-        Question(id: "s-coming", topic: "school", text: "any test or project coming up?", chips: .none, save: .fact("coming up at school")),
+        Question(id: "s-coming", topic: "school", text: "what big test or project do you have coming up, if any?", chips: .none, save: .fact("coming up at school")),
         Question(id: "s-homework", topic: "school", text: "when do you usually do homework?", chips: .none, save: .fact("does homework")),
         /* sports / practice */
         Question(id: "p-team", topic: "practice", text: "do you play on a team?", chips: .yesno, save: .yesNo(yes: "plays on a team", no: "not on a team")),
         Question(id: "p-days", topic: "practice", text: "which days do you have practice or lessons, if any?", chips: .none, save: .fact("practice / lessons")),
-        Question(id: "p-move", topic: "practice", text: "what sport or workout do you like?", chips: .sport, save: .hobbies),
+        Question(id: "p-move", topic: "practice", text: "which sport or workout do you like, if any?", chips: .sport, save: .hobbies),
         /* friends / family */
-        Question(id: "f-who", topic: "people", text: "who do you like hanging out with most?", chips: .none, save: .fact("likes hanging out with")),
+        Question(id: "f-who", topic: "people", text: "who's someone you'd like to hang out with more?", chips: .none, save: .fact("wants more time with")),
         Question(id: "f-when", topic: "people", text: "when do you usually see your friends?", chips: .none, save: .fact("sees friends")),
-        Question(id: "f-family", topic: "people", text: "what do you like doing with your family?", chips: .none, save: .fact("with family")),
+        Question(id: "f-family", topic: "people", text: "what's something fun you do with your family?", chips: .none, save: .fact("with family")),
         /* when and why they scroll */
         Question(id: "c-when", topic: "scrolling", text: "when do you scroll the most?", chips: .scroll, save: .scroll),
         Question(id: "c-why", topic: "scrolling", text: "what usually makes you pick up your phone?", chips: .none, save: .fact("picks up the phone when")),
         Question(id: "c-app", topic: "scrolling", text: "which app is the hardest to put down?", chips: .none, save: .fact("hardest app to put down")),
-        Question(id: "c-feel", topic: "scrolling", text: "how do you feel after scrolling for a long time?", chips: .none, save: .fact("after a long scroll")),
+        Question(id: "c-feel", topic: "scrolling", text: "after a long scroll, how do you usually feel?", chips: .none, save: .fact("after a long scroll")),
         /* sleep */
         Question(id: "z-asleep", topic: "sleep", text: "what time do you usually fall asleep?", chips: .none, save: .fact("usually asleep by")),
         Question(id: "z-bed", topic: "sleep", text: "do you scroll in bed?", chips: .yesno, save: .yesNo(yes: "scrolls in bed", no: "doesn't scroll in bed")),
@@ -70,7 +70,7 @@ nonisolated enum CheckInBank {
         Question(id: "m-wish", topic: "more time", text: "what do you wish you had more time for?", chips: .hobby, save: .hobbies),
         Question(id: "m-hour", topic: "more time", text: "if you got an extra hour today, what would you do?", chips: .none, save: .fact("with an extra hour")),
         Question(id: "m-miss", topic: "more time", text: "what's something you used to do and miss?", chips: .none, save: .fact("misses")),
-        Question(id: "m-learn", topic: "more time", text: "what's something you want to learn?", chips: .none, save: .fact("wants to learn")),
+        Question(id: "m-ten", topic: "more time", text: "what's one thing you could do for 10 min without your phone?", chips: .none, save: .fact("10 min without the phone")),
     ]
 
     /// a follow-up, made from what they just said
@@ -132,11 +132,29 @@ nonisolated enum CheckInBank {
         return open.first { $0.topic != avoidTopic } ?? open.first
     }
 
-    /// already known from onboarding / settings, so not asked
+    /// already known from onboarding / settings / chat / another question,
+    /// so not asked (never the same thing twice in other words)
     static func answeredElsewhere(_ q: Question, _ a: About) -> Bool {
         switch q.id {
-        case "g-why": return a.why != nil
-        case "c-when": return !(a.scrollWhen ?? []).isEmpty
+        case "g-why": if a.why != nil { return true }
+        case "c-when": if !(a.scrollWhen ?? []).isEmpty { return true }
+        /* onboarding's tiles already asked what they'd rather be doing */
+        case "h-free", "m-wish": if !a.tiles.isEmpty { return true }
+        case "p-move": if a.tiles.contains("sports") || a.tiles.contains("workout") { return true }
+        /* the chat's "do you play on a team or just for fun?" */
+        case "p-team": if a.facts.contains(where: { $0.hasSuffix(": on a team") || $0.hasSuffix(": just for fun") }) { return true }
+        default: break
+        }
+        return known(q.save, a)
+    }
+
+    /// a fact this answer would save is already there (a follow-up or
+    /// another question asked it), or they deleted it (never asked again)
+    static func known(_ save: Save, _ a: About) -> Bool {
+        let all = a.facts + a.forgotten
+        switch save {
+        case .fact(let prefix): return all.contains { $0.hasPrefix(prefix + ": ") }
+        case .yesNo(let yes, let no): return all.contains { $0 == yes || $0 == no || $0.hasPrefix(yes + ": ") }
         default: return false
         }
     }

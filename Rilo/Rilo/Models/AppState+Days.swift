@@ -114,6 +114,38 @@ extension AppState {
         goToSoon(.daysummary)
     }
 
+    // MARK: this week (Progress ▸ "this week", the share card)
+
+    /// This calendar week, sunday → saturday, by real dates: today sits on
+    /// its own weekday. Each day is looked up in `history` by its date
+    /// (never "the last N entries"), so a skipped day or a day before they
+    /// started Rilo has no entry and stays blank.
+    static func weekSlots(history: [HistoryDay], today: Date = Date()) -> [WeekSlot] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let start = cal.startOfDay(for: today)
+        /* weekday 1 = sunday */
+        let back = cal.component(.weekday, from: start) - 1
+        let sunday = cal.date(byAdding: .day, value: -back, to: start) ?? start
+        let todayKey = JS.isoDay(start)
+        let firstKey = history.map(\.date).min()
+        return (0..<7).map { i -> WeekSlot in
+            let date = cal.date(byAdding: .day, value: i, to: sunday) ?? sunday
+            let key = JS.isoDay(date)
+            let isToday = key == todayKey
+            /* "YYYY-MM-DD" keys sort like dates */
+            let future = key > todayKey
+            let log: HistoryDay? = isToday || future ? nil : history.last(where: { $0.date == key })
+            let beforeStart = !isToday && !future && (firstKey.map { key < $0 } ?? true)
+            return WeekSlot(index: i, key: key, log: log, isToday: isToday, future: future, beforeStart: beforeStart)
+        }
+    }
+
+    var thisWeek: [WeekSlot] { Self.weekSlots(history: history) }
+
+    /// finished days this calendar week that kept the plan
+    var weekDaysHit: Int { thisWeek.filter { $0.log?.hit == true }.count }
+
     /// Seven clean days in one tap, so a tester can see a week clear.
     func runWeek() {
         let goal = Double(appsGoalMins)
@@ -123,11 +155,14 @@ extension AppState {
         var days: [HistoryDay] = []
         let under = max(0, goal - 20)
 
-        for _ in 0..<7 {
+        for i in 0..<7 {
             let res = Plan.dayXp(used: under, goal: goal, streak: st)
             st = res.streak
             gained += res.xp
-            days.append(HistoryDay(date: dateKey, used: under, goal: goal, hit: true))
+            /* the 7 days before today, each on its own real date (the week
+               card looks days up by date) */
+            let date = Calendar.current.date(byAdding: .day, value: i - 7, to: Date()) ?? Date()
+            days.append(HistoryDay(date: JS.isoDay(date), used: under, goal: goal, hit: true))
         }
         gained += Plan.WEEK_BONUS
         let nextWeek = program.week + 1
@@ -200,10 +235,13 @@ extension AppState {
     /// Answered. Each one writes to wherever that setting already lived.
     func answerAsk(_ id: String, _ values: [String] = []) {
         if id == "school" {
+            /* through setSchool, so strict mode's rules apply here too */
             let w = FirstWeek.windowOf(values.first)
-            school.on = true
-            school.from = w.from
-            school.to = w.to
+            var next = school
+            next.on = true
+            next.from = w.from
+            next.to = w.to
+            _ = setSchool(next)
         }
         if id == "scroll" { about.scrollWhen = values }
         /* into what rilo knows (shown, editable, used for ideas) */
@@ -261,6 +299,7 @@ extension AppState {
     /// onboarding answers, the tour, and Rilo's reminders.
     func startOver() {
         Storage.clearState()
+        UserDefaults.standard.removeObject(forKey: Self.SCHEDULE_WAIT)
         RiloNotifications.shared.cancelAll()
         restore(Storage.DEFAULT_STATE)
         opens = OpenCounts(date: dateKey)
@@ -295,4 +334,22 @@ extension AppState {
         /* (what gets saved next is just the default state, on Welcome) */
         jump(to: .welcome)
     }
+}
+
+/// One day of this calendar week (AppState.weekSlots), sunday = index 0.
+nonisolated struct WeekSlot: Equatable, Sendable {
+    /// 0 = sunday ... 6 = saturday
+    var index: Int
+    /// "YYYY-MM-DD"
+    var key: String
+    /// that day's result, once it ended (nil: today, a day to come, a
+    /// skipped day, or a day before they started)
+    var log: HistoryDay?
+    var isToday: Bool
+    var future: Bool
+    /// before their first day with Rilo ("not there yet")
+    var beforeStart: Bool
+
+    static let LABELS = ["s", "m", "t", "w", "t", "f", "s"]
+    static let NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 }

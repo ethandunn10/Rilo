@@ -10,159 +10,66 @@ extension HomeView {
 
     // MARK: 2. the one number that matters: today against the goal (§8)
 
-    /// Daily limit with real Screen Time and the RiloReport extension
-    /// installed: iOS draws TOTAL screen time today (info only; Rilo
-    /// itself never sees the number) with the blocked apps' limit under
-    /// it. Open limit and block time always get their own card (RILO_RULES
-    /// §7: each plan shows only its own thing).
-    @ViewBuilder var scoreCard: some View {
-        if state.planRule.kind == "daily" && state.realScreenTime && RiloReportContext.installed {
-            /* THE FINAL RULE: the WHOLE phone, info only ("6h 54m today"),
-               and under it the blocked apps' limit, the one that locks */
-            VStack(alignment: .leading, spacing: 6) {
-                cardLabel("TOTAL SCREEN TIME")
+    /// THE first card under Rilo, on every plan (RILO_RULES §7): the WHOLE
+    /// phone's screen time today, info only (iOS draws the number; Rilo
+    /// itself never sees it), with one short line under it for the plan.
+    /// While habits lock the apps, the habits card says so (no line here).
+    var scoreCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            cardLabel("TOTAL SCREEN TIME")
+            if state.realScreenTime {
                 /* at least 44pt, taller for a 2-line note (never cut off) */
                 ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
                     .frame(minHeight: 44)
                     .fixedSize(horizontal: false, vertical: true)
-                blockedLine
-            }
-                .homeCard()
-                .tourTarget("score", radius: 22)
-                .rise(0.12, distance: 14, duration: 0.5)
-        } else {
-            lockedAppsCard
-        }
-    }
-
-    /// "your blocked apps: 1h 12m left of 3h" (the daily limit's one line)
-    var blockedLine: some View {
-        Text("your blocked apps: \(Plan.fmtMins(Double(state.dailyLimitLeft))) left of \(Plan.fmtMins(Double(state.dailyLimitToday)))"
-             + (state.habitBonusToday > 0 ? " (+\(state.habitBonusToday) min bonus)" : ""))
-            .font(.inter(13, 600))
-            .foregroundStyle(Color(hex: "#52715A"))
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// what Rilo can count itself, in the plan's own terms (RILO_RULES §7:
-    /// each plan shows only its own thing)
-    @ViewBuilder private var lockedAppsCard: some View {
-        switch state.planRule.kind {
-        case "daily": dailyAppsCard
-        case "blocktime": planSummaryCard(blockTimeSummary)
-        /* habits first: nothing opens till they're done, so no "opens left" */
-        default: planSummaryCard(state.habitsLocked ? habitsLockedSummary : opensSummary)
-        }
-    }
-
-    /// habits first: every blocked app waits for today's habits
-    private var habitsLockedSummary: (big: String, side: String, note: String?, a11y: String) {
-        ("locked", "till your habits are done", state.habitsProgressText,
-         "locked till your habits are done. \(state.habitsProgressText)")
-    }
-
-    /// open limit: the opens left on the blocked apps, in words
-    /// ("4½ opens left · today · 15 min each")
-    private var opensSummary: (big: String, side: String, note: String?, a11y: String) {
-        let apps = watchedApps.filter { state.settingOf($0).mode == .limited }
-        /* the habit bonus is one shared pool: counted once, not per app */
-        let left = state.opensLeftTogether(apps)
-        let word = left > 0 && left <= 1 ? "open" : "opens"
-        let mins = StartPlan.SESSION_MINS
-        let big = left <= 0 ? "no opens" : "\(Limits.fmtOpens(left)) \(word)"
-        let note: String? = apps.count > 1 ? "all your apps together. each app's opens are below." : nil
-        return (big, "left today · \(mins) min each", note, "\(big) left today, \(mins) minutes each")
-    }
-
-    /// block time: locked now (till when), or the next lock window
-    private var blockTimeSummary: (big: String, side: String, note: String?, a11y: String) {
-        let mins = StartPlan.SESSION_MINS
-        let s = state.schedule
-        if state.habitsLocked { return habitsLockedSummary }
-        if s.locked, let until = s.until {
-            return ("locked", "till \(Addons.fmtClock(until))", nil, "locked till \(Addons.fmtClock(until))")
-        }
-        if let next = state.nextBlockStart {
-            return ("open", "locks at \(Addons.fmtClock(next))", "unlocks are \(mins) min each.",
-                    "open, locks at \(Addons.fmtClock(next)). unlocks are \(mins) minutes each")
-        }
-        return ("open", "unlocks are \(mins) min each", nil, "open, unlocks are \(mins) minutes each")
-    }
-
-    private func planSummaryCard(_ s: (big: String, side: String, note: String?, a11y: String)) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            cardLabel("YOUR BLOCKED APPS")
-                .padding(.bottom, 6)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(s.big)
+            } else {
+                /* DEBUG demo Screen Time only: Rilo's own count */
+                Text("\(Plan.fmtMins(state.usedTotalToday)) today")
                     .font(.fredoka(34, 700))
                     .webLineHeight(34, 1)
                     .foregroundStyle(RC.ink)
-                Text(s.side)
-                    .font(.inter(14, 600))
-                    .foregroundStyle(Color(hex: "#52715A"))
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            if let note = s.note {
-                Text(note)
+            if let line = planLine {
+                Text(line)
                     .font(.inter(13, 600))
                     .foregroundStyle(Color(hex: "#52715A"))
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(s.a11y)
         .homeCard()
         .tourTarget("score", radius: 22)
         .rise(0.12, distance: 14, duration: 0.5)
     }
 
-    /// daily limit: today's real time on the blocked apps against the limit
-    private var dailyAppsCard: some View {
-        let used = state.blockedUsedToday
-        /* (daily limit: today's limit, habits first bonus included) */
-        let goal = Double(state.dailyLimitToday)
-        /* a scoreboard, never a lock */
-        let pct = goal != 0 ? min(100, (used / goal * 100).rounded()) : 0
-        let over = used > goal
-
-        return VStack(alignment: .leading, spacing: 0) {
-            /* Rilo's own count: only the apps it locks */
-            cardLabel("YOUR BLOCKED APPS")
-                .padding(.bottom, 6)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(Plan.fmtMins(used))
-                    .font(.fredoka(34, 700))
-                    .webLineHeight(34, 1)
-                    .foregroundStyle(over ? Color(hex: "#C2541F") : RC.ink)
-                /* real Screen Time: Rilo only sees the apps it locks */
-                Text("of \(Plan.fmtMins(goal)) today, all together")
-                    .font(.inter(14, 600))
-                    .foregroundStyle(Color(hex: "#52715A"))
-            }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.rgba(18, 48, 26, 0.09))
-                    Capsule()
-                        .fill(over ? Color(hex: "#D9643A") : RC.greenDeep)
-                        .frame(width: g.size.width * pct / 100)
-                        .animation(.easeInOut(duration: 0.4), value: pct)
-                }
-            }
-            .frame(height: 8)
-            .clipShape(Capsule())
-            .padding(.top, 12)
-            .accessibilityHidden(true)
+    /// the plan's one line under the total, in its own terms
+    private var planLine: String? {
+        /* a bedtime / school / focus window locks everything, on every plan */
+        if state.schedule.locked, let until = state.schedule.until {
+            let what = state.schedule.kind == "school" ? "school" : state.schedule.kind == "focus" ? "focus time" : "bedtime"
+            return "\(what): your blocked apps are locked till \(Addons.fmtClock(until))"
         }
-        /* "1 hour 20 minutes of 2 hours today, 67 percent" */
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(A11ySpeak.mins(used)) of \(A11ySpeak.mins(goal)) on your apps today")
-        .accessibilityValue(over ? "over your limit" : "\(Int(pct)) percent used")
-        .homeCard()
-        .tourTarget("score", radius: 22)
-        .rise(0.12, distance: 14, duration: 0.5)
+        if state.habitsLocked { return nil }
+        switch state.planRule.kind {
+        case "daily":
+            return "your blocked apps: \(Plan.fmtMins(Double(state.dailyLimitLeft))) left of \(Plan.fmtMins(Double(state.dailyLimitToday)))"
+                + (state.habitBonusToday > 0 ? " (+\(state.habitBonusToday) min bonus)" : "")
+        case "blocktime":
+            let mins = StartPlan.SESSION_MINS
+            if state.schedule.locked, let until = state.schedule.until {
+                return "your blocked apps are locked till \(Addons.fmtClock(until))"
+            }
+            if let next = state.nextBlockStart {
+                return "your blocked apps lock at \(Addons.fmtClock(next)). unlocks are \(mins) min each."
+            }
+            return "unlocks are \(mins) min each"
+        default:
+            let apps = watchedApps.filter { state.settingOf($0).mode == .limited }
+            guard !apps.isEmpty else { return nil }
+            /* the habit bonus is one shared pool: counted once, not per app */
+            let left = state.opensLeftTogether(apps)
+            if left <= 0 { return "no opens left today" }
+            return "\(Limits.fmtOpens(left)) \(left <= 1 ? "open" : "opens") left today · \(StartPlan.SESSION_MINS) min each"
+        }
     }
 
     /// the small caps label on a Home card ("DO THIS INSTEAD" style)

@@ -82,7 +82,7 @@ struct PlanView: View {
                 if !state.deleteOutsideItem(item) { reply = AppState.deleteRefused(item); pending = nil; choices = [] }
                 confirmOutside = nil
             }
-            Button("Cancel", role: .cancel) { confirmOutside = nil }
+            Button("cancel", role: .cancel) { confirmOutside = nil }
         }
         /* back from the Calendar app: what changed there shows here */
         .onChange(of: scenePhase) { _, p in
@@ -153,7 +153,7 @@ struct PlanView: View {
 
     private func row(_ item: TodayItem) -> some View {
         HStack(spacing: 12) {
-            Text(item.start.map { Addons.fmtClock($0) } ?? "today")
+            Text(item.start.map { Addons.fmtClock($0) } ?? "any time")
                 .font(.fredoka(15, 700))
                 .monospacedDigit()
                 .foregroundStyle(RC.ink2)
@@ -194,17 +194,13 @@ struct PlanView: View {
         }
     }
 
-    static func icon(_ s: TodayItem.Source) -> String {
-        switch s {
-        case .mine: return "person.fill"
-        case .calendar: return "calendar"
-        case .reminder: return "checklist"
-        }
-    }
+    /// one calendar icon for every row (Ethan, Nov 30: the person icon on
+    /// their own items was confusing). Where it's from is in the label.
+    static func icon(_ s: TodayItem.Source) -> String { "calendar" }
 
     static func sourceName(_ s: TodayItem.Source) -> String {
         switch s {
-        case .mine: return "added by you"
+        case .mine: return "your item"
         case .calendar: return "from your calendar"
         case .reminder: return "from reminders"
         }
@@ -299,10 +295,26 @@ struct PlanView: View {
                     .focused($tellFocused)
                     .onSubmit(send)
                     .returnSends($tell, send)
-                    .padding(.horizontal, 16)
+                    .padding(.leading, 16)
+                    /* room for the X so the text never runs under it */
+                    .padding(.trailing, Self.showsClear(tell) ? 44 : 16)
                     .padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white))
                     .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RC.line, lineWidth: 2))
+                    .overlay(alignment: .trailing) {
+                        /* the X: erase it all and start over */
+                        if Self.showsClear(tell) {
+                            Button { tell = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(RC.ink2)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.tap)
+                            .accessibilityLabel("clear")
+                        }
+                    }
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 18, weight: .bold))
@@ -325,19 +337,25 @@ struct PlanView: View {
         .padding(.top, 6)
     }
 
+    /// the X in the "tell rilo" bar shows once there's something to erase
+    static func showsClear(_ text: String) -> Bool { !text.isEmpty }
+
     /// examples from their real plan: a move names an item that's really
-    /// on it (an hour later), never a made-up one
+    /// on it (an hour later), never a made-up one. "sync my calendar" only
+    /// when there's a calendar to sync.
     private func hint(_ items: [TodayItem]) -> String {
         let q = { (s: String) in "\u{201C}\(s)\u{201D}" }
+        let sync = state.calendar.on ? " or \(q("sync my calendar"))" : ""
         guard let first = items.first else {
-            return "try \(q("add guitar 5-6")) or \(q("sync my calendar")). stays on your phone."
+            return "try \(q("add guitar 5-6"))\(sync). stays on your phone."
         }
         let from = first.start.map(Addons.toMins) ?? 17 * 60
         let to = from + 60 < 24 * 60 ? from + 60 : max(0, from - 60)
         let h = to / 60, m = to % 60
         let h12 = h % 12 == 0 ? 12 : h % 12
         let at = m == 0 ? "\(h12)\(h >= 12 ? "pm" : "am")" : Addons.fmtClock(PlanTell.hhmm(to))
-        return "try \(q("move \(first.title) to \(at)")), \(q("add guitar 5-6")) or \(q("sync my calendar")). stays on your phone."
+        let add = state.calendar.on ? ", \(q("add guitar 5-6"))" : " or \(q("add guitar 5-6"))"
+        return "try \(q("move \(first.title) to \(at)"))\(add)\(sync). stays on your phone."
     }
 
     private func send() {
@@ -460,6 +478,8 @@ struct PlanItemEditor: View {
                             .font(.system(size: 14, weight: on ? .bold : .regular))
                             .foregroundStyle(on ? RC.greenDeep : RC.ink2)
                             .frame(maxWidth: .infinity)
+                            .accessibilityLabel(ScheduleCard.DAY_NAME[d] ?? d)
+                            .accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }
                 }
@@ -484,9 +504,9 @@ struct PlanItemEditor: View {
                     guard state.deleteOutsideItem(outside) else { refused = AppState.deleteRefused(outside); return }
                     dismiss()
                 }
-                Button("Cancel", role: .cancel) {}
+                Button("cancel", role: .cancel) {}
             }
-            .navigationTitle(isNew ? "add to today" : "edit it")
+            .navigationTitle(isNew ? "add something" : "edit it")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }

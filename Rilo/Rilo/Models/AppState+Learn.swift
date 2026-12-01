@@ -16,8 +16,12 @@ nonisolated enum SuggestFeedback {
         var at: Double? = nil
     }
 
-    /// "how rilo's suggestions went" keeps only this many, newest first
+    /// "how rilo's suggestions went" shows this many at first, newest
+    /// first (the rest behind "see all")
     static let KEEP = 5
+    /// how many Rilo remembers (and ranks by). Every one of them is shown
+    /// under "see all" and can be deleted there.
+    static let STORE = 30
 
     /// a suggestion they said "ok" to, waiting for "did you do it?"
     nonisolated struct Pending: Codable, Equatable, Sendable {
@@ -94,10 +98,11 @@ nonisolated enum SuggestFeedback {
         }
     }
 
-    /// the KEEP newest (older ones are dropped from storage too)
+    /// the STORE newest (older ones are dropped from storage too). It used
+    /// to keep only 5, so a 👍 was forgotten after 5 more answers.
     static func trimmed(_ all: [String: Score]) -> [String: Score] {
-        guard all.count > KEEP else { return all }
-        let keep = recent(all).prefix(KEEP).map(\.key)
+        guard all.count > STORE else { return all }
+        let keep = recent(all).prefix(STORE).map(\.key)
         return all.filter { keep.contains($0.key) }
     }
 
@@ -180,8 +185,7 @@ extension AppState {
     /// unlock reasons): the hour it starts and the reason they give most.
     /// Needs at least 3 unlocks in the same part of the day.
     var scrollPattern: (fromHour: Int, label: String, reason: String, count: Int)? {
-        let cutoff = JS.nowMs - 14 * 86_400_000
-        let recent = checkins.filter { $0.at >= cutoff }
+        let recent = patternCheckins()
         /* every hour belongs somewhere; "after school" only when they have school */
         let parts: [(from: Int, to: Int, label: String)] = [
             (6, 12, "in the morning"), (12, 14, "around lunch"),
@@ -195,10 +199,9 @@ extension AppState {
                 return h >= part.from && h < part.to
             }
             guard inPart.count >= 3 else { continue }
-            /* group by the reason they tapped, said in its own words */
-            let reasons = Dictionary(grouping: inPart, by: { $0.reason })
-            let topId = reasons.max { $0.value.count < $1.value.count }?.key ?? ""
-            let top = (CheckInView.REASONS + Addons.CHECKIN_REASONS).first { $0.id == topId }?.label ?? "something"
+            /* group by the reason they tapped (or typed), in their words */
+            let reasons = Dictionary(grouping: inPart, by: Self.reasonWords).mapValues(\.count)
+            let top = reasons.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? "something else"
             if best == nil || inPart.count > best!.3 { best = (part.from, part.label, top, inPart.count) }
         }
         return best.map { (fromHour: $0.0, label: $0.1, reason: $0.2, count: $0.3) }
@@ -245,6 +248,111 @@ extension AppState {
         let h = Calendar.current.component(.hour, from: now)
         return h >= p.fromHour - 2 && h < p.fromHour ? p : nil
     }
+
+    // MARK: what rilo knows ▸ patterns (real unlocks only, never made up)
+
+    /// "start patterns over" in what rilo knows: patterns only use unlocks
+    /// after this (ms). The unlocks themselves stay (Progress uses them).
+    static let PATTERNS_FROM_KEY = "rilo.patternsFrom"
+    /// at least this many unlocks, on 2+ different days, before any pattern
+    static let PATTERN_MIN_UNLOCKS = 5
+
+    var patternsFrom: Double { UserDefaults.standard.double(forKey: Self.PATTERNS_FROM_KEY) }
+
+    func restartPatterns() {
+        UserDefaults.standard.set(JS.nowMs, forKey: Self.PATTERNS_FROM_KEY)
+        track("patterns", "started over")
+        followUpTick += 1
+    }
+
+    /// the unlocks patterns are made from: the last 14 days (since a start over)
+    func patternCheckins(now: Double = JS.nowMs) -> [Checkin] {
+        let cutoff = max(now - 14 * 86_400_000, patternsFrom)
+        return checkins.filter { $0.at >= cutoff }
+    }
+
+    /// an unlock's reason in their words: the one they tapped ("bored"), or
+    /// what they typed for "something else"
+    static func reasonWords(_ c: Checkin) -> String {
+        if c.reason == "custom" {
+            let w = c.why.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return w.isEmpty || w == "no reason given" || w == "something else" ? "something else" : String(w.prefix(30))
+        }
+        return (CheckInView.REASONS + Addons.CHECKIN_REASONS).first { $0.id == c.reason }?.label ?? c.reason
+    }
+
+    /// 21 → "9–11pm", 11 → "11am–1pm", 22 → "10pm–12am" (the 2 hours from h)
+    static func hourSpan(_ h: Int) -> String {
+        func clock(_ x: Int) -> (Int, String) {
+            let x = ((x % 24) + 24) % 24
+            return (x % 12 == 0 ? 12 : x % 12, x < 12 ? "am" : "pm")
+        }
+        let (a, am) = clock(h), (b, bm) = clock(h + 2)
+        return am == bm ? "\(a)–\(b)\(bm)" : "\(a)\(am)–\(b)\(bm)"
+    }
+
+    /// What rilo knows ▸ patterns, from their REAL unlocks (reason + time +
+    /// app + how long it lasted), last 14 days. Empty until there are at
+    /// least 5 unlocks on 2+ days: then the page says so honestly.
+    var patterns: [ScrollPatternLine] { patterns(now: JS.nowMs) }
+
+    func patterns(now: Double) -> [ScrollPatternLine] {
+        let cs = patternCheckins(now: now)
+        let cal = Calendar.current
+        let days = Set(cs.map { cal.startOfDay(for: Date(timeIntervalSince1970: $0.at / 1000)) })
+        guard cs.count >= Self.PATTERN_MIN_UNLOCKS, days.count >= 2 else { return [] }
+        let n = cs.count
+        var out: [ScrollPatternLine] = []
+        /* the 2 hours with the most unlocks (3+ of them) */
+        let hours = cs.map { cal.component(.hour, from: Date(timeIntervalSince1970: $0.at / 1000)) }
+        var bestH = 0, bestN = 0
+        for h in 0..<24 {
+            let k = hours.filter { $0 == h || $0 == (h + 1) % 24 }.count
+            if k > bestN { bestH = h; bestN = k }
+        }
+        if bestN >= 3 {
+            out.append(ScrollPatternLine(text: "you unlock your apps most \(Self.hourSpan(bestH)) (\(bestN) of \(n) unlocks)"))
+        }
+        /* the reason they give most (2+ times, and a real one) */
+        let reasons = Dictionary(grouping: cs, by: Self.reasonWords).mapValues(\.count)
+        if let top = reasons.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }), top.value >= 2, top.key != "something else" {
+            out.append(ScrollPatternLine(text: "your top reason: \(top.key) (\(top.value) of \(n) unlocks)"))
+        }
+        /* the app they unlock most (only when there's more than one) */
+        let apps = Dictionary(grouping: cs, by: \.app).mapValues(\.count)
+        if apps.count >= 2, let top = apps.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }), top.value >= 3 {
+            out.append(ScrollPatternLine(text: "(\(top.value) of \(n) unlocks)", app: top.key))
+        }
+        /* how long an open really lasts, and how often it ran over */
+        let finished = cs.filter { $0.gone != nil }
+        if finished.count >= 3 {
+            let avg = finished.compactMap(\.gone).reduce(0, +) / Double(finished.count)
+            out.append(ScrollPatternLine(text: "an open lasts about \(max(1, Int(avg.rounded()))) min"))
+            let over = finished.filter { $0.over == true }.count
+            if over > 0 {
+                out.append(ScrollPatternLine(text: "you stayed past your time on \(over) of \(finished.count) opens"))
+            }
+        }
+        return out
+    }
+
+    // MARK: one good question when rilo knows little
+
+    /// fewer than 5 things known (hobbies + whys + facts)
+    var knowsLittle: Bool { AboutModel.hobbies(about).count + about.whys.count + about.facts.count < 5 }
+
+    /// what rilo knows ▸ "rilo wants to know": the next check-in question
+    /// they haven't answered (nil once rilo knows enough)
+    var learnQuestion: CheckInBank.Question? {
+        knowsLittle ? CheckInBank.next(about: about, avoidTopic: nil) : nil
+    }
+}
+
+/// one line of what rilo knows ▸ patterns. `app` is drawn by AppName first
+/// (a real Screen Time app's name can't be read as text), then `text`.
+nonisolated struct ScrollPatternLine: Hashable, Sendable {
+    var text: String
+    var app: String? = nil
 }
 
 // MARK: - the 🌙 check-in that learns (CheckInBank), saved for real
@@ -299,8 +407,22 @@ extension AppState {
             AboutModel.addGoal(&a, text)
             got.append("why: \(a.why ?? text)")
         case .scroll:
-            let hits = Profile.SCROLL_TIMES.filter { text.contains($0.label) || text.contains($0.id) }.map(\.id)
-            if hits.isEmpty { a.facts.append("scrolls most: \(text)"); got.append("scrolls most: \(text)") }
+            var hits = Profile.SCROLL_TIMES.filter { text.contains($0.label) || text.contains($0.id) }.map(\.id)
+            /* their own words for the same times ("before bed" = bedtime);
+               a plain "at night" stays in their words (bedtime or late? never guessed) */
+            if hits.isEmpty {
+                let same: [(String, String)] = [
+                    ("wake up", "morning"), ("before school", "morning"), ("after class", "afterschool"),
+                    ("in bed", "bedtime"), ("before bed", "bedtime"), ("before i sleep", "bedtime"),
+                    ("midnight", "latenight"), ("can't sleep", "latenight"), ("cant sleep", "latenight"),
+                ]
+                hits = Array(Set(same.filter { text.contains($0.0) }.map { $0.1 }))
+            }
+            if hits.isEmpty {
+                let f = "scrolls most: \(String(text.prefix(60)))"
+                if !a.facts.contains(f) { a.facts.append(f) }
+                got.append(f)
+            }
             else {
                 a.scrollWhen = Array(Set((a.scrollWhen ?? []) + hits))
                 got.append("scrolls most: " + Profile.SCROLL_TIMES.filter { hits.contains($0.id) }.map(\.label).joined(separator: ", "))

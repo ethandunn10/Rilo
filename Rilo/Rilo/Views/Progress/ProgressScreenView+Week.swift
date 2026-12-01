@@ -2,8 +2,10 @@ import SwiftUI
 
 /// Progress.jsx's middle card: time you got back, the share-card button,
 /// and this week's bars. The bars, the streak and the "times you said no"
-/// are all scored against the DAILY GOAL (§8). Over-goal days stay grey;
-/// the colour of a "good" day follows the app theme.
+/// are all scored against the DAILY GOAL (§8). The week is the real
+/// calendar week, sunday → saturday (AppState.weekSlots). Over days are dark
+/// grey, days with no result pale, today an outline; the colour of a "good"
+/// day follows the app theme.
 struct ProgressWeekCard: View {
     @Environment(AppState.self) private var state
     @Environment(\.riloTheme) private var theme
@@ -19,35 +21,47 @@ struct ProgressWeekCard: View {
         }
     }
 
-    /// monday-first labels under the bars, oldest day on the left
-    static let DAY_LABELS = ["m", "t", "w", "t", "f", "s", "s"]
-    static let DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+    /// sunday → saturday, by real dates (AppState.weekSlots)
+    static let DAY_LABELS = WeekSlot.LABELS
+    static let DAY_NAMES = WeekSlot.NAMES
 
-    /// `today`: still running, so neither good nor bad yet (drawn neutral)
-    struct Bar { var mins: Double; var goal: Double; var hit: Bool; var real: Bool; var today = false }
+    /// how a day is drawn:
+    ///   good    ended and kept its plan (history `hit`): the theme colour
+    ///   over    ended and went over: the darker grey
+    ///   today   still running: an outline, judged when it ends
+    ///   blank   a day to come, a skipped day, or before they started Rilo
+    enum Look { case good, over, today, blank }
+
+    struct Bar {
+        var slot: WeekSlot
+        var mins: Double
+        var look: Look
+    }
 
     /// only the daily limit is measured in minutes; open limit and block
     /// time days are just good or not (a dot each, no minute bars under
     /// an opens title)
     private var minuteBars: Bool { state.planRule.kind == "daily" }
 
-    /// the bars end on today, so bar i is (6 - i) days ago: its real
-    /// weekday (monday-first index into DAY_LABELS)
-    static func dayIndex(_ i: Int, today: Date = Date()) -> Int {
-        let day = Calendar.current.date(byAdding: .day, value: i - 6, to: today) ?? today
-        return Addons.dayIndexOf(day)
+    /// this calendar week; each finished day was judged its plan's way when
+    /// it ended (endDay), days with no result are left blank, not invented
+    private var weekBars: [Bar] {
+        state.thisWeek.map { slot -> Bar in
+            if slot.isToday { return Bar(slot: slot, mins: state.usedTotalToday, look: .today) }
+            guard let log = slot.log else { return Bar(slot: slot, mins: 0, look: .blank) }
+            return Bar(slot: slot, mins: log.used, look: log.hit ? .good : .over)
+        }
     }
 
-    /// the last six finished days, with today tacked on the end; days they
-    /// haven't lived yet are left empty rather than invented
-    private var weekBars: [Bar] {
-        let goal = Double(state.appsGoalMins)
-        /* each finished day was judged its plan's way when it ended (endDay) */
-        let week = state.history.suffix(6).map { Bar(mins: $0.used, goal: $0.goal, hit: $0.hit, real: true) }
-        let used = state.usedTotalToday
-        let bars = Array((week + [Bar(mins: used, goal: goal, hit: false, real: true, today: true)]).suffix(7))
-        let pad = Array(repeating: Bar(mins: 0, goal: goal, hit: false, real: false), count: max(0, 7 - bars.count))
-        return pad + bars
+    /// "first day" only before Rilo has ever closed a day; then "2 of 3
+    /// days under" for this week's finished days
+    private func weekScore(good: Int, finished: Int) -> String {
+        if state.history.isEmpty { return "first day" }
+        /* sunday: a fresh week; midweek after days away: nothing to score yet */
+        if finished == 0 { return state.thisWeek.first?.isToday == true ? "new week" : "no days yet" }
+        let days = finished == 1 ? "day" : "days"
+        return state.planRule.kind == "daily" ? "\(good) of \(finished) \(days) under"
+                                              : "\(good) of \(finished) good \(days)"
     }
 
     private var kept: [Checkin] { state.checkins.filter { $0.gone != nil } }
@@ -66,9 +80,9 @@ struct ProgressWeekCard: View {
         let bars = weekBars
         /* the tallest bar sets the scale, so a bad day doesn't clip */
         let tallest = max(Double(state.appsGoalMins), bars.map(\.mins).max() ?? 0, 1)
-        /* today is still running: only finished days count as good */
-        let goodDays = bars.dropLast().filter { $0.real && $0.hit }.count
-        let finishedDays = bars.dropLast().filter(\.real).count
+        /* today is still running: only finished days count */
+        let goodDays = bars.filter { $0.look == .good }.count
+        let finishedDays = bars.filter { $0.look == .good || $0.look == .over }.count
         let color = Self.barColor(theme.id)
 
         VStack(alignment: .leading, spacing: 10) {
@@ -95,9 +109,7 @@ struct ProgressWeekCard: View {
                 Text(weekTitle)
                     .font(.fredoka(18, 600))
                 Spacer(minLength: 4)
-                Text(finishedDays == 0 ? "first day"
-                     : state.planRule.kind == "daily" ? "\(goodDays) of \(finishedDays) days under"
-                     : "\(goodDays) of \(finishedDays) good days")
+                Text(weekScore(good: goodDays, finished: finishedDays))
                     .font(.fredoka(15, 600))
                     .foregroundStyle(ProgressScreenView.deepGreen)
             }
@@ -108,22 +120,21 @@ struct ProgressWeekCard: View {
                 ForEach(Array(bars.enumerated()), id: \.offset) { i, b in
                     VStack(spacing: 6) {
                         if minuteBars {
-                            WeekBar(good: b.real && b.hit && !b.today, neutral: b.today, top: color.top, bottom: color.bottom,
-                                    height: b.real ? max(4, (b.mins / tallest * 96).rounded()) : 3,
+                            WeekBar(look: b.look, top: color.top, bottom: color.bottom,
+                                    height: b.look == .blank ? 3 : max(4, (b.mins / tallest * 96).rounded()),
                                     delay: 0.2 + Double(i) * 0.07)
                         } else {
                             /* open limit / block time: one dot a day, good or not */
-                            WeekBar(good: b.real && b.hit && !b.today, neutral: b.today || !b.real,
-                                    top: color.top, bottom: color.bottom, height: 26, width: 26,
+                            WeekBar(look: b.look, top: color.top, bottom: color.bottom, height: 26, width: 26,
                                     delay: 0.2 + Double(i) * 0.07)
                         }
-                        Text(Self.DAY_LABELS[Self.dayIndex(i)])
-                            .font(.fredoka(13, 600))
-                            .foregroundStyle(RC.ink3)
+                        Text(Self.DAY_LABELS[b.slot.index])
+                            .font(.fredoka(13, b.slot.isToday ? 700 : 600))
+                            .foregroundStyle(b.slot.isToday ? RC.ink : RC.ink3)
                     }
                     /* "monday, 1 hour 20 minutes, under your limit" */
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Self.DAY_NAMES[Self.dayIndex(i)])
+                    .accessibilityLabel(b.slot.isToday ? "today, \(Self.DAY_NAMES[b.slot.index])" : Self.DAY_NAMES[b.slot.index])
                     .accessibilityValue(a11yValue(b))
                     .frame(maxWidth: .infinity)
                 }
@@ -132,8 +143,8 @@ struct ProgressWeekCard: View {
             .tourTarget("progress-week")
 
             Text(minuteBars
-                 ? "\(color.name) bars = days under \(Plan.fmtMins(Double(state.appsGoalMins))) on your blocked apps. today counts when it ends."
-                 : "\(color.name) dots = days you kept your plan. today counts when it ends.")
+                 ? "\(color.name) = under \(Plan.fmtMins(Double(state.appsGoalMins))) on your blocked apps. dark grey = over. today counts when it ends."
+                 : "\(color.name) = kept your plan. dark grey = went over. today counts when it ends.")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -150,10 +161,17 @@ struct ProgressWeekCard: View {
 
     /// "1 hour 20 minutes, under your limit" / "kept your plan" / "today, still going"
     private func a11yValue(_ b: Bar) -> String {
-        if !b.real { return "no data yet" }
-        if b.today { return minuteBars ? "\(A11ySpeak.mins(b.mins)) so far, today counts when it ends" : "today counts when it ends" }
-        if minuteBars { return "\(A11ySpeak.mins(b.mins)), \(b.hit ? "under your limit" : "over your limit")" }
-        return b.hit ? "kept your plan" : "went over"
+        switch b.look {
+        case .blank:
+            if b.slot.future { return "not here yet" }
+            return b.slot.beforeStart ? "before you started rilo" : "no data for this day"
+        case .today:
+            return minuteBars ? "\(A11ySpeak.mins(b.mins)) so far, today counts when it ends" : "today counts when it ends"
+        case .good, .over:
+            let hit = b.look == .good
+            if minuteBars { return "\(A11ySpeak.mins(b.mins)), \(hit ? "under your limit" : "over your limit")" }
+            return hit ? "kept your plan" : "went over"
+        }
     }
 
     private func note(_ s: String) -> some View {
@@ -168,9 +186,7 @@ struct ProgressWeekCard: View {
 /// one plain bar, growing up from the bottom
 /// (`grow .7s <delay> cubic-bezier(.2,.8,.3,1) both`)
 private struct WeekBar: View {
-    let good: Bool
-    /// today (still running) or a day with no data: neither good nor bad
-    var neutral = false
+    let look: ProgressWeekCard.Look
     let top: Color
     let bottom: Color
     let height: CGFloat
@@ -181,17 +197,23 @@ private struct WeekBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var fill: AnyShapeStyle {
-        if good { return AnyShapeStyle(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)) }
-        return AnyShapeStyle(Color.rgba(18, 48, 26, neutral ? 0.06 : 0.15))
+        switch look {
+        case .good: return AnyShapeStyle(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
+        case .over: return AnyShapeStyle(Color.rgba(18, 48, 26, 0.28))
+        /* today: just the outline */
+        case .today: return AnyShapeStyle(Color.clear)
+        /* not there yet: a pale blank */
+        case .blank: return AnyShapeStyle(Color.rgba(18, 48, 26, 0.07))
+        }
     }
 
     var body: some View {
         RoundedRectangle(cornerRadius: width.map { $0 / 2 } ?? 10, style: .continuous)
             .fill(fill)
             .overlay {
-                if neutral {
+                if look == .today {
                     RoundedRectangle(cornerRadius: width.map { $0 / 2 } ?? 10, style: .continuous)
-                        .strokeBorder(Color.rgba(18, 48, 26, 0.18), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                        .strokeBorder(Color.rgba(18, 48, 26, 0.45), style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
                 }
             }
             .frame(width: width, height: height)

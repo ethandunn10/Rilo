@@ -286,14 +286,26 @@ extension AppState {
         go(.home)
     }
 
+    /// can this theme be picked now? its level reached (Themes: bamboo 10,
+    /// sakura 25, sunset 50, snow 100), and Pro when payments are on.
+    /// UNLOCK_ALL (DEBUG tester switch) opens everything.
+    func themeOpen(_ id: String) -> Bool {
+        let t = Themes.info(id)
+        return Themes.levelOpen(id, level: level) && (t.tier == "free" || hasPro)
+    }
+
+    /// picks the theme only if it's open (a locked one never sticks)
     func setThemeTracked(_ id: String) {
+        guard themeOpen(id) else { lockedTheme(id); return }
         theme = id
         track("theme", id)
     }
 
+    /// a locked theme: below its level it just stays locked (the picker
+    /// already says "level 10"); only a Pro lock goes to the paywall
     func lockedTheme(_ id: String) {
         track("locked", "theme \(id)")
-        go(.upgrade)
+        if Themes.levelOpen(id, level: level) && !hasPro { go(.upgrade) }
     }
 
     func demoXp(_ amount: Int = 500) {

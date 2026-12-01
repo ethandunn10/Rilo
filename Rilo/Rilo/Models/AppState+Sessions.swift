@@ -248,6 +248,8 @@ extension AppState {
         xp = next
 
         let earned = Levels.levelFor(next)
+        /* "+10 xp" on screen every time xp really goes up (only what was added) */
+        XpToast.shared.show(next - fromXp, from: fromLevel, to: max(fromLevel, earned))
         if earned <= fromLevel { return false }
 
         let unlocked = Levels.skinsUnlockedBetween(fromLevel, earned)

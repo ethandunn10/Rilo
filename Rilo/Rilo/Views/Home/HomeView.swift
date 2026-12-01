@@ -61,9 +61,10 @@ struct HomeView: View {
                 .rise(0, distance: 14, duration: 0.5)
 
             hero
+            /* total screen time is always the first card under Rilo */
+            scoreCard
             if state.habitsActive { HabitsHomeCard() }
             PassesToday()
-            scoreCard
             nextCard
             appsList
         }

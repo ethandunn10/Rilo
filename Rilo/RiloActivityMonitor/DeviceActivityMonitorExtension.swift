@@ -10,6 +10,10 @@ import ManagedSettings
 ///   rilo.session the open's window: thresholds at half the minutes (halves)
 ///                and all of them (time's up → shield again); the window
 ///                ending means they left → shield again
+///   rilo.block.* bedtime / school / focus windows: start → every picked
+///                app locks ("<kind>. locked till <end>" on the shield);
+///                end → the lock lifts, giving back habits / daily limit /
+///                no-opens locks that still hold
 /// Each ended session is written to the App Group for the app to charge.
 nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
     private let store = ManagedSettingsStore(named: .rilo)
@@ -23,9 +27,12 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             relock(key)
             return
         }
-        /* block time: a school / bedtime window starts, the picked apps lock */
+        /* a school / bedtime / focus window starts: the picked apps lock,
+           and the shield says which lock and till when */
         if let kind = RiloTokens.blockKind(activity) {
-            lockAll(kind)
+            /* a focus block's window only counts on its own day */
+            guard RiloTokens.blockIsToday(activity) else { return }
+            lockWindow(kind, until: RiloTokens.blockUntil(activity))
             return
         }
         guard activity == .riloDaily else { return }
@@ -50,7 +57,8 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             } else if a.lockKind == "noopens" || a.lockKind == "halfstranded" {
                 a.lockKind = nil
                 if let fresh = a.opensPerDay { a.opensLeft = fresh }
-            } else if a.lockKind == nil, let fresh = a.opensPerDay {
+            } else if a.lockKind == nil || Self.WINDOW_RANK[a.lockKind ?? ""] != nil, let fresh = a.opensPerDay {
+                /* (an app under bedtime gets its fresh opens too, for 7am) */
                 a.opensLeft = fresh
             }
             rules.apps[k] = a
@@ -72,9 +80,11 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
 
     override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
-        /* block time: the window's over, its locks lift */
+        /* the window's over, its locks lift (not at 11:59pm in the middle
+           of a bedtime that crosses midnight: its morning part follows) */
         if let kind = RiloTokens.blockKind(activity) {
-            unlockAll(kind)
+            guard !RiloTokens.blockContinues(activity) else { return }
+            unlockWindow(kind)
             return
         }
         /* the session's window closed before its minutes ran out: they left */
@@ -178,11 +188,93 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
     /// every picked app (but always-allowed) locks for `kind`
     private func lockAll(_ kind: String) {
         var rules = RiloShared.rules
+        /* the daily limit hit during bedtime / school / focus: the window
+           keeps showing, and the limit comes back when it ends */
+        let today = RiloShared.todayKey()
+        let d = AppGroup.defaults
+        var under = d.string(forKey: Self.UNDER_DATE) == today
+            ? (d.dictionary(forKey: Self.UNDER) as? [String: String] ?? [:]) : [:]
         for (k, var a) in rules.apps where a.mode != "always" {
             a.shielded = true
             if a.lockKind == nil { a.lockKind = kind }
+            else if kind != "habits", Self.WINDOW_RANK[a.lockKind ?? ""] != nil { under[k] = kind }
             rules.apps[k] = a
         }
+        d.set(under, forKey: Self.UNDER)
+        d.set(today, forKey: Self.UNDER_DATE)
+        RiloShared.rules = rules
+        reshield()
+    }
+
+    // MARK: bedtime / school / focus windows
+
+    /// bedtime beats school beats focus (Addons.lockReason's order)
+    static let WINDOW_RANK = ["focus": 1, "school": 2, "bedtime": 3]
+    /// what each app was locked for before a window took over (the daily
+    /// limit, no opens left), and the day that was, so the window's end
+    /// gives that lock back instead of wiping it
+    private static let UNDER = "rilo.blockUnder"
+    private static let UNDER_DATE = "rilo.blockUnderDate"
+
+    /// a window starts: every picked app (but always-allowed and fully
+    /// blocked) locks for it, over a habits / daily-limit / no-opens lock
+    /// (which comes back when the window ends), and the shield says
+    /// "<kind>. locked till <until>"
+    private func lockWindow(_ kind: String, until: String?) {
+        let rank = Self.WINDOW_RANK[kind] ?? 0
+        var rules = RiloShared.rules
+        let today = RiloShared.todayKey()
+        let d = AppGroup.defaults
+        var under = d.string(forKey: Self.UNDER_DATE) == today
+            ? (d.dictionary(forKey: Self.UNDER) as? [String: String] ?? [:]) : [:]
+        for (k, var a) in rules.apps where a.mode != "always" {
+            a.shielded = true
+            let was = a.lockKind ?? ""
+            if was == "blocked" || (Self.WINDOW_RANK[was] ?? 0) > rank { rules.apps[k] = a; continue }
+            if Self.WINDOW_RANK[was] == nil && !was.isEmpty && was != "habits" { under[k] = was }
+            a.lockKind = kind
+            rules.apps[k] = a
+        }
+        /* (no end time known: the app's lock kind still says which lock) */
+        if let until, (Self.WINDOW_RANK[rules.scheduleKind ?? ""] ?? 0) <= rank {
+            rules.scheduleKind = kind
+            rules.scheduleUntil = until
+        }
+        d.set(under, forKey: Self.UNDER)
+        d.set(today, forKey: Self.UNDER_DATE)
+        RiloShared.rules = rules
+        reshield()
+    }
+
+    /// a window ends: its locks lift, and each app gets back what still
+    /// holds today (habits not done, the daily limit hit, no opens left)
+    private func unlockWindow(_ kind: String) {
+        var rules = RiloShared.rules
+        let today = RiloShared.todayKey()
+        let d = AppGroup.defaults
+        var under = d.string(forKey: Self.UNDER_DATE) == today
+            ? (d.dictionary(forKey: Self.UNDER) as? [String: String] ?? [:]) : [:]
+        let w = RiloShared.habitWatch
+        let habitsLeft = w.on && !w.ids.isEmpty && !Set(w.ids).isSubset(of: Set(w.done))
+        for (k, var a) in rules.apps where a.lockKind == kind {
+            if habitsLeft && a.mode != "always" {
+                a.lockKind = "habits"
+                a.shielded = true
+            } else if let back = under[k] {
+                a.lockKind = back
+                a.shielded = true
+            } else {
+                a.lockKind = nil
+                a.shielded = RiloShared.baseShielded(a, rules)
+            }
+            under[k] = nil
+            rules.apps[k] = a
+        }
+        if rules.scheduleKind == kind {
+            rules.scheduleKind = nil
+            rules.scheduleUntil = nil
+        }
+        d.set(under, forKey: Self.UNDER)
         RiloShared.rules = rules
         reshield()
     }

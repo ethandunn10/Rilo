@@ -322,6 +322,13 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
     /// `word`: the small widget's word under Rilo for this plan (nil: the
     /// widget's own mood words, which only fit the daily limit)
     static func widgetMood(_ rules: ScreenTimeRules, limited: [ScreenTimeRules.App]) -> (mood: String, note: String, word: String?) {
+        /* a bedtime / school / focus lock is on: that's the news, on every plan */
+        switch rules.scheduleKind {
+        case "bedtime": return ("sleepy", "bedtime lock is on. get some sleep.", "bedtime lock")
+        case "school": return ("coach", "school lock is on. focus up.", "school lock")
+        case "focus": return ("coach", "focus lock is on. you got this.", "focus lock")
+        default: break
+        }
         switch rules.planRule {
         case "opens":
             if rules.mood == "sleepy" { return (rules.mood, rules.note, nil) }

@@ -85,6 +85,14 @@ struct HabitTimerView: View {
                 Text(Habits.trackLine(h.track))
                     .font(.inter(14, 600))
                     .foregroundStyle(RC.ink2)
+                /* starting it relocked an app that was open */
+                if let note = state.habitRelockNote, running {
+                    Text(note)
+                        .font(.fredoka(16, 600))
+                        .foregroundStyle(RC.greenDeep)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !ready {
                     Text("the timer keeps going if you leave rilo.\nopening a blocked app starts it over.")
                         .font(.inter(13, 600))
@@ -92,9 +100,12 @@ struct HabitTimerView: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                /* an app-time habit (bible, duolingo…): pick its app and iOS
-                   counts the real minutes instead of the timer */
-                if h.track == "app" && state.realScreenTime && !started {
+                /* the first start: "want rilo to count it?" (once) */
+                if !started && state.habitNeedsConnectAsk(h) {
+                    connectCard(h)
+                } else if h.track == "app" && state.realScreenTime && !started {
+                    /* an app-time habit (bible, duolingo…): pick its app and iOS
+                       counts the real minutes instead of the timer */
                     HabitAppPickButton(habitId: h.id)
                 }
                 Spacer(minLength: 0)
@@ -107,8 +118,8 @@ struct HabitTimerView: View {
                 } else if running {
                     PillButton(title: "pause") { state.pauseHabit(h.id) }
                     PillButton(title: "i'm done", fill: RC.greenDeep, textColor: .white, disabled: true) {}
-                } else {
-                    PillButton(title: started ? "keep going" : "start", fill: RC.greenDeep, textColor: .white) {
+                } else if !state.habitNeedsConnectAsk(h) {
+                    PillButton(title: state.habitStartWord(h.id), fill: RC.greenDeep, textColor: .white) {
                         state.startHabit(h.id)
                     }
                 }
@@ -117,6 +128,36 @@ struct HabitTimerView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, WebLayout.bottom(28))
         }
+    }
+
+    /// "want rilo to count it for you?" the first time a habit starts:
+    /// app habits pick their app (iOS counts real minutes); workout/steps
+    /// habits are honest that Apple Health is coming soon
+    private func connectCard(_ h: Habit) -> some View {
+        VStack(spacing: 10) {
+            Text(h.track == "app" ? "want rilo to count it for you?" : "apple health is coming soon")
+                .font(.fredoka(20, 700))
+                .foregroundStyle(RC.ink)
+                .multilineTextAlignment(.center)
+            Text(h.track == "app"
+                 ? "pick the app you use to \(h.name). rilo counts your real minutes in it, so you don't need the timer."
+                 : "for now, \(h.name) uses rilo's timer. opening a blocked app starts it over.")
+                .font(.inter(14, 600))
+                .foregroundStyle(RC.ink2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if h.track == "app" {
+                HabitAppPickButton(habitId: h.id)
+                    .simultaneousGesture(TapGesture().onEnded { state.habitConnectAnswered(h.id) })
+            }
+            PillButton(title: "use the timer", fill: RC.greenDeep, textColor: .white) {
+                state.habitConnectAnswered(h.id)
+                state.startHabit(h.id)
+            }
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RC.line, lineWidth: 2))
     }
 
     // MARK: app time: iOS counts it, nothing to start

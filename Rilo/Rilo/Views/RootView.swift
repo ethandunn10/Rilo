@@ -40,6 +40,8 @@ struct RootView: View {
             if let app = state.openBanner, state.screen == .home {
                 VStack { OpenBanner(app: app).padding(.top, 6); Spacer() }.zIndex(45)
             }
+            /* "+10 xp": every time xp really goes up, on any screen */
+            XpToastOverlay().zIndex(46)
             #if DEBUG
             if DemoSeed.arguments.contains("-lapreview") { LiveActivityPreview().zIndex(99) }
             #endif

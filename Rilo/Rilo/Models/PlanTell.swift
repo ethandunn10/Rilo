@@ -39,7 +39,10 @@ nonisolated enum PlanTell {
     /// move). Naming an item is fine: a sync re-reads everything anyway.
     /// (`items` is kept so callers don't change.)
     static func isSync(_ raw: String, items: [TodayItem] = []) -> Bool {
-        let t = normalize(raw)
+        /* typos too: "syncc my calender", "chekc my calendar" */
+        let t = normalize(raw).split(separator: " ").map { w in
+            fix(String(w), to: SYNC_WORDS) ?? String(w)
+        }.joined(separator: " ")
         guard JS.test(#"\b(calendar|cal|schedule)\b"#, t) else { return false }
         guard JS.test(#"\b(sync|resync|re-sync|check|recheck|re-check|refresh|reload|re-read|reread|update|updated|changed|look at|pull)\b"#, t)
         else { return false }
@@ -50,7 +53,7 @@ nonisolated enum PlanTell {
     /// every time written in the text, as the minutes it could mean
     /// ("7" → 7:00am and 7:00pm, "7pm" → 7:00pm, "noon" → 12:00pm)
     static func times(in raw: String) -> Set<Int> {
-        let t = raw.lowercased()
+        let t = colonTimes(raw.lowercased())
         var out: Set<Int> = []
         if JS.test(#"\bnoon\b"#, t) { out.insert(720) }
         if JS.test(#"\bmidnight\b"#, t) { out.insert(0) }
@@ -74,7 +77,7 @@ nonisolated enum PlanTell {
 
     /// nil = not one of the simple shapes (ask the model, if there is one)
     static func understand(_ raw: String, items: [TodayItem], nowMins: Int) -> Outcome? {
-        let t = normalize(raw)
+        let t = fixVerb(normalize(raw))
         if t.isEmpty { return .say(DIDNT_GET) }
         let time = #"(noon|midnight|\d{1,2}(?::\d{2})?\s*(?:am|pm|a|p)?)"#
 
@@ -100,10 +103,80 @@ nonisolated enum PlanTell {
         var t = s.lowercased()
             .replacingOccurrences(of: "\u{2019}", with: "'")
             .replacingOccurrences(of: "\n", with: " ")
+        t = JS.replaceAll(#"\s+"#, in: t, with: " ")
+        /* "1030" / "10 30" / "10.30" → "10:30" (before the dots go) */
+        t = colonTimes(t)
         t = JS.replaceAll(#"[.!?,"“”]+"#, in: t, with: "")
         t = JS.replaceAll(#"\s+"#, in: t, with: " ")
         t = JS.replaceAll(#"\s+(today|tonight|please|pls)$"#, in: t, with: "")
         return t.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Times written without a colon, as h:mm so every reader below gets
+    /// them: "1030" / "930" / "10 30" / "10.30" / "1030pm" → "10:30" /
+    /// "9:30" / "10:30pm". With no colon or dot it has to look like a time
+    /// (ends in :00, :05 … :55) AND sit where a time goes (after "at",
+    /// "to", "from"…, before am/pm, "-", "to"…, or at the end), so "100
+    /// pushups" and "math 101" stay as they are.
+    static func colonTimes(_ s: String) -> String {
+        guard let re = JS.regex(#"(?<![\d:.a-z])(\d{1,2})([. ]?)([0-5]\d)(?![\d:])"#) else { return s }
+        let ns = s as NSString
+        let out = NSMutableString(string: s)
+        for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let hs = ns.substring(with: m.range(at: 1)), sep = ns.substring(with: m.range(at: 2))
+            let ms = ns.substring(with: m.range(at: 3))
+            guard let h = Int(hs), let mm = Int(ms), h <= 23, mm <= 59 else { continue }
+            if sep != "." {
+                let before = ns.substring(to: m.range.location)
+                let after = ns.substring(from: m.range.location + m.range.length)
+                guard mm % 5 == 0 else { continue }
+                if JS.test(#"^\s*(?:min|mins|minute|minutes|h|hr|hrs|hour|hours)\b"#, after) { continue }
+                let ampm = JS.test(#"^\s*(?:am|pm|a|p)(?![a-z])"#, after)
+                let timeBefore = JS.test(#"(?:(?:^|\s)(?:at|to|from|till|until|by|around|the|@)|-)\s*$"#, before)
+                let timeAfter = JS.test(#"^\s*(?:$|-|(?:to|till|until|and|or|today|tonight)\b)"#, after)
+                guard ampm || timeBefore || timeAfter else { continue }
+            }
+            out.replaceCharacters(in: m.range, with: hs + ":" + ms)
+        }
+        return out as String
+    }
+
+    // MARK: typos
+
+    /// the words that start a change ("move practice to 7")
+    static let VERBS = ["move", "change", "shift", "reschedule", "schedule", "delete", "remove", "cancel"]
+    /// the words that make a "sync my calendar"
+    static let SYNC_WORDS = ["calendar", "schedule", "sync", "resync", "check", "recheck", "refresh", "reload", "update"]
+    /// real words that look like a typo of a verb: never "fixed"
+    private static let REAL_WORDS: Set<String> = ["more", "mode", "movie", "remote", "chance", "shirt", "delta"]
+
+    /// A typo: 1 letter off in a 4-6 letter word, 2 in a 7+ letter word
+    /// (two letters swapped count as 1). Shorter words and numbers: exact.
+    static func typo(_ a: String, _ b: String) -> Bool {
+        let n = min(a.count, b.count)
+        let allowed = n >= 7 ? 2 : (n >= 4 ? 1 : 0)
+        guard allowed > 0, abs(a.count - b.count) <= allowed,
+              a.allSatisfy(\.isLetter), b.allSatisfy(\.isLetter) else { return false }
+        return edits(a, b) <= allowed
+    }
+
+    /// the word `w` is a typo of ("calender" → "calendar"): same first
+    /// letter, the closest one. nil = not a typo of any of them.
+    static func fix(_ w: String, to list: [String]) -> String? {
+        guard !list.contains(w), !REAL_WORDS.contains(w), let f = w.first else { return nil }
+        let near = list.filter { $0.first == f && typo(w, $0) }
+        return near.min { edits(w, $0) < edits(w, $1) }
+    }
+
+    /// the first word, if it's a misspelled command: "mvoe practice to 7"
+    /// → "move practice to 7", "delte aligners" → "delete aligners",
+    /// "ad guitar 5-6" → "add guitar 5-6". The rest stays as they wrote it.
+    static func fixVerb(_ t: String) -> String {
+        guard let sp = t.firstIndex(of: " ") else { return t }
+        let first = String(t[..<sp]), rest = String(t[sp...])
+        if ["ad", "addd", "aad", "adf"].contains(first) { return "add" + rest }
+        if let v = fix(first, to: VERBS) { return v + rest }
+        return t
     }
 
     /// "practice at 5:00pm" / "practice (no time)": how a "which one?"
@@ -186,26 +259,36 @@ nonisolated enum PlanTell {
             .filter { !$0.isEmpty && !FILLER.contains($0) }
     }
 
-    /// same word, a plural, or a one-letter typo in a long word
+    /// same word, a plural, or a typo ("practce" = "practice")
     static func same(_ a: String, _ b: String) -> Bool {
-        if a == b { return true }
-        let (s, l) = a.count <= b.count ? (a, b) : (b, a)
-        if s.count >= 3 && l.hasPrefix(s) && l.count - s.count <= 3 { return true }
-        if s.count >= 5 && abs(a.count - b.count) <= 1 && edits(a, b) <= 1 { return true }
-        return false
+        close(a, b) || typo(a, b)
     }
 
+    /// the same word or a plural / longer form ("aligner" = "aligners")
+    static func close(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        let (s, l) = a.count <= b.count ? (a, b) : (b, a)
+        return s.count >= 3 && l.hasPrefix(s) && l.count - s.count <= 3
+    }
+
+    /// letters to add, drop, change or swap to get from a to b
+    /// ("mvoe" → "move" is 1: a swap)
     private static func edits(_ a: String, _ b: String) -> Int {
         let a = Array(a), b = Array(b)
-        var prev = Array(0...b.count)
-        for i in 1...max(a.count, 1) where !a.isEmpty {
-            var cur = [i] + Array(repeating: 0, count: b.count)
-            for j in 1...max(b.count, 1) where !b.isEmpty {
-                cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+        if a.isEmpty { return b.count }
+        if b.isEmpty { return a.count }
+        var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 0...a.count { d[i][0] = i }
+        for j in 0...b.count { d[0][j] = j }
+        for i in 1...a.count {
+            for j in 1...b.count {
+                d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
+                    d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+                }
             }
-            prev = cur
         }
-        return prev[b.count]
+        return d[a.count][b.count]
     }
 
     /// The item they mean, by its title AND any time they gave ("change
@@ -241,17 +324,23 @@ nonisolated enum PlanTell {
         return (words, [h * 60 + mins, (h + 12) * 60 + mins])
     }
 
-    /// by its words, never "the first" or "the nearest" item. On a tie the
-    /// item named exactly wins ("practice" over "basketball practice"),
-    /// then the one with the fewest extra words; still a tie → "which one?"
+    /// by its words, never "the first" or "the nearest" item. A word with a
+    /// typo counts a bit less than a right one ("practce" finds practice,
+    /// but "card" picks card over cart). On a tie the item named exactly
+    /// wins ("practice" over "basketball practice"), then the one with the
+    /// fewest extra words; still a tie → "which one?"
     static func match(_ what: String, in items: [TodayItem]) -> Match {
         let want = words(what)
         guard !want.isEmpty else { return .none }
         let scored: [(item: TodayItem, score: Double, extra: Int)] = items.map { item in
             let have = words(item.title)
-            let hits = want.filter { w in have.contains { same(w, $0) } }.count
+            var hits = 0.0
+            for w in want {
+                if have.contains(where: { close(w, $0) }) { hits += 1 }
+                else if have.contains(where: { same(w, $0) }) { hits += 0.9 }
+            }
             let extra = have.filter { h in !want.contains { same($0, h) } }.count
-            return (item: item, score: Double(hits) / Double(want.count), extra: extra)
+            return (item: item, score: hits / Double(want.count), extra: extra)
         }
         let best = scored.map(\.score).max() ?? 0
         guard best >= 0.5 else { return .none }

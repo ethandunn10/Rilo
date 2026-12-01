@@ -290,6 +290,9 @@ extension AppState {
     /// daily limit / block time: no app keeps per-open limits (they'd fight
     /// the plan). Runs on launch and whenever Rilo comes back.
     func normalizePlanApps() {
+        /* strict mode's waiting bedtime / school changes land once their
+           24 hours are up (this runs every time Rilo opens) */
+        landScheduleWait()
         guard planRule.chosen, planRule.kind != "opens" else { return }
         for a in tracked where settingOf(a).mode == .limited {
             var s = settingOf(a)
@@ -329,17 +332,119 @@ extension AppState {
     /// "HH:MM" the next school / bedtime lock starts today, if one does
     var nextBlockStart: String? {
         var starts: [Int] = []
-        if bedtime.on { starts.append(Addons.toMins(bedtime.from)) }
-        if school.on {
+        /* (a window that never locks, like 10pm to 10pm, has no start) */
+        let bedOK = bedtime.on && Addons.windowLength(bedtime.from, bedtime.to) > 0
+        if bedOK { starts.append(Addons.toMins(bedtime.from)) }
+        if school.on && Addons.toMins(school.from) < Addons.toMins(school.to) {
             let key = Addons.SCHOOL_DAYS[Addons.dayIndexOf(Date())]
             if school.days.contains(key) { starts.append(Addons.toMins(school.from)) }
         }
         /* bedtime repeats every night: at 11:25pm a 1:25am bedtime is still
            the next lock (it used to vanish after 10pm) */
         var next = starts.filter({ $0 > nowMins }).min()
-        if next == nil, bedtime.on { next = Addons.toMins(bedtime.from) }
+        if next == nil, bedOK { next = Addons.toMins(bedtime.from) }
         guard let next else { return nil }
         return String(format: "%02d:%02d", next / 60, next % 60)
+    }
+
+    // MARK: bedtime / school edits (strict: loosening waits 24 hours)
+
+    /// a bedtime / school change strict mode is holding back, and when it lands
+    nonisolated struct ScheduleWait: Codable, Equatable, Sendable {
+        var bedtime: Bedtime? = nil
+        var bedtimeAt: Double = 0
+        var school: School? = nil
+        var schoolAt: Double = 0
+        var isEmpty: Bool { bedtime == nil && school == nil }
+    }
+
+    static let SCHEDULE_WAIT = "rilo.scheduleWait"
+    static let SCHEDULE_WAIT_MS: Double = 24 * 60 * 60 * 1000
+
+    var scheduleWait: ScheduleWait {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: Self.SCHEDULE_WAIT),
+                  let w = try? JSONDecoder().decode(ScheduleWait.self, from: data) else { return ScheduleWait() }
+            return w
+        }
+        set {
+            if newValue.isEmpty { UserDefaults.standard.removeObject(forKey: Self.SCHEDULE_WAIT) }
+            else if let data = try? JSONEncoder().encode(newValue) { UserDefaults.standard.set(data, forKey: Self.SCHEDULE_WAIT) }
+        }
+    }
+
+    /// strict mode is on (after onboarding): bedtime / school can't loosen now
+    var strictLocksSchedule: Bool { strict.on && onboarded }
+
+    /// Every bedtime change goes through here. Tighter (on, longer) is
+    /// instant. In strict mode, off / shorter waits 24 hours (RILO_RULES
+    /// §7). Returns false when it's waiting.
+    @discardableResult
+    func setBedtime(_ next: Bedtime) -> Bool {
+        landScheduleWait()
+        var w = scheduleWait
+        if strictLocksSchedule && Addons.loosens(bedtime: bedtime, next) {
+            w.bedtime = next
+            w.bedtimeAt = JS.nowMs + Self.SCHEDULE_WAIT_MS
+            scheduleWait = w
+            track("schedule", "bedtime change waits 24h (strict)")
+            return false
+        }
+        /* their newest pick wins: an older change still waiting is dropped */
+        if w.bedtime != nil { w.bedtime = nil; w.bedtimeAt = 0; scheduleWait = w }
+        if next != bedtime {
+            bedtime = next
+            track("schedule", next.on ? "bedtime \(next.from)-\(next.to)" : "bedtime off")
+        }
+        return true
+    }
+
+    /// Every school mode change goes through here (same rules as bedtime).
+    @discardableResult
+    func setSchool(_ next: School) -> Bool {
+        landScheduleWait()
+        var w = scheduleWait
+        if strictLocksSchedule && Addons.loosens(school: school, next) {
+            w.school = next
+            w.schoolAt = JS.nowMs + Self.SCHEDULE_WAIT_MS
+            scheduleWait = w
+            track("schedule", "school change waits 24h (strict)")
+            return false
+        }
+        if w.school != nil { w.school = nil; w.schoolAt = 0; scheduleWait = w }
+        if next != school {
+            school = next
+            track("schedule", next.on ? "school \(next.days.joined(separator: ",")) \(next.from)-\(next.to)" : "school off")
+        }
+        return true
+    }
+
+    /// "never mind": the waiting change is dropped, nothing changes
+    func cancelScheduleWait(_ which: String) {
+        var w = scheduleWait
+        if which == "bedtime" { w.bedtime = nil; w.bedtimeAt = 0 } else { w.school = nil; w.schoolAt = 0 }
+        scheduleWait = w
+        track("schedule", "\(which) change cancelled")
+    }
+
+    /// The waiting changes whose 24 hours are up land (all of them once
+    /// strict mode is off). Runs whenever Rilo opens (normalizePlanApps)
+    /// and on every bedtime / school edit. Returns true if one landed.
+    @discardableResult
+    func landScheduleWait(now: Double = JS.nowMs) -> Bool {
+        var w = scheduleWait
+        guard !w.isEmpty else { return false }
+        var landed = false
+        if let b = w.bedtime, w.bedtimeAt <= now || !strict.on {
+            bedtime = b; w.bedtime = nil; w.bedtimeAt = 0; landed = true
+            track("schedule", "bedtime change landed")
+        }
+        if let s = w.school, w.schoolAt <= now || !strict.on {
+            school = s; w.school = nil; w.schoolAt = 0; landed = true
+            track("schedule", "school change landed")
+        }
+        if landed { scheduleWait = w }
+        return landed
     }
 
     /// one line for each rule's card: what it does, with the real numbers

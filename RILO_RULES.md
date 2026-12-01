@@ -46,6 +46,8 @@ this file. When Ethan decides something new, add it here.
   ("didn't get that. try 'move practice to 7'"). Never an unrelated reply.
 
 ## 7. The 3 plans (each plan shows only its own thing)
+- Home: the TOTAL SCREEN TIME card (whole phone, today) is always the first
+  card, right below the Rilo card, on every plan.
 - **Blocked-apps limit** ("daily"): one combined daily limit on the BLOCKED
   apps only. Time left = limit minus real time on those apps. Home shows the
   whole phone's screen time as info only (it never locks anything).
@@ -82,6 +84,12 @@ this file. When Ethan decides something new, add it here.
   button. Unclaimed rewards stay on the habit card until midnight.
 - If they unlock a blocked app (emergency pass included) while a timer habit
   is running, the timer resets and Rilo says so.
+- Starting (or restarting) a habit timer relocks any blocked app that's open
+  right now (no open given back). Only one habit timer runs at a time.
+- A habit that's already going says "continue", never "start".
+- The first time they start a habit Rilo could check for them (an app habit:
+  reading app, podcast, language app), Rilo asks once to pick that app so it
+  counts real minutes. Apple Health habits say "coming soon" and use the timer.
 - Tracking: app time (real minutes in ONE chosen app only), timer (honor
   system), apple health (coming soon, timer for now).
 - Strict mode, opens plan: only 15+ min habits earn, always +1 whole open.

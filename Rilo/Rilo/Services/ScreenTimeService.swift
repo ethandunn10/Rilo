@@ -126,31 +126,61 @@ nonisolated struct ScreenTimeRules: Equatable, Sendable {
     /// = every day. Never crosses midnight (bedtime is split in two).
     struct BlockWindow: Equatable, Sendable {
         var id: String
-        /// 'bedtime' | 'school' (the lock's kind on the shield)
+        /// 'bedtime' | 'school' | 'focus' (the lock's kind on the shield)
         var kind: String
         var from: Int
         var to: Int
         var weekday: Int? = nil
     }
 
-    /// School + Bedtime as windows (minutes since midnight)
-    static func blockWindows(bedtime: Bedtime, school: School) -> [BlockWindow] {
+    /// School + Bedtime (+ a running focus block) as windows (minutes since
+    /// midnight). Each id ends in the lock's end time ("school.mon.1500") so the
+    /// monitor can put "locked till 7:00am" on the shield with Rilo closed.
+    /// A bedtime that crosses midnight is two windows: "bedtime.pm.<end>"
+    /// (its end doesn't unlock: the morning part follows at 12:00am) and
+    /// "bedtime.am.<end>". iOS won't run a window under 15 min, so a part
+    /// that short is dropped (the app still locks it while it's open).
+    static func blockWindows(bedtime: Bedtime, school: School, focus: FocusBlock? = nil,
+                             now: Date = Date()) -> [BlockWindow] {
+        let minLen = Addons.MIN_WINDOW_MINS
+        func hhmm(_ mins: Int) -> String { String(format: "%02d%02d", (mins / 60) % 24, mins % 60) }
         var out: [BlockWindow] = []
         if bedtime.on {
             let from = Addons.toMins(bedtime.from), to = Addons.toMins(bedtime.to)
+            let until = hhmm(to)
             if from < to {
-                out.append(BlockWindow(id: "bedtime", kind: "bedtime", from: from, to: to))
-            } else {
-                out.append(BlockWindow(id: "bedtime.pm", kind: "bedtime", from: from, to: 24 * 60 - 1))
-                if to > 0 { out.append(BlockWindow(id: "bedtime.am", kind: "bedtime", from: 0, to: to)) }
+                if to - from >= minLen {
+                    out.append(BlockWindow(id: "bedtime.\(until)", kind: "bedtime", from: from, to: to))
+                }
+            } else if from > to {
+                let pmLong = 24 * 60 - from >= minLen, amLong = to >= minLen
+                if pmLong {
+                    /* ".pm" only when a morning part follows it */
+                    out.append(BlockWindow(id: amLong ? "bedtime.pm.\(until)" : "bedtime.\(until)", kind: "bedtime",
+                                           from: from, to: 24 * 60 - 1))
+                }
+                if amLong { out.append(BlockWindow(id: "bedtime.am.\(until)", kind: "bedtime", from: 0, to: to)) }
             }
         }
         if school.on {
             let from = Addons.toMins(school.from), to = Addons.toMins(school.to)
             /* SCHOOL_DAYS are monday-first; Calendar weekdays are sunday = 1 */
-            for (i, d) in Addons.SCHOOL_DAYS.enumerated() where school.days.contains(d) && from < to {
-                out.append(BlockWindow(id: "school.\(d)", kind: "school", from: from, to: to, weekday: (i + 1) % 7 + 1))
+            for (i, d) in Addons.SCHOOL_DAYS.enumerated() where school.days.contains(d) && to - from >= minLen {
+                out.append(BlockWindow(id: "school.\(d).\(hhmm(to))", kind: "school", from: from, to: to,
+                                       weekday: (i + 1) % 7 + 1))
             }
+        }
+        /* a focus block happens once: only its END matters to iOS (the app
+           already locked it when it started), so a 15 min window that ends
+           when it does, on that day only ("focus.<yyyyMMdd>.<end>"; the
+           monitor ignores it on any other day) */
+        if let focus, let endsAt = focus.endsAt, focus.active(nowMs: now.timeIntervalSince1970 * 1000) {
+            let end = Date(timeIntervalSince1970: endsAt / 1000)
+            let c = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .weekday], from: end)
+            let endMins = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+            let from = max(0, endMins - minLen), to = max(from + minLen, endMins)
+            let day = String(format: "%04d%02d%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+            out.append(BlockWindow(id: "focus.\(day).\(hhmm(to))", kind: "focus", from: from, to: to, weekday: c.weekday))
         }
         return out
     }

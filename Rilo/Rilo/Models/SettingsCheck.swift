@@ -20,10 +20,18 @@ enum SettingsCheck {
         await settle()
         ok("starts on you", state.screen == .you)
 
-        // theme (Pro picks any; free users get the paywall)
+        // theme (unlock by level: bamboo 10, sakura 25, sunset 50, snow 100)
+        let level0 = state.level
+        state.level = 10
         state.setThemeTracked("bamboo")
-        ok("theme bamboo", state.theme == "bamboo")
+        ok("theme bamboo at level 10", state.theme == "bamboo")
         state.setThemeTracked("grass")
+        if !Levels.UNLOCK_ALL {
+            state.level = 1
+            state.setThemeTracked("snow"); await settle()
+            ok("level 1: snow stays locked, no paywall", state.theme == "grass" && state.screen == .you)
+        }
+        state.level = level0
 
         // the daily goal
         let before = state.goalMins
@@ -89,9 +97,12 @@ enum SettingsCheck {
             state.paywallDone("continue with free"); await settle()
             ok("free → you, not pro", state.screen == .you && !state.isPro && state.planChoice == "free")
 
-            // locked theme as a free user → paywall
+            // a theme they've reached the level for, as a free user → paywall
+            let lv = state.level
+            state.level = 25
             state.lockedTheme("sakura"); await settle()
             ok("locked theme → upgrade", state.screen == .upgrade && state.cameFrom == .you)
+            state.level = lv
 
             // the trial through the purchase service
             state.plan = "year"

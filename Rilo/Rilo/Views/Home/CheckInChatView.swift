@@ -218,7 +218,7 @@ struct CheckInChatView: View {
             }
             PillButton(title: "done", fill: RC.greenDeep, textColor: .white) { close(save: true) }
                 .padding(.top, 6)
-            Text("come talk to me anytime.")
+            Text(learned.isEmpty ? "come talk to me anytime." : "change any of it in you ▸ what rilo knows.")
                 .font(.fredoka(16, 600))
                 .foregroundStyle(RC.ink2)
                 .frame(maxWidth: .infinity)
@@ -268,7 +268,10 @@ struct CheckInChatView: View {
             if more.isEmpty, let f = CheckInBank.topicFollowUp(q) {
                 more = [Prompt(id: f.id, text: f.text, chips: f.chips, save: f.save, bankId: nil, topic: nil)]
             }
-            queue += more.filter { !state.about.answeredQs.contains($0.id) && !shown.contains($0.id) }.prefix(2)
+            /* never one already answered here, in chat, or deleted */
+            queue += more.filter {
+                !state.about.answeredQs.contains($0.id) && !shown.contains($0.id) && !CheckInBank.known($0.save, state.about)
+            }.prefix(2)
         }
         advance()
     }

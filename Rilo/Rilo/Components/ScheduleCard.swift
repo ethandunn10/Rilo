@@ -14,13 +14,13 @@ struct ScheduleCard: View {
     @Binding var school: School
     @Binding var focus: FocusBlock
     var spacing: CGFloat = 10
-    /// strict mode is on: loosening waits, so a window that was on when
-    /// strict was can't be turned off or changed here (turning one ON is
-    /// tightening, always fine)
+    /// strict mode is on: turning a window off or making it shorter waits
+    /// 24 hours (AppState.setBedtime / setSchool); turning one on or making
+    /// it longer is instant. A running focus block can't be ended early.
     var strictLock = false
-    @State private var lockedBed = false
-    @State private var lockedSchool = false
-    @State private var lockedFocus = false
+    @Environment(AppState.self) private var state
+    /// the change strict mode is holding back (shown, with "cancel change")
+    @State private var wait = AppState.ScheduleWait()
 
     static let DAY_NAME = ["mon": "monday", "tue": "tuesday", "wed": "wednesday", "thu": "thursday",
                            "fri": "friday", "sat": "saturday", "sun": "sunday"]
@@ -34,41 +34,64 @@ struct ScheduleCard: View {
         return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
     }
 
+    /// what they picked: a change that's waiting shows as picked
+    private var shownBed: Bedtime { wait.bedtime ?? bedtime }
+    private var shownSchool: School { wait.school ?? school }
+    /// strict mode and a focus block running: it ends on its own
+    private var focusStuck: Bool { strictLock && focus.active() }
+
+    private func commitBed(_ b: Bedtime) {
+        state.setBedtime(b)
+        wait = state.scheduleWait
+    }
+
+    private func commitSchool(_ s: School) {
+        state.setSchool(s)
+        wait = state.scheduleWait
+    }
+
     private func toggleDay(_ d: String) {
-        var next = school
+        var next = shownSchool
         next.days = next.days.contains(d) ? next.days.filter { $0 != d } : next.days + [d]
-        school = next
+        commitSchool(next)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             /* bedtime */
-            row("bedtime mode", "rilo sleeps, your apps lock till morning.",
-                on: bedtime.on, label: "bedtime mode", locked: lockedBed && bedtime.on) {
-                if lockedBed && bedtime.on { return }
-                bedtime.on.toggle()
+            row("bedtime mode", "your apps lock at night, till morning.",
+                on: shownBed.on, label: "bedtime mode") {
+                var b = shownBed
+                b.on.toggle()
+                commitBed(b)
             }
 
-            if bedtime.on {
-                window(from: $bedtime.from, to: $bedtime.to)
-                    .disabled(lockedBed)
-                    .opacity(lockedBed ? 0.6 : 1)
+            if shownBed.on {
+                window(from: Binding(get: { shownBed.from }, set: { v in var b = shownBed; b.from = v; commitBed(b) }),
+                       to: Binding(get: { shownBed.to }, set: { v in var b = shownBed; b.to = v; commitBed(b) }))
+                if let bad = Self.windowProblem(shownBed.from, shownBed.to, mustEndAfterStart: false) { note(bad) }
+            }
+            if let next = wait.bedtime {
+                waitNote(next.on ? "the new bedtime starts in \(StrictCard.leftText(wait.bedtimeAt))."
+                                 : "bedtime mode turns off in \(StrictCard.leftText(wait.bedtimeAt)).",
+                         which: "bedtime")
             }
 
             divider
 
             /* school */
-            row("school mode", "locks your apps at the times you set.",
-                on: school.on, label: "school mode", locked: lockedSchool && school.on) {
-                if lockedSchool && school.on { return }
-                school.on.toggle()
+            row("school mode", "your apps lock on school days, at the times you set.",
+                on: shownSchool.on, label: "school mode") {
+                var s = shownSchool
+                s.on.toggle()
+                commitSchool(s)
             }
 
-            if school.on {
-                VStack(spacing: 8) {
+            if shownSchool.on {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 5) {
                         ForEach(Addons.SCHOOL_DAYS, id: \.self) { d in
-                            let on = school.days.contains(d)
+                            let on = shownSchool.days.contains(d)
                             Button { toggleDay(d) } label: {
                                 Text((Self.DAY_LABEL[d] ?? "").uppercased())
                                     .font(.fredoka(14, 600))
@@ -82,10 +105,16 @@ struct ScheduleCard: View {
                             .accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }
-                    window(from: $school.from, to: $school.to)
+                    window(from: Binding(get: { shownSchool.from }, set: { v in var s = shownSchool; s.from = v; commitSchool(s) }),
+                           to: Binding(get: { shownSchool.to }, set: { v in var s = shownSchool; s.to = v; commitSchool(s) }))
+                    if shownSchool.days.isEmpty { note("pick at least 1 school day.") }
+                    if let bad = Self.windowProblem(shownSchool.from, shownSchool.to, mustEndAfterStart: true) { note(bad) }
                 }
-                .disabled(lockedSchool)
-                .opacity(lockedSchool ? 0.6 : 1)
+            }
+            if let next = wait.school {
+                waitNote(next.on ? "the new school hours start in \(StrictCard.leftText(wait.schoolAt))."
+                                 : "school mode turns off in \(StrictCard.leftText(wait.schoolAt)).",
+                         which: "school")
             }
 
             divider
@@ -93,15 +122,19 @@ struct ScheduleCard: View {
             /* focus block: the one you start yourself, right now */
             row("focus block",
                 focus.active() ? "on till \(Addons.fmtClock(focus.until)). apps locked." : "lock your apps for a while, starting now.",
-                on: focus.active(), label: "focus block", locked: lockedFocus && focus.active()) {
-                if lockedFocus && focus.active() { return }
+                on: focus.active(), label: "focus block", locked: focusStuck) {
+                if focusStuck { return }
                 focus = focus.active() ? FocusBlock(on: false, until: "") : FocusBlock.starting(45)
+                state.syncScreenTime()
             }
 
             if !focus.active() {
                 HStack(spacing: 5) {
                     ForEach(Self.FOCUS_LENGTHS, id: \.self) { m in
-                        Button { focus = FocusBlock.starting(m) } label: {
+                        Button {
+                            focus = FocusBlock.starting(m)
+                            state.syncScreenTime()
+                        } label: {
                             Text("\(m) min")
                                 .font(.fredoka(14, 600))
                                 .lineLimit(1)
@@ -117,11 +150,9 @@ struct ScheduleCard: View {
                 }
             }
 
-            if (lockedBed && bedtime.on) || (lockedSchool && school.on) || (lockedFocus && focus.active()) {
-                Text("strict mode: you can add locks, not take them off.")
-                    .font(.inter(13, 600))
-                    .foregroundStyle(RC.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
+            if strictLock && (shownBed.on || shownSchool.on || focus.active()) {
+                note(focusStuck ? "strict mode: your focus block ends on its own. more lock time is instant, less waits 24 h."
+                                : "strict mode: more lock time is instant, less waits 24 h.")
             }
 
             if bedtime.on || school.on || focus.active() {
@@ -134,11 +165,46 @@ struct ScheduleCard: View {
         }
         .foregroundStyle(RC.ink)
         .tourTarget(dataTourTarget)
-        /* what was on when strict mode was: those stay put till it's off */
-        .onChange(of: strictLock, initial: true) { _, on in
-            lockedBed = on && bedtime.on
-            lockedSchool = on && school.on
-            lockedFocus = on && focus.active()
+        .onAppear {
+            state.landScheduleWait()
+            wait = state.scheduleWait
+        }
+    }
+
+    /// what's wrong with a window's times, in plain words (nil = fine)
+    static func windowProblem(_ from: String, _ to: String, mustEndAfterStart: Bool) -> String? {
+        if Addons.toMins(from) == Addons.toMins(to) { return "pick two different times." }
+        if mustEndAfterStart && Addons.toMins(to) < Addons.toMins(from) { return "school has to end after it starts." }
+        if Addons.windowLength(from, to) < Addons.MIN_WINDOW_MINS { return "make it at least \(Addons.MIN_WINDOW_MINS) min long." }
+        return nil
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.inter(13, 600))
+            .foregroundStyle(RC.ink2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// strict mode is holding a change back: when it lands, and a way to drop it
+    private func waitNote(_ text: String, which: String) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            note("strict mode: " + text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                state.cancelScheduleWait(which)
+                wait = state.scheduleWait
+            } label: {
+                Text("cancel change")
+                    .font(.fredoka(14, 600))
+                    .lineLimit(1)
+                    .foregroundStyle(RC.ink)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 34)
+                    .background(Capsule().fill(Color.white.opacity(0.9)))
+                    .overlay(Capsule().strokeBorder(RC.line, lineWidth: 2))
+            }
+            .buttonStyle(.tap)
         }
     }
 

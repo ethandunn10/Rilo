@@ -109,7 +109,9 @@ nonisolated enum Addons {
         if let bedtime, bedtime.on, inWindow(nowMins, bedtime.from, bedtime.to) {
             return ScheduleLock(locked: true, kind: "bedtime", until: bedtime.to)
         }
-        if let school, school.on {
+        /* school never crosses midnight (iOS only runs it when it ends after
+           it starts, so the app doesn't lock one that iOS wouldn't) */
+        if let school, school.on, toMins(school.from) < toMins(school.to) {
             /* dayIndex: 0 = monday, to match SCHOOL_DAYS */
             let key = SCHOOL_DAYS.indices.contains(dayIndex) ? SCHOOL_DAYS[dayIndex] : "mon"
             if school.days.contains(key) && inWindow(nowMins, school.from, school.to) {
@@ -120,6 +122,47 @@ nonisolated enum Addons {
             return ScheduleLock(locked: true, kind: "focus", until: focus.until)
         }
         return ScheduleLock()
+    }
+
+    /// how long a window is, in minutes (bedtime may cross midnight)
+    static func windowLength(_ from: String?, _ to: String?) -> Int {
+        let a = toMins(from), b = toMins(to)
+        return a == b ? 0 : (b - a + 24 * 60) % (24 * 60)
+    }
+
+    /// iOS won't run a lock window shorter than this (DeviceActivity)
+    static let MIN_WINDOW_MINS = 15
+
+    /// Strict mode: does this change unlock any minute of any day that the
+    /// old one locked? (Turning it off, a shorter window, one school day
+    /// fewer.) Those wait 24 hours; anything else is instant.
+    static func loosens(bedtime old: Bedtime, _ new: Bedtime) -> Bool {
+        loosens(oldBed: old, newBed: new, oldSchool: nil, newSchool: nil)
+    }
+
+    static func loosens(school old: School, _ new: School) -> Bool {
+        loosens(oldBed: nil, newBed: nil, oldSchool: old, newSchool: new)
+    }
+
+    private static func loosens(oldBed: Bedtime?, newBed: Bedtime?, oldSchool: School?, newSchool: School?) -> Bool {
+        /* the same rules as lockReason, with the times parsed once */
+        func covers(_ b: Bedtime?, _ s: School?) -> (Int, Int) -> Bool {
+            let bOn = b?.on == true, ba = toMins(b?.from), bb = toMins(b?.to)
+            let sa = toMins(s?.from), sb = toMins(s?.to)
+            let sOn = s?.on == true && sa < sb
+            let days = Set(s?.days ?? [])
+            func win(_ m: Int, _ a: Int, _ z: Int) -> Bool {
+                a == z ? false : a < z ? (m >= a && m < z) : (m >= a || m < z)
+            }
+            return { day, m in
+                (bOn && win(m, ba, bb)) || (sOn && days.contains(Addons.SCHOOL_DAYS[day]) && win(m, sa, sb))
+            }
+        }
+        let was = covers(oldBed, oldSchool), now = covers(newBed, newSchool)
+        for day in 0..<7 {
+            for m in 0..<(24 * 60) where was(day, m) && !now(day, m) { return true }
+        }
+        return false
     }
 
     /// monday-first index for a Date

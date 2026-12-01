@@ -62,7 +62,7 @@ extension YouView {
         .rise(0.08, distance: 14, duration: 0.4)
     }
 
-    // MARK: app theme (a Rilo Pro feature; grass is free)
+    // MARK: app theme (grass always; the rest unlock by level: 10, 25, 50, 100)
 
     private var themeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -78,9 +78,10 @@ extension YouView {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3),
                       alignment: .leading, spacing: 10) {
                 ForEach(Themes.all) { t in
-                    let open = t.tier == "free" || state.hasPro
-                    ThemeSwatch(t: t, on: state.theme == t.id) {
-                        if open { state.setThemeTracked(t.id) } else { state.lockedTheme(t.id) }
+                    /* below its level a theme is locked and says the level it needs */
+                    let levelOpen = Themes.levelOpen(t.id, level: state.level)
+                    ThemeSwatch(t: t, on: state.theme == t.id, lockedLevel: levelOpen ? nil : t.level) {
+                        if state.themeOpen(t.id) { state.setThemeTracked(t.id) } else { state.lockedTheme(t.id) }
                     }
                 }
             }
@@ -154,6 +155,8 @@ private struct YouStat: View {
 private struct ThemeSwatch: View {
     let t: ThemeInfo
     let on: Bool
+    /// the level it needs, while it's still locked (nil = open)
+    var lockedLevel: Int? = nil
     let onTap: () -> Void
 
     var body: some View {
@@ -170,9 +173,23 @@ private struct ThemeSwatch: View {
                 .background(on ? DropShadowShape(base: shape, drop: 3).fill(RC.line) : nil)
                 .aspectRatio(1 / 1.25, contentMode: .fit)
                 .frame(maxWidth: .infinity)
+                .saturation(lockedLevel == nil ? 1 : 0.3)
+                .opacity(lockedLevel == nil ? 1 : 0.6)
+                .overlay {
+                    if lockedLevel != nil {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(RC.ink)
+                    }
+                }
                 Text(t.name)
                     .font(.fredoka(12, 600))
                     .foregroundStyle(RC.ink)
+                if let lockedLevel {
+                    Text("level \(lockedLevel)")
+                        .font(.inter(11, 700))
+                        .foregroundStyle(RC.ink3)
+                }
             }
             .overlay(alignment: .topTrailing) {
                 if t.tier == "pro" && FeatureFlags.PAYMENTS {
@@ -188,6 +205,7 @@ private struct ThemeSwatch: View {
         }
         .buttonStyle(.tap)
         .accessibilityLabel("\(t.name) theme\(t.tier == "pro" && FeatureFlags.PAYMENTS ? ", rilo pro" : "")")
+        .accessibilityValue(lockedLevel.map { "locked, unlocks at level \($0)" } ?? "")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

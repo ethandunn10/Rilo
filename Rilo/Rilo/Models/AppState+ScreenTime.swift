@@ -52,7 +52,7 @@ extension AppState {
                                /* bedtime / school mode lock at their times with
                                    ANY rule (iOS runs them as schedules, with
                                    Rilo closed and after a restart) */
-                               blocks: onboarded ? ScreenTimeRules.blockWindows(bedtime: bedtime, school: school) : [],
+                               blocks: onboarded ? ScreenTimeRules.blockWindows(bedtime: bedtime, school: school, focus: focus) : [],
                                bonusOpensLeft: planRule.kind == "opens" ? bonusOpensLeft : 0,
                                dailyBaseMins: planRule.kind == "daily" ? planRule.dailyMins : 0)
     }

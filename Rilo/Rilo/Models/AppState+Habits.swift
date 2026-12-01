@@ -185,20 +185,62 @@ extension AppState {
     func startHabitNow(_ id: String) {
         guard let h = habit(id), !habitDone(id) else { return }
         openHabit(id)
+        /* the first time, Rilo asks to count it for them (the timer screen
+           shows the question); then it's their pick */
+        if habitNeedsConnectAsk(h) { return }
         if !habitCountedByApp(h) { startHabit(id) }
     }
 
+    // MARK: "want rilo to count it?" (once per habit)
+
+    private static func connectKey(_ id: String) -> String { "rilo.habitConnectAsked.\(id)" }
+
+    /// The first start of a habit Rilo could check itself: an app habit
+    /// (pick the app → iOS counts the real minutes) with real Screen Time,
+    /// or a workout/steps habit (Apple Health: coming soon, timer for now).
+    func habitNeedsConnectAsk(_ h: Habit) -> Bool {
+        guard !UserDefaults.standard.bool(forKey: Self.connectKey(h.id)), habitElapsed(h.id) == 0 else { return false }
+        if h.track == "app" { return realScreenTime && !habitCountedByApp(h) }
+        return h.track == "health"
+    }
+
+    /// they answered (picked the app, or "use the timer")
+    func habitConnectAnswered(_ id: String) {
+        UserDefaults.standard.set(true, forKey: Self.connectKey(id))
+        track("habits", "connect asked")
+    }
+
     func startHabit(_ id: String, now: Double = JS.nowMs) {
-        guard habit(id) != nil, !habitDone(id), !habitRunning(id) else { return }
+        guard let h = habit(id), !habitDone(id), !habitRunning(id) else { return }
+        /* one habit timer at a time: any other one pauses (keeps its time) */
+        for other in habits.list where other.id != id && habitRunning(other.id) { pauseHabit(other.id, now: now) }
+        /* a blocked app open right now (an open or an emergency pass) locks
+           again: no doing a habit with tiktok still unlocked, and no time
+           given back (RILO_RULES §9) */
+        if let s = runningSession(now: now), let app = s.app {
+            let used = max(0, min(s.cap, (now - s.startedAt) / 60_000))
+            holdSessionScreen = true
+            finishSession(app, minutesUsed: used, goHome: false)
+            holdSessionScreen = false
+            habitRelockNote = "\(Apps.name(app)) is locked again while you \(h.name)."
+            track("habits", "start relocked \(app)")
+        }
         editHabitDay {
             $0.startedAt[id] = now
             $0.resetIds.removeAll { $0 == id }
         }
-        track("habits", "start \(habit(id)?.name ?? "")")
+        track("habits", "start \(h.name)")
+    }
+
+    /// "start" or "continue": a habit that's already going (running or
+    /// paused with time on it) always says continue (RILO_RULES §9)
+    func habitStartWord(_ id: String) -> String {
+        habitRunning(id) || habitElapsed(id) > 0 ? "continue" : "start"
     }
 
     func pauseHabit(_ id: String, now: Double = JS.nowMs) {
         guard habitRunning(id) else { return }
+        habitRelockNote = nil
         let total = habitElapsed(id, now: now)
         editHabitDay {
             $0.banked[id] = total
@@ -222,6 +264,7 @@ extension AppState {
     @discardableResult
     func completeHabit(_ h: Habit) -> Double {
         guard !habitDone(h.id) else { return 0 }
+        habitRelockNote = nil
         let kind = planRule.kind
         editHabitDay {
             $0.done.append(h.id)
@@ -303,6 +346,7 @@ extension AppState {
     /// they picked the habit's app (Apple's picker): iOS starts counting
     func habitAppPicked(_ id: String) {
         track("habits", "app picked")
+        habitConnectAnswered(id)
         /* same ids + minutes as before, so force iOS to restart counting
            with the NEW app (watchHabits skips an unchanged list) */
         screenTimeService.watchHabits([])

@@ -315,6 +315,30 @@ extension RiloTokens {
         return String(parts[2])
     }
 
+    /// "HH:MM" a block window's lock lifts (its id ends in "HHMM"), nil
+    /// for a window registered before ids carried it
+    nonisolated static func blockUntil(_ activity: DeviceActivityName) -> String? {
+        guard blockKind(activity) != nil, let last = activity.rawValue.split(separator: ".").last,
+              last.count == 4, last.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return "\(last.prefix(2)):\(last.suffix(2))"
+    }
+
+    /// the evening half of a bedtime that crosses midnight: its end isn't
+    /// the end of bedtime (the morning half starts at 12:00am)
+    nonisolated static func blockContinues(_ activity: DeviceActivityName) -> Bool {
+        blockKind(activity) == "bedtime" && activity.rawValue.split(separator: ".").contains("pm")
+    }
+
+    /// a focus block's window repeats weekly in iOS, but the block happens
+    /// once: true only on its own day ("rilo.block.focus.focus.<yyyyMMdd>.…")
+    nonisolated static func blockIsToday(_ activity: DeviceActivityName, now: Date = Date()) -> Bool {
+        guard blockKind(activity) == "focus" else { return true }
+        let parts = activity.rawValue.split(separator: ".")
+        guard parts.count >= 5 else { return false }
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: now)
+        return String(parts[4]) == String(format: "%04d%02d%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
     /// the app key behind a session event ("rilo.timeup.<key>" /
     /// "rilo.half.<key>"), and which one it is
     nonisolated static func sessionEvent(_ event: DeviceActivityEvent.Name) -> (kind: String, key: String)? {

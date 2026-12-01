@@ -61,11 +61,15 @@ struct BreakView: View {
                 PillButton(title: locked ? "i still need it" : "start my break", height: 56) {
                     state.checkIn(state.currentApp, via: "break")
                 }
+                /* saying no is a win: xp for the first few a day (winXp),
+                   and the label only promises it while it still pays */
+                let pays = state.winXpLeft
                 Button {
                     state.saidNo()
+                    state.neverMindWin()
                     state.go(.home, dir: .back)
                 } label: {
-                    Text("actually, never mind")
+                    Text(pays ? "actually, never mind · +\(AppState.NEVER_MIND_XP) xp" : "actually, never mind")
                         .font(.fredoka(16, 600))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)

@@ -316,7 +316,7 @@ struct TalkView: View {
             /* what to ask next: follow-ups about the NEW thing they said,
                else the rest of the current ones, else "what else?" */
             if asked.saveAs == nil, let h = hobbies.first {
-                pending = ChatQuestions.chain(h)
+                pending = ChatQuestions.unasked(h, known: state.about.facts + state.about.forgotten)
                 lead = "nice, \(h)."
             } else if asked.saveAs == nil, let g = goals.first {
                 pending = [ChatQuestions.forGoal(g)]

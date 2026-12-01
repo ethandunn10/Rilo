@@ -47,6 +47,12 @@ final class AppState {
     }
     var chosenRilo: String { didSet { scheduleSave() } }
     var theme: String { didSet { scheduleSave() } }
+    /// the theme on screen: theirs if their level has reached it, else
+    /// grass (a theme picked before themes unlocked by level stays saved,
+    /// and comes back when they reach its level; DEBUG -theme seeds win)
+    var shownTheme: String {
+        Themes.levelOpen(theme, level: level) || DemoSeed.arg("-theme") != nil ? theme : Themes.defaultId
+    }
     var opens: OpenCounts { didSet { scheduleSave() } }
     var stats: Stats { didSet { scheduleSave() } }
 
@@ -109,6 +115,9 @@ final class AppState {
     var habitOpen: String? = nil
     /// the last habit just got done: Home / the timer celebrate once
     var habitsJustUnlocked = false
+    /// starting a habit relocked an app that was open ("instagram is locked
+    /// again while you film a video."); the timer screen says it once
+    var habitRelockNote: String? = nil
     /// today's reminders from the Reminders app (read-only, not saved)
     var remindersToday: [TodayItem] = []
     /// the reason they gave on the check-in, for this session

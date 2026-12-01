@@ -25,7 +25,7 @@ struct ContentView: View {
             #endif
         }
         .environment(state)
-        .environment(\.riloTheme, Themes.info(foundation.theme ?? state.theme))
+        .environment(\.riloTheme, Themes.info(foundation.theme ?? state.shownTheme))
         /* Pro follows the App Store entitlement (StoreKit only; the demo
            service never answers, so seeds keep their own isPro) */
         .onChange(of: ProStore.shared.entitled, initial: true) { _, pro in

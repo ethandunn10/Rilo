@@ -52,6 +52,15 @@ folders, tryrilo.vercel.app) is retired: never work on it.
 - Long hands-off runs: build → test → review every button and line → fix →
   repeat, then a short report.
 
+## Really test and review (Ethan, Nov 30)
+Don't only do the literal list. When a job touches the app, actually look
+over it: walk every screen in the area, every button (does it do what it
+says?), every line of text (does it make sense?), every number (is it real
+data, right unit?). Use reviewer subagents (code-only) to read every screen,
+and run the app in the one simulator to check the flows that changed. Data
+must be real: what Rilo shows and learns must come from what the user did.
+Test one thing at a time, and keep disk low (below).
+
 ## Use as little disk as possible (Ethan, Nov 30)
 The Mac has limited space; one review loop once used ~22 GB. So:
 - ONE build folder: `Rilo/DerivedData/main`. Every build uses `-derivedDataPath Rilo/DerivedData/main`. Never make another one (no per-agent or per-test folders).

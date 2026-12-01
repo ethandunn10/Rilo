@@ -83,7 +83,7 @@ struct HabitsHomeCard: View {
                     Haptics.success()
                 }
             } else if !done {
-                small(state.habitRunning(h.id) ? "open" : state.habitElapsed(h.id) > 0 ? "keep going" : "start", filled: false) {
+                small(state.habitStartWord(h.id), filled: false) {
                     state.startHabitNow(h.id)
                 }
             }

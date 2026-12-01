@@ -721,9 +721,50 @@ enum FlowCheck {
         at("heading home with a skin waiting → level up first", .levelup)
         state.levelUpLater(); await settle()
         ok("later → home, skin not worn", state.screen == .home && state.pendingSkin == nil)
+        /* themes unlock by level: grass 1, bamboo 10, sakura 25, sunset 50, snow 100 */
+        ok("theme levels: grass 1, bamboo 10, sakura 25, sunset 50, snow 100",
+           Themes.all.map(\.level) == [1, 10, 25, 50, 100] && Themes.all.map(\.id) == ["grass", "bamboo", "sakura", "sunset", "snow"])
+        ok("theme levels are reachable (levels go to 100)", Levels.MAX_LEVEL >= 100 && Levels.levelFor(Levels.LEVEL_XP[99]) == 100)
+        let lv0 = state.level, xpLv0 = state.xp
+        state.theme = "grass"
+        if !Levels.UNLOCK_ALL {
+            state.level = 9
+            state.setThemeTracked("bamboo"); await settle()
+            ok("level 9: bamboo is locked and can't be picked", state.theme == "grass" && !state.themeOpen("bamboo"))
+            state.level = 10
+            state.setThemeTracked("bamboo")
+            ok("level 10: bamboo opens", state.theme == "bamboo" && !state.themeOpen("sakura"))
+            state.level = 24
+            state.setThemeTracked("sakura"); await settle()
+            ok("level 24: sakura still locked", state.theme == "bamboo")
+        }
+        state.level = 25
         state.setThemeTracked("sakura")
-        ok("theme sakura", state.theme == "sakura")
+        ok("theme sakura at level 25", state.theme == "sakura")
         state.setThemeTracked("grass")
+        state.level = lv0; state.xp = xpLv0
+
+        /* xp feedback: every real xp gain shows "+N xp", nothing past the cap */
+        let toastKey = XpToast.shared.key
+        state.awardXp(10)
+        ok("xp gained → \"+10 xp\" toast", XpToast.shared.key == toastKey + 1 && XpToast.shared.lastAmount == 10
+           && XpToast.shared.text?.hasPrefix("+10 xp") == true, XpToast.shared.text ?? "none")
+        let atCap = XpToast.shared.key
+        UserDefaults.standard.set(state.dateKey, forKey: "rilo.neverMind.date")
+        UserDefaults.standard.set(AppState.NEVER_MIND_XP_PER_DAY, forKey: "rilo.neverMind.count")
+        let capXp = state.xp
+        state.neverMindWin()
+        ok("past today's few wins: no xp and no toast (nothing promised)",
+           state.xp == capXp && XpToast.shared.key == atCap && !state.winXpLeft)
+        UserDefaults.standard.removeObject(forKey: "rilo.neverMind.count")
+        state.xp = 3990; state.level = 9
+        state.awardXp(15)
+        ok("xp into level 10 says the level and the theme it opened",
+           XpToast.shared.text == "+15 xp · level 10 · bamboo theme unlocked", XpToast.shared.text ?? "none")
+        state.awardXp(-5)
+        ok("losing xp never shows a \"+\" toast", XpToast.shared.lastAmount == 15)
+        XpToast.shared.clear()
+        state.level = lv0; state.xp = xpLv0; state.pendingSkin = nil
         state.go(.progress); await settle()
         state.go(.sharecard); await settle()
         at("progress → share card", .sharecard)
@@ -1198,8 +1239,8 @@ enum FlowCheck {
         for kind in ["opens", "daily"] {
             state.applyPlanRule(kind)
             let w = state.screenTimeRules.blocks
-            ok("\(kind) rule: bedtime + school windows go to iOS", w.contains { $0.id == "bedtime.pm" && $0.from == 22 * 60 }
-               && w.contains { $0.id == "bedtime.am" && $0.to == 7 * 60 }
+            ok("\(kind) rule: bedtime + school windows go to iOS", w.contains { $0.id == "bedtime.pm.0700" && $0.from == 22 * 60 }
+               && w.contains { $0.id == "bedtime.am.0700" && $0.to == 7 * 60 }
                && w.filter { $0.kind == "school" }.count == 5 && w.filter { $0.kind == "school" }.allSatisfy { $0.weekday != nil })
         }
         ok("bedtime at 11pm locks (bedtime), 3pm doesn't", Addons.lockReason(bedtime: state.bedtime, school: nil, focus: nil,
@@ -1279,8 +1320,34 @@ enum FlowCheck {
         ok("used today takes iOS's measured minutes in real mode only",
            state.realScreenTime ? state.usedTotalToday >= 45 : true)
         RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey); RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
-        ok("week bar labels are real weekdays (today is the last bar)",
-           ProgressWeekCard.dayIndex(6) == Addons.dayIndexOf(Date()))
+        /* Progress ▸ this week: sunday → saturday by real dates */
+        do {
+            var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+            /* monday nov 30 2026, noon */
+            let mon = cal.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12)) ?? Date()
+            let none = AppState.weekSlots(history: [], today: mon)
+            ok("week runs sunday → saturday, monday nov 30 in the monday slot",
+               none.count == 7 && none[0].key == "2026-11-29" && none[6].key == "2026-12-05"
+               && none[1].isToday && none.filter(\.isToday).count == 1, "\(none.map(\.key))")
+            ok("week: before the first day is blank (not there yet), days to come too",
+               none[0].beforeStart && none[0].log == nil && none[2...].allSatisfy { $0.future && $0.log == nil })
+            let hist = [HistoryDay(date: "2026-11-29", used: 30, goal: 60, hit: true),
+                        HistoryDay(date: "2026-11-30", used: 90, goal: 60, hit: false)]
+            let wk = AppState.weekSlots(history: hist, today: mon)
+            ok("week: a finished day keeps its own result; today stays open (outline)",
+               wk[0].log?.hit == true && wk[1].isToday && wk[1].log == nil)
+            /* thursday dec 3: sunday good, monday over, tuesday skipped */
+            let thu = cal.date(byAdding: .day, value: 3, to: mon) ?? mon
+            let wk2 = AppState.weekSlots(history: hist, today: thu)
+            ok("week: green only if hit, over stays over, a skipped day is blank",
+               wk2[0].log?.hit == true && wk2[1].log?.hit == false && wk2[2].log == nil && !wk2[2].beforeStart
+               && wk2[4].isToday && wk2[4].log == nil)
+            /* sunday: a new week, last week's days aren't in it */
+            let sun = cal.date(byAdding: .day, value: 6, to: mon) ?? mon
+            let wk3 = AppState.weekSlots(history: hist, today: sun)
+            ok("week: on sunday today is the first slot and last week is gone",
+               wk3[0].isToday && wk3.allSatisfy { $0.log == nil } && wk3[0].key == "2026-12-06")
+        }
 
         /* round 7: the Plan tab shows only real things */
         lines.append("— plan tab")
@@ -1435,6 +1502,58 @@ enum FlowCheck {
         ok("a model add at a time they didn't say is dropped",
            PlanTell.check(PlanEdit(reply: "ok", add: [PlanItem(title: "homework", start: "19:00")]),
                           items: state.todayItems, text: "can you put homework in at 8") == .say(PlanTell.DIDNT_GET))
+        /* times with no colon (Ethan, Nov 30): "1030" reads like "10:30" */
+        let colonItems = [TodayItem(id: "c1", title: "practice", start: "17:00", end: nil, source: .mine)]
+        let atColon = PlanTell.understand("move practice to 10:30", items: colonItems, nowMins: 15 * 60)
+        ok("tell rilo: '1030', '10 30', '10.30' read exactly like '10:30'",
+           atColon != nil && ["move practice to 1030", "move practice to 10 30", "move practice to 10.30"].allSatisfy {
+               PlanTell.understand($0, items: colonItems, nowMins: 15 * 60) == atColon }, "\(String(describing: atColon))")
+        ok("tell rilo: '930' = 9:30, '1030pm' = 10:30pm, '7pm', '7' and 'noon' still work",
+           PlanTell.times(in: "move it to 930") == [570, 1290] && PlanTell.times(in: PlanTell.normalize("move it to 1030pm")) == [1350]
+           && PlanTell.times(in: "7pm") == [1140] && PlanTell.times(in: "7") == [420, 1140] && PlanTell.times(in: "noon") == [720])
+        ok("tell rilo: a number that isn't a time stays a number ('100 pushups', 'math 101')",
+           PlanTell.normalize("add 100 pushups at 7") == "add 100 pushups at 7"
+           && PlanTell.normalize("move math 101 to 7") == "move math 101 to 7")
+        seedTell()
+        r = await tell("move practice to 1030pm")
+        ok("'move practice to 1030pm' → practice at 10:30pm", item("practice")?.start == "22:30", r.1)
+        seedTell()
+        r = await tell("add gym 1030-1130am")
+        ok("'add gym 1030-1130am' → 10:30am till 11:30am", r.1 == "added gym at 10:30am till 11:30am.", r.1)
+        seedTell()
+        r = await tell("add guitar 5-6")
+        ok("'add guitar 5-6' still → 5:00pm till 6:00pm", r.1 == "added guitar at 5:00pm till 6:00pm.", r.1)
+        /* typos (Ethan, Nov 30): misspelled items and command words */
+        seedTell()
+        r = await tell("mvoe practce to 7")
+        ok("typos: 'mvoe practce to 7' → practice at 7:00pm, nothing else moves",
+           item("practice")?.start == "19:00" && item("basketball")?.start == "13:30" && item("aligners")?.start == "21:00", r.1)
+        seedTell()
+        r = await tell("delte aligners")
+        ok("typos: 'delte aligners' → change aligners deleted, the rest stay",
+           item("aligners") == nil && state.planItems.count == 2 && r.1 == "deleted change aligners.", r.1)
+        seedTell()
+        r = await tell("add gitar 5-6")
+        ok("typos: 'add gitar 5-6' → a new item, called what they wrote",
+           item("gitar")?.start == "17:00" && r.1 == "added gitar at 5:00pm till 6:00pm.", r.1)
+        ok("typos: 'syncc my calender' / 'chekc my calandar' are a sync, 'mvoe practce to 7' isn't",
+           PlanTell.isSync("syncc my calender") && PlanTell.isSync("chekc my calandar") && !PlanTell.isSync("mvoe practce to 7"))
+        seedTell()
+        r = await tell("mvoe piano to 5")
+        ok("typos: a guess that names nothing → 'couldn't find', nothing moves",
+           { if case .say(let s) = r.0 { return s.contains("couldn't find") } ; return false }() && item("practice")?.start == "17:00")
+        state.planItems = [PlanItem(title: "walk dog", start: "16:00", date: d), PlanItem(title: "wash dog", start: "18:00", date: d)]
+        r = await tell("delete wask dog")
+        ok("typos: could be two items ('wask' = walk or wash) → 'which one?', nothing deleted",
+           { if case .choose(let q, let list) = r.0 { return q == "which one?" && list.count == 2 } ; return false }()
+           && state.planItems.count == 2, "\(r.0)")
+        r = await tell("delete wash dog")
+        ok("…spelled right → that one ('wash dog', not 'walk dog')", state.planItems.map(\.title) == ["walk dog"], r.1)
+        /* the list's icon and the X in the bar */
+        ok("plan list: the same calendar icon on every row, the label says where it's from",
+           [TodayItem.Source.mine, .calendar, .reminder].allSatisfy { PlanView.icon($0) == "calendar" }
+           && PlanView.sourceName(.mine) == "your item" && PlanView.sourceName(.calendar) == "from your calendar")
+        ok("tell rilo: the X shows only when there's text to erase", PlanView.showsClear("move practice") && !PlanView.showsClear(""))
         state.calendar = calTell
         /* calendar events and reminders really move too (or Rilo says why not) */
         if let demo = state.calendarService as? DemoCalendarService {
@@ -1740,16 +1859,24 @@ enum FlowCheck {
         ok("they said basketball: only basketball ideas, no general sports ones",
            !hoops.isEmpty && hoops.allSatisfy { $0.detail == "basketball" }, "\(hoops.map(\.text).prefix(3))")
         SuggestFeedback.lastShown = nil
-        /* "how rilo's suggestions went" keeps the 5 newest; an older 👎
-           leaves the list (and storage) but still stays away its week */
+        /* rilo remembers the 30 newest (5 shown, the rest under "see all");
+           an older 👎 leaves storage but still stays away its week */
         let keptScores = SuggestFeedback.scores, keptSkips = SuggestFeedback.skippedAt
         SuggestFeedback.scores = [:]
-        let eight = (1...8).map { "keep-test \($0)" }
-        for (i, t) in eight.enumerated() { SuggestFeedback.record(t, done: i != 0); try? await Task.sleep(for: .milliseconds(3)) }
-        ok("suggestions list keeps only the last 5 (in storage too)",
-           SuggestFeedback.scores.count == 5 && Set(SuggestFeedback.scores.keys) == Set(eight.suffix(5))
-           && SuggestFeedback.recent(SuggestFeedback.scores).first?.key == eight.last)
-        ok("a dropped 👎 still hides for 7 days", SuggestFeedback.hiddenUntilLater(eight[0], now: JS.nowMs + 86_400_000))
+        let many = (1...(SuggestFeedback.STORE + 3)).map { "keep-test \($0)" }
+        for (i, t) in many.enumerated() { SuggestFeedback.record(t, done: i != 0); try? await Task.sleep(for: .milliseconds(3)) }
+        ok("suggestions: the 30 newest are remembered (in storage too), newest first",
+           SuggestFeedback.scores.count == SuggestFeedback.STORE && Set(SuggestFeedback.scores.keys) == Set(many.suffix(SuggestFeedback.STORE))
+           && SuggestFeedback.recent(SuggestFeedback.scores).first?.key == many.last)
+        ok("suggestions: a 👍 from 8 answers ago still ranks higher (it used to be dropped after 5)",
+           SuggestFeedback.score(many[many.count - 9]) > 0)
+        ok("a dropped 👎 still hides for 7 days", SuggestFeedback.hiddenUntilLater(many[0], now: JS.nowMs + 86_400_000))
+        /* saved in UserDefaults: what a relaunch reads back */
+        let rawScores = UserDefaults.standard.data(forKey: "rilo.suggestScores")
+        ok("suggestions: 👍 / 👎 survive a restart (saved on the phone)",
+           rawScores.flatMap { try? JSONDecoder().decode([String: SuggestFeedback.Score].self, from: $0) } == SuggestFeedback.scores)
+        SuggestFeedback.forget(many.last!)
+        ok("suggestions: ✕ forgets one (list + ranking)", SuggestFeedback.scores[many.last!] == nil && SuggestFeedback.score(many.last!) == 0)
         SuggestFeedback.scores = keptScores
         SuggestFeedback.skippedAt = keptSkips
         /* the 🌙 check-in that learns */
@@ -1839,6 +1966,8 @@ enum FlowCheck {
         state.about = keepAbout
         UserDefaults.standard.removeObject(forKey: "rilo.dailyQ")
         /* patterns: 3 "bored" unlocks after school → a pattern from 2pm */
+        let heldFrom = UserDefaults.standard.object(forKey: AppState.PATTERNS_FROM_KEY)
+        UserDefaults.standard.removeObject(forKey: AppState.PATTERNS_FROM_KEY)
         let saved = state.checkins
         let cal = Calendar.current
         state.checkins = (0..<3).map { i in
@@ -1854,7 +1983,108 @@ enum FlowCheck {
         let noon = cal.date(bySettingHour: 12, minute: 30, second: 0, of: Date()) ?? Date()
         let evening = cal.date(bySettingHour: 19, minute: 0, second: 0, of: Date()) ?? Date()
         ok("pattern shows on Home before 2pm, not after", state.patternDue(now: noon) != nil && state.patternDue(now: evening) == nil)
+        /* what rilo knows ▸ patterns: real unlocks only, honest when there aren't enough */
+        lines.append("— patterns + learning")
+        ok("patterns: 3 unlocks isn't enough (the page says rilo needs a few days)", state.patterns.isEmpty)
+        func unlockAt(_ daysAgo: Int, _ h: Int, _ m: Int, app: String, reason: String, why: String = "",
+                      gone: Double? = nil, over: Bool? = nil) -> Checkin {
+            let d = cal.date(bySettingHour: h, minute: m, second: 0, of: Date().addingTimeInterval(-86_400 * Double(daysAgo))) ?? Date()
+            var c = Checkin(app: app, reason: reason, why: why, promised: 10, length: "full", cost: 1,
+                            at: d.timeIntervalSince1970 * 1000, date: "d\(daysAgo)")
+            c.gone = gone; c.over = over
+            return c
+        }
+        state.checkins = [
+            unlockAt(1, 21, 5, app: "tiktok", reason: "bored", gone: 12, over: true),
+            unlockAt(1, 22, 30, app: "tiktok", reason: "bored", gone: 8, over: false),
+            unlockAt(2, 21, 40, app: "tiktok", reason: "bored", gone: 10, over: false),
+            unlockAt(3, 22, 10, app: "youtube", reason: "custom", why: "homework video"),
+            unlockAt(3, 7, 0, app: "youtube", reason: "need"),
+            unlockAt(20, 21, 0, app: "youtube", reason: "need"),
+        ]
+        let pl = state.patterns.map(\.text)
+        ok("patterns: when they unlock most, with a unit ('9–11pm (4 of 5 unlocks)')",
+           pl.contains("you unlock your apps most 9–11pm (4 of 5 unlocks)"), "\(pl)")
+        ok("patterns: their top reason, in their words", pl.contains("your top reason: bored (3 of 5 unlocks)"), "\(pl)")
+        ok("patterns: the app they unlock most", state.patterns.contains { $0.app == "tiktok" && $0.text == "(3 of 5 unlocks)" })
+        ok("patterns: how long an open lasts + how often it ran over",
+           pl.contains("an open lasts about 10 min") && pl.contains("you stayed past your time on 1 of 3 opens"), "\(pl)")
+        ok("patterns: older than 14 days don't count", !pl.contains { $0.contains("of 6 unlocks") })
+        ok("patterns: a typed reason stays theirs",
+           AppState.reasonWords(state.checkins[3]) == "homework video" && AppState.reasonWords(state.checkins[4]) == "need it")
+        ok("patterns: hours read right", AppState.hourSpan(21) == "9–11pm" && AppState.hourSpan(11) == "11am–1pm"
+           && AppState.hourSpan(22) == "10pm–12am" && AppState.hourSpan(0) == "12–2am")
+        state.saveNow()
+        ok("patterns: the unlocks they come from survive a restart",
+           Storage.loadState().checkins.count == state.checkins.count)
+        state.restartPatterns()
+        ok("patterns: 'start patterns over' clears them (unlocks stay for progress)",
+           state.patterns.isEmpty && state.checkins.count == 6)
+        UserDefaults.standard.removeObject(forKey: AppState.PATTERNS_FROM_KEY)
+        if let heldFrom { UserDefaults.standard.set(heldFrom, forKey: AppState.PATTERNS_FROM_KEY) }
+        /* when they said they scroll, in their words → the scroll times */
+        let keepAbout2 = state.about
+        var sw = state.about
+        sw.scrollWhen = nil; sw.answeredQs = []; sw.facts = []; sw.forgotten = []
+        state.about = sw
+        state.saveCheckInAnswer("mostly before bed", save: .scroll, qid: "c-when")
+        ok("check-in: 'before bed' → bedtime (shown + editable in patterns)", state.about.scrollWhen == ["bedtime"])
+        state.saveCheckInAnswer("at night mostly", save: .scroll, qid: nil)
+        ok("check-in: 'at night' isn't guessed: kept in their words", state.about.facts.contains("scrolls most: at night mostly"))
+        state.saveNow()
+        ok("scroll times survive a restart", Storage.loadState().about.scrollWhen == ["bedtime"])
+        /* never the same question twice, in other words */
+        var asked = state.about
+        asked.facts = ["picks up the phone when: bored"]
+        asked.answeredQs = []
+        var walked: [String] = []
+        while let q = CheckInBank.next(about: asked, avoidTopic: nil) { walked.append(q.id); asked.answeredQs.append(q.id) }
+        ok("check-in: a fact already told (chat / a follow-up) isn't asked again", !walked.contains("c-why"))
+        ok("check-in: the 'then?' follow-up is skipped once it's known",
+           CheckInBank.topicFollowUp(CheckInBank.ALL.first { $0.id == "c-when" }!).map { CheckInBank.known($0.save, asked) } == true)
+        var deleted = state.about
+        deleted.facts = []; deleted.forgotten = ["grade: 8th"]; deleted.answeredQs = []
+        var walked2: [String] = []
+        while let q = CheckInBank.next(about: deleted, avoidTopic: nil) { walked2.append(q.id); deleted.answeredQs.append(q.id) }
+        ok("check-in: a deleted answer is never asked again", !walked2.contains("s-grade"))
+        var onboarded = state.about
+        onboarded.tiles = ["sports"]; onboarded.details = ["sports": ["soccer"]]; onboarded.answeredQs = []
+        onboarded.facts = ["soccer: on a team"]
+        let firstQ = CheckInBank.next(about: onboarded, avoidTopic: nil)
+        ok("check-in: onboarding's hobbies + chat's 'on a team' aren't asked again",
+           firstQ?.id != "h-free" && CheckInBank.answeredElsewhere(CheckInBank.ALL.first { $0.id == "p-team" }!, onboarded)
+           && CheckInBank.answeredElsewhere(CheckInBank.ALL.first { $0.id == "p-move" }!, onboarded))
+        ok("check-in: no question assumes ('as a kid', 'your favorite')",
+           !CheckInBank.ALL.contains { JS.test("as a kid|your favorite|your best friend", $0.text) })
+        ok("check-in: every question is ONE question (one ?, at the end)",
+           CheckInBank.ALL.allSatisfy { $0.text.hasSuffix("?") && $0.text.filter { $0 == "?" }.count == 1 })
+        ok("chat: a question already answered isn't asked again",
+           ChatQuestions.unasked("soccer", known: ["soccer: on a team"]).first?.text == "what position do you play?"
+           && ChatQuestions.unasked("soccer", known: []).count == ChatQuestions.chain("soccer").count)
+        ok("chat: music questions read right ('playing guitar', never 'doing singing')",
+           ChatQuestions.chain("guitar")[0].text == "how long have you been playing guitar?"
+           && ChatQuestions.chain("singing")[0].text == "how long have you been singing?"
+           && ChatQuestions.chain("painting")[0].text.contains("paint on"))
+        /* rilo asks one good question while he knows little */
+        var little = About(on: [:], migrated: true)
+        state.about = little
+        ok("knows little → 'rilo wants to know' asks one unanswered question",
+           state.knowsLittle && state.learnQuestion?.id == "h-free")
+        state.saveCheckInAnswer("basketball", save: .hobbies, qid: "h-free")
+        ok("…its answer is saved and it moves on", state.about.tiles.contains("sports") && state.learnQuestion?.id != "h-free")
+        little.tiles = ["sports", "music"]; little.details = ["sports": ["basketball"], "music": ["guitar"]]
+        little.whys = ["sleep more"]; little.facts = ["grade: 8th", "hardest class: math"]
+        state.about = little
+        ok("knows enough → no extra question", !state.knowsLittle && state.learnQuestion == nil)
+        /* name, editable from what rilo knows */
+        let name0 = state.name
+        state.name = "Sam"
+        state.saveNow()
+        ok("name: changed in what rilo knows, survives a restart", Storage.loadState().name == "Sam")
+        state.name = name0
+        state.about = keepAbout2
         state.checkins = saved
+        state.saveNow()
         SuggestFeedback.clearAll()
 
         /* round 6: a running open doesn't trap them */
@@ -2137,11 +2367,129 @@ enum FlowCheck {
         state.beginAppSession(Session(app: "tiktok", cap: 7.5, carried: 0, charged: 0, kind: "pass", minutes: 15))
         ok("…an emergency pass on a blocked app does, and rilo says so",
            !state.habitRunning("tm2") && state.habitResetLine == "you left to scroll, so practice piano starts over.")
+        /* Ethan's bug, Nov 30: restarting the habit left instagram open */
+        ok("…and it says 'continue', not 'start', once it has time on it",
+           state.habitStartWord("tm2") == "start")
+        state.startHabit("tm2")
+        ok("starting a habit relocks the app that's open (no open given back) and says so",
+           state.runningSession() == nil && state.habitRunning("tm2")
+           && state.habitRelockNote == "tiktok is locked again while you practice piano.", state.habitRelockNote ?? "nil")
+        ok("a running habit says 'continue'", state.habitStartWord("tm2") == "continue")
+        let tm3 = Habit(id: "tm3", name: "go outside", mins: 20)
+        state.habits.list.append(tm3)
+        state.startHabit("tm3")
+        ok("only one habit timer at a time: starting another pauses the first (keeps its time)",
+           state.habitRunning("tm3") && !state.habitRunning("tm2") && state.habitStartWord("tm2") == "continue")
+        state.habitRelockNote = nil
         state.holdSessionScreen = false
         state.session = s0h
         state.habits = hab0; state.planRule = rule0h; state.strict = strict0h
         state.bedtime = bed0h; state.school = school0h; state.focus = focus0h; state.day.bonusOpens = 0
         state.goTo(screenH, dir: .back); await settle()
+
+        // MARK: bedtime / school / focus
+        lines.append("— bedtime, school, focus")
+        let bed0m = state.bedtime, school0m = state.school, focus0m = state.focus, strict0m = state.strict
+        let clock0m = state.demoClock, rule0m = state.planRule
+        state.cancelScheduleWait("bedtime"); state.cancelScheduleWait("school")
+        state.strict = StrictState()
+        state.focus = FocusBlock()
+        let bed = Bedtime(on: true, from: "22:00", to: "07:00")
+        let sch = School(on: true, days: ["mon", "tue", "wed", "thu", "fri"], from: "08:00", to: "15:00")
+        /* window active → locked, with the right kind and until */
+        let at2330 = Addons.lockReason(bedtime: bed, school: sch, focus: nil, nowMins: 23 * 60 + 30, dayIndex: 2)
+        let at0630 = Addons.lockReason(bedtime: bed, school: sch, focus: nil, nowMins: 6 * 60 + 30, dayIndex: 3)
+        ok("bedtime 11:30pm → locked: bedtime till 7:00am", at2330.locked && at2330.kind == "bedtime" && at2330.until == "07:00")
+        ok("bedtime 6:30am (after midnight) → still bedtime till 7:00am", at0630.kind == "bedtime" && at0630.until == "07:00")
+        ok("7:00am → bedtime's over", !Addons.lockReason(bedtime: bed, school: nil, focus: nil, nowMins: 7 * 60, dayIndex: 3).locked)
+        let tue10 = Addons.lockReason(bedtime: bed, school: sch, focus: nil, nowMins: 10 * 60, dayIndex: 1)
+        ok("school tuesday 10am → locked: school till 3:00pm", tue10.kind == "school" && tue10.until == "15:00")
+        ok("school saturday + sunday 10am → not locked", !Addons.lockReason(bedtime: bed, school: sch, focus: nil, nowMins: 600, dayIndex: 5).locked
+           && !Addons.lockReason(bedtime: bed, school: sch, focus: nil, nowMins: 600, dayIndex: 6).locked)
+        ok("school that ends before it starts never locks",
+           !Addons.lockReason(bedtime: nil, school: School(on: true, from: "15:00", to: "08:00"), focus: nil, nowMins: 20 * 60, dayIndex: 0).locked)
+        /* in the app: lockOf, the shield's rules, Home */
+        state.bedtime = bed; state.school = School(on: false)
+        state.demoClock = "23:00"
+        if let app = state.tracked.first(where: { state.settingOf($0).mode != .always && state.settingOf($0).mode != .blocked }) {
+            let l = state.lockOf(app)
+            ok("bedtime on at 11pm: \(app) locked (bedtime till 7:00am), passable",
+               l.locked && l.kind == "bedtime" && l.until == "07:00" && l.passable, "\(l)")
+            ok("…the shield's rules say bedtime till 07:00", state.screenTimeRules.scheduleKind == "bedtime"
+               && state.screenTimeRules.scheduleUntil == "07:00" && state.screenTimeRules.apps[app]?.lockKind == "bedtime")
+            ok("…home says locked till 7:00am", state.homeStatus(app) == "locked till 7:00am", state.homeStatus(app))
+            ok("…the pass at bedtime says go to sleep", AppState.passMood(0, bedtime: true).line.contains("go to sleep"))
+        } else {
+            ok("an app to lock", false)
+        }
+        state.demoClock = "12:00"
+        ok("noon: no bedtime lock", !state.schedule.locked)
+        /* with Rilo closed: the windows iOS runs */
+        let w1 = ScreenTimeRules.blockWindows(bedtime: bed, school: sch)
+        ok("bedtime across midnight is split: 10:00pm-11:59pm + 12:00am-7:00am",
+           w1.contains { $0.id == "bedtime.pm.0700" && $0.from == 22 * 60 && $0.to == 24 * 60 - 1 && $0.weekday == nil }
+           && w1.contains { $0.id == "bedtime.am.0700" && $0.from == 0 && $0.to == 7 * 60 && $0.weekday == nil },
+           w1.map(\.id).joined(separator: ","))
+        ok("every window fits in one day", w1.allSatisfy { $0.from < $0.to })
+        let schoolW = w1.filter { $0.kind == "school" }
+        ok("school only on its days: monday-friday = iOS weekdays 2-6",
+           schoolW.count == 5 && Set(schoolW.compactMap(\.weekday)) == Set([2, 3, 4, 5, 6]) && schoolW.allSatisfy { $0.id.hasSuffix(".1500") },
+           schoolW.map { "\($0.id)@\($0.weekday ?? 0)" }.joined(separator: ","))
+        ok("school on sunday → iOS weekday 1",
+           ScreenTimeRules.blockWindows(bedtime: Bedtime(), school: School(on: true, days: ["sun"])).first?.weekday == 1)
+        let w2 = ScreenTimeRules.blockWindows(bedtime: Bedtime(on: true, from: "22:00", to: "00:00"), school: School())
+        ok("bedtime ending at midnight: one window, not marked 'continues'", w2.count == 1 && w2[0].id == "bedtime.0000")
+        let w3 = ScreenTimeRules.blockWindows(bedtime: Bedtime(on: true, from: "21:00", to: "23:00"), school: School())
+        ok("bedtime that doesn't cross midnight: one window", w3.count == 1 && w3[0].from == 21 * 60 && w3[0].to == 23 * 60)
+        ok("windows under 15 min are never sent to iOS (it refuses them)",
+           ScreenTimeRules.blockWindows(bedtime: Bedtime(on: true, from: "22:00", to: "22:10"),
+                                        school: School(on: true, from: "08:00", to: "08:05")).isEmpty)
+        ok("modes off → no windows", ScreenTimeRules.blockWindows(bedtime: Bedtime(), school: School()).isEmpty)
+        /* focus: a one-off block that unlocks on time with Rilo closed */
+        let fb = FocusBlock.starting(45)
+        let fw = ScreenTimeRules.blockWindows(bedtime: Bedtime(), school: School(), focus: fb)
+        let fend = Calendar.current.dateComponents([.hour, .minute, .weekday], from: Date(timeIntervalSince1970: (fb.endsAt ?? 0) / 1000))
+        ok("focus 45 min → one iOS window that ends when it does, today only",
+           fw.count == 1 && fw[0].kind == "focus" && fw[0].to == (fend.hour ?? 0) * 60 + (fend.minute ?? 0)
+           && fw[0].weekday == fend.weekday && fw[0].to - fw[0].from >= 15 || (fw.count == 1 && fw[0].from == 0),
+           fw.map(\.id).joined(separator: ","))
+        ok("a focus block that's over sends nothing",
+           ScreenTimeRules.blockWindows(bedtime: Bedtime(), school: School(),
+                                        focus: FocusBlock(on: true, until: "10:00", endsAt: JS.nowMs - 60_000)).isEmpty)
+        state.focus = fb
+        ok("focus on → locked: focus till its end", state.schedule.kind == "focus" && state.schedule.until == fb.until)
+        state.focus = FocusBlock()
+        /* strict: more lock time is instant, less waits 24 hours */
+        ok("loosening: off, shorter, a day fewer", Addons.loosens(bedtime: bed, Bedtime(on: false, from: "22:00", to: "07:00"))
+           && Addons.loosens(bedtime: bed, Bedtime(on: true, from: "23:00", to: "07:00"))
+           && Addons.loosens(school: sch, School(on: true, days: ["mon", "tue", "wed", "thu"], from: "08:00", to: "15:00")))
+        ok("tightening: on, longer, a day more", !Addons.loosens(bedtime: Bedtime(on: false), bed)
+           && !Addons.loosens(bedtime: bed, Bedtime(on: true, from: "21:00", to: "07:30"))
+           && !Addons.loosens(school: sch, School(on: true, days: Addons.SCHOOL_DAYS, from: "07:30", to: "15:00")))
+        state.bedtime = bed; state.school = sch
+        state.strictOn(days: 7, when: "all")
+        let onb = state.onboarded
+        let offNow = state.setBedtime(Bedtime(on: false, from: "22:00", to: "07:00"))
+        ok("strict: turning bedtime off waits 24 h (still on now)", !onb || (!offNow && state.bedtime.on
+           && state.scheduleWait.bedtime?.on == false && state.scheduleWait.bedtimeAt > JS.nowMs + 23.9 * 3_600_000))
+        ok("…it hasn't landed after 23 h", !onb || (!state.landScheduleWait(now: JS.nowMs + 23 * 3_600_000) && state.bedtime.on))
+        ok("…it lands after 24 h", !onb || (state.landScheduleWait(now: JS.nowMs + 24 * 3_600_000 + 1000) && !state.bedtime.on))
+        state.bedtime = bed
+        ok("strict: an earlier bedtime is instant", state.setBedtime(Bedtime(on: true, from: "21:30", to: "07:00"))
+           && state.bedtime.from == "21:30" && state.scheduleWait.bedtime == nil)
+        let fewerDays = state.setSchool(School(on: true, days: ["mon", "tue"], from: "08:00", to: "15:00"))
+        ok("strict: fewer school days waits 24 h", !onb || (!fewerDays && state.school.days.count == 5 && state.scheduleWait.school != nil))
+        state.cancelScheduleWait("school")
+        ok("…cancel change keeps it as it was", state.scheduleWait.school == nil && state.school == sch)
+        ok("strict: a school day more is instant", state.setSchool(School(on: true, days: Addons.SCHOOL_DAYS, from: "08:00", to: "15:00"))
+           && state.school.days.count == 7)
+        _ = state.setBedtime(Bedtime(on: false))
+        state.strictOffNow()
+        ok("strict off → the waiting change lands right away", (!onb || state.landScheduleWait()) && !state.bedtime.on && state.scheduleWait.isEmpty)
+        ok("not strict: turning school off is instant", state.setSchool(School(on: false)) && !state.school.on)
+        state.cancelScheduleWait("bedtime"); state.cancelScheduleWait("school")
+        state.bedtime = bed0m; state.school = school0m; state.focus = focus0m; state.strict = strict0m
+        state.demoClock = clock0m; state.planRule = rule0m
 
         /* the reality check */
 

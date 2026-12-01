@@ -42,7 +42,7 @@ struct ShareCardView: View {
                         Text(daysWord)
                             .font(.fredoka(22, 700))
                             .padding(.top, 6)
-                        Text("\(state.daysUnderGoalThisWeek) of 7")
+                        Text("\(state.weekDaysHit) of 7")
                             .font(.fredoka(44, 700))
                             .foregroundStyle(ProgressScreenView.deepGreen)
                             .frame(height: 44)   // line-height: 1
@@ -119,7 +119,7 @@ extension ShareCardView {
         saved = ""
         /* the same lines as the card on screen */
         let card = ShareCardImage(theme: theme, skin: state.chosenRilo, level: state.level,
-                                  streak: state.streak, daysWeek: state.daysUnderGoalThisWeek,
+                                  streak: state.streak, daysWeek: state.weekDaysHit,
                                   daysTotal: state.daysUnderGoalTotal, daysWord: daysWord)
         let renderer = ImageRenderer(content: card)
         renderer.scale = 1
