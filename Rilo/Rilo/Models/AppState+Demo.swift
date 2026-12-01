@@ -1,6 +1,8 @@
 import Foundation
 
-/// DEMO ONLY: the DemoPanel's callbacks (App.jsx), the tester's remote control.
+#if DEBUG
+/// DEMO ONLY (DEBUG builds): the old DemoPanel's callbacks (App.jsx), the
+/// tester's remote control. Nothing in a Release build calls these.
 extension AppState {
     func demoSetClock(_ at: String?) {
         demoClock = at
@@ -64,3 +66,4 @@ extension AppState {
 
     func demoOpenBlocked() { openApp(tracked.first ?? "tiktok") }
 }
+#endif

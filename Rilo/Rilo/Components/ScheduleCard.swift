@@ -102,8 +102,10 @@ struct ScheduleCard: View {
                 HStack(spacing: 5) {
                     ForEach(Self.FOCUS_LENGTHS, id: \.self) { m in
                         Button { focus = FocusBlock.starting(m) } label: {
-                            Text("\(m)m")
+                            Text("\(m) min")
                                 .font(.fredoka(14, 600))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                                 .foregroundStyle(RC.ink)
                                 .frame(maxWidth: .infinity, minHeight: 38)
                                 .background(Capsule().fill(Color.white.opacity(0.9)))

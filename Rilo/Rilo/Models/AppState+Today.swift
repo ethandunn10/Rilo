@@ -292,7 +292,7 @@ extension AppState {
         if edit.reply == RiloSafety.REPLY { return .say(edit.reply) }
         /* the model's guess: held to their words, and a calendar /
            reminder delete is ALWAYS asked first */
-        return confirmOutsideDelete(PlanTell.check(edit, items: items, text: text), fromModel: true)
+        return confirmOutsideDelete(PlanTell.check(edit, items: items, text: text, nowMins: now), fromModel: true)
     }
 
     /// they said yes once to "delete it there too?"
@@ -365,9 +365,13 @@ extension AppState {
                 said.append("your \(cal ? "calendar" : "reminders") wouldn't let me delete \(ext.title), so it's still there")
                 continue
             }
-            let title = planItems.first { $0.id == id }?.title
+            let gone = planItems.first { $0.id == id }
             planItems.removeAll { $0.id == id }
-            if let title, !planItems.contains(where: { $0.id == id }) { said.append("deleted \(Self.cleanTitle(title))") } else { missed = true }
+            if let gone, !planItems.contains(where: { $0.id == id }) {
+                /* a repeating item goes on every day it repeats: say so */
+                said.append("deleted \(Self.cleanTitle(gone.title))"
+                            + (gone.days.isEmpty ? "" : " (every \(gone.days.joined(separator: ", ")))"))
+            } else { missed = true }
         }
         if edit.removeIds.isEmpty {
             /* by its exact name only (no "contains" guessing) */
@@ -391,7 +395,9 @@ extension AppState {
                 if len > 0 { planItems[i].end = PlanTell.hhmm(min(Addons.toMins(m.start) + len, 23 * 60 + 59)) }
             }
             planItems[i].start = m.start
-            if planItems[i].start == m.start { said.append("moved \(Self.cleanTitle(planItems[i].title)) to \(Addons.fmtClock(m.start))") } else { missed = true }
+            /* a repeating item moves on every day it repeats: say so */
+            let every = planItems[i].days.isEmpty ? "" : " every \(planItems[i].days.joined(separator: ", "))"
+            if planItems[i].start == m.start { said.append("moved \(Self.cleanTitle(planItems[i].title)) to \(Addons.fmtClock(m.start))\(every)") } else { missed = true }
         }
         for h in edit.hobbies { addAbout(h, goal: false); said.append("saved \(h)") }
         for g in edit.goals { addAbout(g, goal: true); said.append("saved \(g)") }

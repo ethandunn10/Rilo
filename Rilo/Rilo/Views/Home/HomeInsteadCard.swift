@@ -161,7 +161,15 @@ struct HomeInsteadCard: View {
         typed = ""
         /* "idk" / "not really" isn't a hobby */
         guard !t.isEmpty, !Listen.isNonAnswer(t) else { return }
-        state.addHobby(t)
-        justAdded = t
+        /* "i play basketball" → basketball; "i don't play basketball
+           anymore" / "i hate this app" → nothing saved */
+        let heard = Listen.hobbiesIn(t)
+        if !heard.isEmpty {
+            for h in heard { state.addHobby(h) }
+            justAdded = heard.last
+        } else if AppState.plainHobby(t) {
+            state.addHobby(t)
+            justAdded = t
+        }
     }
 }

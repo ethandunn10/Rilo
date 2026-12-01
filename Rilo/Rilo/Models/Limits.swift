@@ -86,7 +86,7 @@ nonisolated enum Limits {
     static let MODES: [AppMode] = [.always, .blocked, .limited, .free]
 
     static let MODE_LABEL: [AppMode: String] = [
-        .always: "always allowed", .blocked: "blocked", .limited: "limited", .free: "free",
+        .always: "always allowed", .blocked: "locked all day", .limited: "limited", .free: "free",
     ]
     static let MODE_SUB: [AppMode: String] = [
         .always: "never locked, never costs an open",

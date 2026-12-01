@@ -25,7 +25,7 @@ struct GoalPickView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 RiloView(skin: AppState.OG_SKIN, mood: "coach", size: 150, talks: true)
-                Text("how much time on the apps you picked?")
+                Text("how much time a day do you want on these apps?")
                     .font(.fredoka(28, 700))
                     .foregroundStyle(RC.ink)
                     .multilineTextAlignment(.center)

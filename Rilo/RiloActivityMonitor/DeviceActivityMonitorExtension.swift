@@ -35,6 +35,8 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         /* fresh day: no session carries over midnight, nobody stays kicked out */
         if let s = RiloShared.session { endSession(s, timeUp: false) }
         RiloShared.kicked = []
+        /* yesterday's habit bonus minutes expire: lock at the plan's base */
+        RiloShared.dailyLockAt = RiloShared.dailyBaseLimit
         var rules = RiloShared.rules
         rules.dateKey = RiloShared.todayKey()
         /* fresh opens even if Rilo isn't opened today: out-of-opens locks
@@ -53,6 +55,8 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             }
             rules.apps[k] = a
         }
+        /* yesterday's habit bonus opens expire at midnight (RILO_RULES §9) */
+        rules.bonusOpensLeft = nil
         RiloShared.rules = rules
         reshield()
         /* habits first: every blocked app starts the day locked again,
@@ -93,11 +97,19 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             RiloShared.noteDailyUsed(mins)
             return
         }
-        /* the total screen time plan: the WHOLE phone's progress, and the
-           number itself (only if it's the number Rilo is set to right now;
-           a stale event from an older, lower one is ignored) */
+        /* the daily limit: the plan's BLOCKED apps together (never the
+           whole phone), a mark every 5 minutes, and the limit itself (only
+           if it's the limit Rilo is set to right now; a stale event from an
+           older, lower one is ignored) */
         if activity == .riloDaily, let mins = RiloTokens.totalUsedMins(event) {
             RiloShared.noteTotalUsed(mins)
+            /* the 5-minute marks also lock at today's lock point (the base
+               after midnight, even if iOS still has yesterday's bonus limit) */
+            let at = RiloShared.dailyLockAt
+            if at > 0 && mins >= at {
+                RiloShared.noteTotalLimitHit(at)
+                lockAll("dailylimit")
+            }
             return
         }
         if activity == .riloDaily, let limit = RiloTokens.totalLimitMins(event) {
@@ -134,6 +146,9 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             endSession(s, timeUp: true)
         } else {
             reshield()
+            /* another app's open is running now (an old event for this one):
+               its timer and its monitoring stay */
+            if RiloShared.session != nil { return }
             RiloLiveActivity.endAllAndWait()
         }
         DeviceActivityCenter().stopMonitoring([.riloSession, .riloRelock])

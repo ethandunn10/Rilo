@@ -179,7 +179,7 @@ nonisolated enum IdeaBank {
         ]),
         t("workout", "gym", [
             ("go to the gym for a 45 min session", 45, .out, .day),
-            ("do 3 sets of 10 of an exercise you've never done", 15, .either, .day),
+            ("do 3 sets of 10 walking lunges on each leg", 15, .either, .day),
             ("do leg day at home: 4 sets of 20 squats and lunges", 15, .home, .day),
             ("do 10 min of hip mobility on the floor", 10, .home, .any),
             ("do 50 pushups in as few sets as you can", 15, .home, .any),
@@ -235,7 +235,7 @@ nonisolated enum IdeaBank {
             ("practice one strumming pattern for 10 min", 10, .home, .day),
             ("tune up and play one song you know 2 times", 5, .home, .any),
             ("write a 4-chord progression and play it 10 times", 15, .home, .any),
-            ("fingerpick one song you know, quietly", 15, .home, .night),
+            ("fingerpick one song you know for 10 min, quietly", 10, .home, .night),
             ("do 5 min of finger stretches and spider walks", 5, .home, .night),
         ]),
         t("music", "piano", [
@@ -278,7 +278,7 @@ nonisolated enum IdeaBank {
         ]),
         // MARK: art (no kind known)
         t("art", [
-            ("fill one page with 10 quick sketches, 1 min each", 15, .home, .any),
+            ("fill one page with 10 quick sketches, 1 min each", 10, .home, .any),
             ("draw 3 things in front of you right now, 15 min", 15, .home, .any),
             ("copy one piece of art you like on paper", 30, .home, .any),
             ("go outside and draw one tree or house you see", 30, .out, .day),
@@ -299,7 +299,7 @@ nonisolated enum IdeaBank {
             ("draw one room in your house in 2-point perspective", 30, .home, .day),
             ("draw one face from 3 angles", 15, .home, .any),
             ("do 10 gesture sketches from memory, 1 min each", 10, .home, .night),
-            ("draw the same cup 3 times: 5 min, 2 min, 30 sec", 15, .home, .night),
+            ("draw the same cup 3 times: 5 min, 2 min, 30 sec", 8, .home, .night),
         ]),
         t("art", "painting", [
             ("paint one small flower using just 1 color", 15, .home, .day),
@@ -309,9 +309,9 @@ nonisolated enum IdeaBank {
             ("paint a 10 min landscape from memory on a small card", 10, .home, .any),
             ("fill one sheet with 20 different brush strokes", 15, .home, .any),
             ("paint 3 tiny sunsets on one scrap of paper", 5, .home, .any),
-            ("paint one piece of fruit from your kitchen", 30, .home, .day),
+            ("paint one cup or bowl from your kitchen, 30 min", 30, .home, .day),
             ("sketch your next painting on paper, 10 min", 10, .home, .night),
-            ("do 5 tiny value studies in grey, 2 min each", 15, .home, .night),
+            ("do 5 tiny value studies in grey, 2 min each", 10, .home, .night),
         ]),
         /* photography off-screen: seeing and planning shots, no camera */
         t("art", "photography", [
@@ -394,7 +394,7 @@ nonisolated enum IdeaBank {
         // MARK: cooking
         t("cooking", [
             ("make a snack out of 3 things from the fridge", 15, .home, .any),
-            ("make scrambled eggs 2 new ways", 15, .home, .day),
+            ("make one breakfast from what's in your kitchen, 15 min", 15, .home, .day),
             ("make one sauce from scratch: salsa, pesto or dressing", 15, .home, .day),
             ("bake one batch of cookies or brownies", 30, .home, .day),
             ("make a smoothie with 3 fruits you've got", 5, .home, .day),
@@ -412,7 +412,7 @@ nonisolated enum IdeaBank {
             ("take a 20 min walk down a street you've never been on", 20, .out, .day),
             ("find 3 birds or bugs you can name, 15 min", 15, .out, .day),
             ("walk around the block 3 times", 15, .out, .day),
-            ("watch the sunset outside, all 15 min of it", 15, .out, .day),
+            ("sit outside for 15 min and watch the sky change", 15, .out, .day),
             ("step outside for 5 min of fresh air", 5, .out, .day),
             ("collect 5 different leaves and name the trees", 15, .out, .day),
             ("walk to the nearest park and back, 30 min", 30, .out, .day),
@@ -489,7 +489,7 @@ nonisolated enum IdeaBank {
            these never show */
         why("get better at my thing", [
             ("practice {thing} for 15 min", 15, .either, .day),
-            ("do 20 min of {thing} with no breaks", 20, .either, .day),
+            ("practice {thing} for 20 min with no breaks", 20, .either, .day),
             ("pick the hardest part of {thing}, practice it 15 min", 15, .either, .day),
             ("pick 1 {thing} drill and do it 10 times in a row", 15, .either, .any),
             ("do a slow 5 min {thing} warm-up", 5, .either, .any),
@@ -514,13 +514,13 @@ nonisolated enum IdeaBank {
         why("more time with people", [
             ("ask someone at home how their day was, 5 min", 5, .home, .any),
             ("play 3 rounds of cards with someone at home", 30, .home, .any),
-            ("eat dinner with someone at home, no phones, 30 min", 30, .home, .day),
+            ("eat your next meal with someone at home, no phones, 30 min", 30, .home, .day),
             ("teach someone at home one card trick", 15, .home, .any),
             ("go for a 15 min walk with someone at home", 15, .out, .day),
             ("cook one snack with someone at home", 15, .home, .any),
             ("knock on a friend's door and hang out for 30 min", 30, .out, .day),
             ("play one board game with someone at home", 30, .home, .any),
-            ("help cook dinner at home for 20 min", 20, .home, .day),
+            ("help make the next meal at home for 20 min", 20, .home, .day),
             ("write a 5-line thank-you note to someone at home", 15, .home, .night),
         ]),
         /* {project} could be an app: every one of these is off-screen */
@@ -529,7 +529,7 @@ nonisolated enum IdeaBank {
             ("write the next 3 steps for {project} on paper", 5, .home, .any),
             ("sketch the next part of {project}, 10 min", 10, .home, .any),
             ("write a 1-page plan to finish {project}, 30 min", 30, .home, .any),
-            ("write 3 ways to fix the part of {project} that bugs you", 5, .home, .any),
+            ("write 3 ways to make {project} better, on paper", 5, .home, .any),
             ("spend 25 min planning {project} on paper", 25, .home, .any),
             ("draw {project} finished, on one page", 15, .home, .any),
             ("tell one person at home about {project} for 5 min", 5, .home, .day),
@@ -638,17 +638,20 @@ nonisolated enum IdeaBank {
     static let SCREEN_THINGS: Set<String> = ["gaming", "making videos", "filming", "editing", "coding",
                                              "photography", "making beats", "building stuff"]
 
-    /// what {thing} can be: a real hobby word they picked or typed (typed
-    /// "other" words only when Rilo knows the word, so "not really" or
-    /// "i don't have any" never becomes "practice not really"), never a
-    /// screen one
+    /// skills you can practice, drill and warm up for. {thing} is only ever
+    /// one of these ("do 20 min of friends", "practice outside" and "1
+    /// lego/models drill" don't make sense), and never a screen one
+    static let PRACTICABLE: Set<String> = [
+        "basketball", "soccer", "football", "golf", "baseball", "softball", "tennis", "volleyball", "hockey",
+        "lacrosse", "wrestling", "boxing", "karate", "track", "skating", "swimming", "running", "dancing",
+        "guitar", "piano", "drums", "violin", "singing", "drawing", "painting", "writing", "chess",
+    ]
+
+    /// what {thing} can be: a practicable hobby they picked or typed (so
+    /// "not really" or "i don't have any" never becomes "practice not
+    /// really")
     static func things(_ a: About) -> [String] {
-        let typed = Set(a.details["other"] ?? [])
-        let known = Set(AboutModel.WORDS.keys).union(Listen.VOCAB["hobby"] ?? [])
-        return AboutModel.hobbies(a).filter { h in
-            (!h.contains(" ") || h.count <= 14) && !SCREEN_THINGS.contains(h)
-                && (!typed.contains(h) || known.contains(h))
-        }
+        AboutModel.hobbies(a).filter { PRACTICABLE.contains($0) && !SCREEN_THINGS.contains($0) }
     }
 
     /// ideas that need nothing (a typed hobby Rilo has no ideas for yet):

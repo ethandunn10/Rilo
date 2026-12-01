@@ -19,7 +19,9 @@ struct SuggestionView: View {
 
     var body: some View {
         let app = state.currentApp
-        let minutes = state.settingOf(app).minutes
+        /* the plan's real open length (the daily pool's left, block time's 15) */
+        let minutes = Int(state.planOpenMinutes(app))
+        let locked = state.lockOf(app).locked || minutes <= 0
         let s = Profile.suggestion(state.about, app: app, nth: nth, xp: state.winXpLeft)
         let more = Profile.pickedHobbies(state.about).count > 1
 
@@ -64,7 +66,8 @@ struct SuggestionView: View {
                 /* the normal unlock: "unlock <app>?" → reason → breathing → open
                    (never straight in, no breathing) */
                 Button { state.checkIn(app, via: "bored") } label: {
-                    Text("give me \(minutes) minutes")
+                    /* locked: no minutes to promise, the check-in shows the way in */
+                    Text(locked ? "i still need it" : "give me \(minutes) min")
                         .font(.fredoka(18, 600))
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)

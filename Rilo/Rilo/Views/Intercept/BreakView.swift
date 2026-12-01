@@ -34,27 +34,31 @@ struct BreakView: View {
             /* the break is one normal open (its length is the plan's, not
                picked here: a 5/10/15 picker would promise a length the
                unlock doesn't use) */
-            let open = state.settingOf(state.currentApp).minutes
-            VStack(alignment: .leading, spacing: 12) {
-                Text("one open")
-                    .accessibilityAddTraits(.isHeader)
-                    .font(.fredoka(17, 600))
-                    .foregroundStyle(RC.ink2)
-                Text("\(open) min")
-                    .accessibilityLabel("\(open) minutes")
-                    .font(.fredoka(46, 700))
-                    .frame(maxWidth: .infinity)
+            let open = Int(state.planOpenMinutes(state.currentApp))
+            let locked = state.lockOf(state.currentApp).locked || open <= 0
+            /* locked: no length to promise (the check-in shows the way in) */
+            if !locked {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(state.onPool(state.currentApp) ? "left today" : "one open")
+                        .accessibilityAddTraits(.isHeader)
+                        .font(.fredoka(17, 600))
+                        .foregroundStyle(RC.ink2)
+                    Text("\(open) min")
+                        .accessibilityLabel("\(open) minutes")
+                        .font(.fredoka(46, 700))
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(16 + 2)
+                .bubble(RoundedRectangle(cornerRadius: 24, style: .continuous), fill: RC.card, border: RC.line, drop: 3)
+                .rise(0.2, duration: 0.5)
             }
-            .padding(16 + 2)
-            .bubble(RoundedRectangle(cornerRadius: 24, style: .continuous), fill: RC.card, border: RC.line, drop: 3)
-            .rise(0.2, duration: 0.5)
 
             Spacer(minLength: 0)
 
             VStack(spacing: 6) {
                 /* the normal unlock: "unlock <app>?" → reason → breathing →
                    open (never straight in, no breathing) */
-                PillButton(title: "start my break", height: 56) {
+                PillButton(title: locked ? "i still need it" : "start my break", height: 56) {
                     state.checkIn(state.currentApp, via: "break")
                 }
                 Button {

@@ -184,7 +184,9 @@ extension AppState {
         track("instead", "\(option.id): \(option.label)")
         saidNo()
         winXp(option.id == "break" ? 5 : 10)
-        go(option.id == "break" ? .break : .progress)
+        /* "just put it down": no task, so nothing more to show (the break
+           screen offered to unlock): straight home */
+        if option.id == "break" { go(.home, dir: .back) } else { go(.progress) }
     }
 
     func whyOpenNevermind() {

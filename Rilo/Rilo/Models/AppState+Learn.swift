@@ -263,7 +263,8 @@ extension AppState {
         /* "idk" / "nothing" is not a fact about them: nothing saved (the
            question still counts as asked) */
         let yesNoQ: Bool = { switch save { case .yesNo, .homePractice: return true; default: return false } }()
-        if !yesNoQ && Listen.isNonAnswer(text) {
+        /* "my dog died" / "i hate this app": not a fact, hobby or goal */
+        if (!yesNoQ && Listen.isNonAnswer(text)) || SadNews.line(for: text) != nil {
             if let qid, !a.answeredQs.contains(qid) { a.answeredQs.append(qid) }
             about = a
             return []
@@ -273,10 +274,26 @@ extension AppState {
             let parts = text.replacingOccurrences(of: " and ", with: ",").replacingOccurrences(of: " & ", with: ",")
                 .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0.count <= 40 }
             for p in parts {
-                /* "i play basketball" → sports / basketball, not "other" */
-                if let (tile, detail) = Self.wordHit(p) { AboutModel.add(&a, tile: tile, detail: detail) }
-                else { AboutModel.addWords(&a, p) }
-                got.append("into \(p)")
+                /* a chip ("sports") or a word Rilo knows ("tennis") */
+                if AboutModel.WORDS[p] != nil {
+                    AboutModel.addWords(&a, p)
+                    got.append("into \(p)")
+                    continue
+                }
+                /* "i play basketball" → sports / basketball, not "other";
+                   "i don't play basketball anymore" → nothing */
+                let heard = Listen.hobbiesIn(p)
+                if !heard.isEmpty {
+                    for h in heard { AboutModel.addWords(&a, h) }
+                    got.append("into \(Listen.joinNice(heard))")
+                } else if !Listen.hasNegation(p), let (tile, detail) = Self.wordHit(p) {
+                    AboutModel.add(&a, tile: tile, detail: detail)
+                    got.append("into \(detail ?? tile)")
+                } else if Self.plainHobby(p) {
+                    /* "fishing": kept as they typed it */
+                    AboutModel.addWords(&a, p)
+                    got.append("into \(p)")
+                }
             }
         case .why:
             AboutModel.addGoal(&a, text)
@@ -291,11 +308,17 @@ extension AppState {
         case .fact(let prefix):
             let f = "\(prefix): \(String(text.prefix(80)))"
             if !a.facts.contains(f) { a.facts.append(f) }
-            /* a hobby inside a fact ("wants to learn: guitar") also lands on
-               its tile, so IdeaBank's suggestions use it */
-            /* (not for things they DON'T do now: putting off, miss, did as a kid) */
-            if !["keeps putting off", "misses", "loved as a kid"].contains(prefix),
-               let (tile, detail) = Self.wordHit(text) { AboutModel.add(&a, tile: tile, detail: detail) }
+            /* a hobby inside a fact also lands on its tile, so IdeaBank's
+               suggestions use it, but only for things they really DO:
+               "good at: drawing", "with an extra hour: guitar". Not "wants
+               to try", "hardest class: art", "hardest app: youtube videos" */
+            if ["good at", "with an extra hour"].contains(prefix) {
+                let heard = Listen.hobbiesIn(text)
+                if !heard.isEmpty { for h in heard { AboutModel.addWords(&a, h) } }
+                else if !Listen.hasNegation(text), let (tile, detail) = Self.wordHit(text) {
+                    AboutModel.add(&a, tile: tile, detail: detail)
+                }
+            }
             got.append(f)
         case .yesNo(let yes, let no):
             /* only a clear yes / no picks a side; anything else is saved in
@@ -317,6 +340,21 @@ extension AppState {
         about = a
         track("checkin2", "answered \(qid ?? "follow-up")")
         return got
+    }
+
+    /// typed words that can be kept as a hobby of their own ("fishing",
+    /// "rock climbing"): 1 to 3 words, no no / not / quit, no verb or
+    /// "i" ("i hate this app" is a sentence, not a hobby), no hard news
+    static func plainHobby(_ t: String) -> Bool {
+        let words = Listen.tokens(t)
+        guard (1...3).contains(words.count), !Listen.hasNegation(t), SadNews.line(for: t) == nil,
+              !Listen.isNonAnswer(t), !Listen.isQuestion(t) else { return false }
+        let notHobby: Set<String> = [
+            "i", "i'm", "im", "i've", "me", "my", "you", "your", "it", "this", "that", "is", "are", "am", "was",
+            "were", "be", "been", "do", "does", "did", "have", "has", "had", "like", "love", "hate", "want",
+            "wanna", "play", "go", "get", "got", "make", "watch", "think", "know", "feel", "need", "app", "phone",
+        ]
+        return !words.contains(where: notHobby.contains)
     }
 
     /// the longest known hobby word inside what they said

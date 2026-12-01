@@ -5,10 +5,48 @@ import Foundation
 extension AppState {
     // MARK: ending a day — the only place day XP is handed out
 
+    /// How the day being closed (`day`) went, in its plan's own terms
+    /// (RILO_RULES §7). `used` is always the real minutes on the blocked
+    /// apps (time back and the share card read it); `goal` is that plan's
+    /// day in minutes; `hit` is judged the plan's way:
+    ///   daily      minutes on the blocked apps vs the limit (+ the habit
+    ///              bonus earned THAT day)
+    ///   opens      opens used vs the opens they had (the habit bonus is
+    ///              one shared pool, counted once)
+    ///   blocktime  nothing to go over: Rilo doesn't record which unlocks
+    ///              fell inside a locked window, so a block time day is
+    ///              always a good day
+    func dayScore(forceOver: Bool = false) -> (used: Double, goal: Double, hit: Bool, under: Double) {
+        let used = usedOn(day.date)
+        switch planRule.kind {
+        case "daily":
+            let bonus = habits.day.date == day.date ? habits.day.bonusMins : 0
+            let goal = Double(planRule.dailyMins + bonus)
+            if forceOver { return (goal + 45, goal, false, 0) }
+            return (used, goal, used <= goal, max(0, goal - used))
+        case "blocktime":
+            return (used, Double(appsGoalMins), !forceOver, 0)
+        default:
+            let apps = tracked.filter { settingOf($0).mode == .limited }
+            var noBonus = day
+            noBonus.bonusOpens = 0
+            /* as of the day being closed (its borrow IOU, not today's) */
+            let own = apps.reduce(0.0) {
+                $0 + Limits.opensTotalFor(setting: settingOf($1), app: $1, day: noBonus, borrow: borrow, dateKey: day.date)
+            }
+            let total = own + max(0, day.bonusOpens)
+            let opensUsed = apps.reduce(0.0) { $0 + opensUsedFor($1) }
+            let goal = total * Double(StartPlan.SESSION_MINS)
+            let hit = !forceOver && opensUsed <= total
+            return (used, goal, hit, hit ? max(0, total - opensUsed) * Double(StartPlan.SESSION_MINS) : 0)
+        }
+    }
+
     func endDay(forceOver: Bool = false) {
-        let goal = Double(appsGoalMins)
-        let used = forceOver ? goal + 45 : usedOn(day.date)
-        let res = Plan.dayXp(used: used, goal: goal, streak: streak)
+        let score = dayScore(forceOver: forceOver)
+        let goal = score.goal
+        let used = score.used
+        let res = Plan.dayXp(hit: score.hit, underMins: score.under, streak: streak)
         let finished = stepFinished
 
         var gained = res.xp
@@ -67,7 +105,7 @@ extension AppState {
         drip = FirstWeek.dripToDay(drip, drip.day + 1)
 
         dayResult = DayResult(used: used, goal: goal, hit: res.hit, xp: gained, streak: res.streak,
-                              under: max(0, goal - used), repeated: repeated)
+                              under: score.under, repeated: repeated)
         goToSoon(.daysummary)
     }
 
@@ -178,13 +216,17 @@ extension AppState {
     }
 
     /// DEMO ONLY: jump to one day of the first week and land where it shows.
+    /// Does nothing outside DEBUG (DemoSeed's `-askday`, which only reads
+    /// launch arguments in DEBUG, is the one caller).
     func demoAskDay(_ n: Int) {
+        #if DEBUG
         let row = FirstWeek.ASKS.first { $0.day == n }
         drip = Drip(day: n, done: drip.done.filter { $0 != row?.id }, askedOn: 0)
         guard let row else { return }
         track("demo", "first week · day \(n)")
         if row.morningOnly { demoClock = "08:00" }
         if row.slot == "checkin" { go(.nightcheckin) } else { go(.plan) }
+        #endif
     }
 
     // MARK: delete account

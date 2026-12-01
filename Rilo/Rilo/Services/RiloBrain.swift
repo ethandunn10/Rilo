@@ -22,9 +22,11 @@ protocol RiloBrain: AnyObject {
     func chat(_ message: String, history: [ChatLine], context: BrainContext) async -> ChatTurn
     func nightCheckIn(today: String, tomorrow: String, context: BrainContext) async -> NightResult
     func makeSchedule(context: BrainContext, answers: ScheduleAnswers?) async -> [ScheduleRow]
-    /// "i have practice tuesdays 6-8" / "move homework to 7" → changes to
-    /// their plan (and any hobbies / goals in it). nil = no on-device model
-    /// (the Plan tab then hides the box: edit by hand only).
+    /// what they told Rilo on the Plan tab ("i have guitar on tuesdays at
+    /// 6", "can you push practice back to 7") → changes to their plan (and
+    /// any hobbies / goals in it), only after the plain rules (PlanTell)
+    /// didn't get it. nil = no on-device model: the box still works with
+    /// the plain rules, and anything else gets "didn't get that".
     func planEdit(_ text: String, today: [TodayItem], context: BrainContext) async -> PlanEdit?
 }
 
@@ -125,12 +127,20 @@ final class ScriptedBrain: RiloBrain {
         Self.schedule(context, answers)
     }
 
-    /// no model: no guessing at what they meant (the box is hidden)
+    /// no model: no guessing at what they meant (the plain rules still
+    /// work; anything else is "didn't get that")
     func planEdit(_ text: String, today: [TodayItem], context: BrainContext) async -> PlanEdit? { nil }
 
     /// "i like soccer" → "added soccer. i'll use that when you're bored."
     static func chat(_ message: String) -> ChatTurn {
         if RiloSafety.isCrisis(message) { return ChatTurn(reply: RiloSafety.REPLY, mood: "coach") }
+        /* "my dog died" / "i hate this app": a kind line, nothing saved */
+        if let line = SadNews.line(for: message) { return ChatTurn(reply: line, mood: SadNews.mood(for: message)) }
+        /* "how do i stop scrolling?" is a question, not a goal: answer it
+           (or say so), nothing saved */
+        if Listen.isQuestion(message) {
+            return ChatTurn(reply: ChatHelp.answer(message) ?? ChatQuestions.LOST, mood: "coach")
+        }
         let hobbies = Listen.hobbiesIn(message)
         let goals = Listen.goalsIn(message)
         /* "i want to read more" is both the hobby "reading" and the goal "read more":
@@ -150,7 +160,9 @@ final class ScriptedBrain: RiloBrain {
         if RiloSafety.isCrisis(today) || RiloSafety.isCrisis(tomorrow) {
             return NightResult(reply: NightReply(mood: "coach", line: RiloSafety.REPLY), tasks: tasks)
         }
-        return NightResult(reply: MockAI.nightReply(today), tasks: tasks)
+        /* hard news (or a complaint) said about tomorrow still gets the kind line */
+        let about = SadNews.line(for: tomorrow) != nil && SadNews.line(for: today) == nil ? tomorrow : today
+        return NightResult(reply: MockAI.nightReply(about, hasTasks: !tasks.isEmpty), tasks: tasks)
     }
 
     static func schedule(_ c: BrainContext, _ answers: ScheduleAnswers?) -> [ScheduleRow] {

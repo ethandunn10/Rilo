@@ -22,6 +22,9 @@ extension AppState {
     /// the block time plan turned bedtime + school on itself (so leaving
     /// it turns them off again)
     static let BLOCK_PRESETS_BY_PLAN = "rilo.blockPresetsByPlan"
+    /// the school hours the block time plan turned on ("08:00-15:00"),
+    /// "" / missing when it didn't turn school on
+    static let BLOCK_PRESETS_SCHOOL = "rilo.blockPresetsSchool"
 
     /// Rilo's pick on the plan cards: open limit, for everyone (the user
     /// can switch any time, here or in You ▸ your plan)
@@ -46,11 +49,11 @@ extension AppState {
         return AppSetting(mode: .limited, opens: p.opens, minutes: p.minutesEach)
     }
 
-    /// school hours from the calendar: a weekday event called "school"
-    /// (otherwise the 8:00am-3:00pm default)
+    /// school hours from the calendar: a weekday event titled "school" (or
+    /// "school day"), never "after school practice"; nil = not known
     var calendarSchoolHours: (from: String, to: String)? {
         guard let e = calendarWeek.first(where: {
-            $0.title.lowercased().contains("school") && $0.end != nil
+            ["school", "school day"].contains($0.title.lowercased().trimmingCharacters(in: .whitespaces)) && $0.end != nil
                 && !["sat", "sun"].contains(String($0.day.lowercased().prefix(3)))
         }), let end = e.end else { return nil }
         return (e.at, end)
@@ -77,12 +80,16 @@ extension AppState {
             day.lastSession = nil
             savedNote = nil
             /* leaving block time: the bedtime / school windows IT turned on
-               go off with it (ones they set up themselves stay) */
+               go off with it. Ones they set up themselves stay, and so does
+               a preset they've since edited (its hours aren't ours any more:
+               it's theirs now) */
             if rule.kind == "blocktime" && UserDefaults.standard.bool(forKey: Self.BLOCK_PRESETS_BY_PLAN) {
-                bedtime.on = false
-                school.on = false
+                if bedtime.from == "22:00" && bedtime.to == "07:00" { bedtime.on = false }
+                let planSchool = UserDefaults.standard.string(forKey: Self.BLOCK_PRESETS_SCHOOL) ?? ""
+                if !planSchool.isEmpty && planSchool == "\(school.from)-\(school.to)" { school.on = false }
             }
             UserDefaults.standard.set(false, forKey: Self.BLOCK_PRESETS_BY_PLAN)
+            UserDefaults.standard.removeObject(forKey: Self.BLOCK_PRESETS_SCHOOL)
         }
         let apps = tracked.filter { settingOf($0).mode != .always && settingOf($0).mode != .blocked }
         if !rule.chosen {
@@ -117,19 +124,17 @@ extension AppState {
             b.from = "22:00"
             b.to = "07:00"
             bedtime = b
-            /* school only when we really know they have it: a school event
-               on their calendar, or they said "school" in about you
-               (RILO_RULES §1: never make it up) */
-            let cal = calendarSchoolHours
-            let a = about
-            let saidSchool = (a.whys + a.details.values.flatMap { $0 } + a.facts)
-                .contains { $0.lowercased().contains("school") }
-            if cal != nil || saidSchool {
+            /* school only from a real school event on their calendar, with
+               its real hours. "do better in school" in about you says
+               nothing about WHEN school is, so it stays off and they add
+               the hours themselves (RILO_RULES §1: never make it up) */
+            if let cal = calendarSchoolHours {
                 var sc = school
                 sc.on = true
-                sc.from = cal?.from ?? "08:00"
-                sc.to = cal?.to ?? "15:00"
+                sc.from = cal.from
+                sc.to = cal.to
                 school = sc
+                UserDefaults.standard.set("\(cal.from)-\(cal.to)", forKey: Self.BLOCK_PRESETS_SCHOOL)
             }
         }
         track("plan", "rule: \(kind)")
@@ -349,10 +354,35 @@ extension AppState {
             return parts.isEmpty ? "pick the hours your apps stay locked."
                 : "locked \(parts.joined(separator: " and "))."
         default:
-            let s = tracked.compactMap { planRule.opensSettings[$0] ?? (settingOf($0).mode == .limited ? settingOf($0) : nil) }.first
-                ?? suggestedOpens
-            return "\(Limits.fmtOpens(s.opens)) \(s.opens > 0 && s.opens <= 1 ? "open" : "opens") a day per app, \(s.minutes) min each."
+            let list = planOpensEach
+            let mins = list.first?.minutes ?? StartPlan.SESSION_MINS
+            if planOpensVary {
+                /* apps with different opens: one app's number would be wrong
+                   for the others, so the total and "each has its own" */
+                let total = list.reduce(0.0) { $0 + $1.opens }
+                return "\(Self.opensWords(total)) a day across your \(list.count) apps (each has its own), \(mins) min each."
+            }
+            let o = list.first?.opens ?? suggestedOpens.opens
+            return "\(Self.opensWords(o)) a day per app, \(mins) min each."
         }
+    }
+
+    /// each plan app's opens a day on the open limit: the live setting
+    /// while it's the plan, the kept one otherwise (Rilo's start if none)
+    var planOpensEach: [AppSetting] {
+        let list = planApps.compactMap { a -> AppSetting? in
+            let live = settingOf(a).mode == .limited ? settingOf(a) : nil
+            return planRule.kind == "opens" ? live : (planRule.opensSettings[a] ?? live)
+        }
+        return list.isEmpty ? [suggestedOpens] : list
+    }
+
+    /// the apps don't all have the same opens a day
+    var planOpensVary: Bool { Set(planOpensEach.map(\.opens)).count > 1 }
+
+    /// "6 opens", "1 open", "½ open"
+    static func opensWords(_ n: Double) -> String {
+        "\(Limits.fmtOpens(n)) \(n > 0 && n <= 1 ? "open" : "opens")"
     }
 
     /// the plan cards' big number: "3h a day", "6 opens a day",
@@ -365,9 +395,10 @@ extension AppState {
             if school.on { return "\(Addons.fmtClock(school.from))-\(Addons.fmtClock(school.to))" }
             return "pick your hours"
         default:
-            let s = tracked.compactMap { planRule.opensSettings[$0] ?? (settingOf($0).mode == .limited ? settingOf($0) : nil) }.first
-                ?? suggestedOpens
-            return "\(Limits.fmtOpens(s.opens)) \(s.opens > 0 && s.opens <= 1 ? "open" : "opens") a day"
+            /* apps that differ: their total (planShort says "all together") */
+            let list = planOpensEach
+            let n = planOpensVary ? list.reduce(0.0) { $0 + $1.opens } : (list.first?.opens ?? suggestedOpens.opens)
+            return "\(Self.opensWords(n)) a day"
         }
     }
 
@@ -380,7 +411,9 @@ extension AppState {
             let bed = bedtime.on && bedtime.from == "22:00" && bedtime.to == "07:00" ? "bedtime (change it anytime). " : ""
             let sc = bedtime.on && school.on ? "+ school \(Addons.fmtClock(school.from))-\(Addons.fmtClock(school.to)). " : ""
             return "\(bed)\(sc)other times: \(StartPlan.SESSION_MINS)\u{00A0}min unlocks."
-        default: return "per app, \(StartPlan.SESSION_MINS) min each."
+        default:
+            return planOpensVary ? "all your apps together (each has its own), \(StartPlan.SESSION_MINS) min each."
+                : "per app, \(StartPlan.SESSION_MINS) min each."
         }
     }
 

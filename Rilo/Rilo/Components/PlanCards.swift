@@ -54,6 +54,7 @@ struct PlanCards: View {
         let i = kinds.firstIndex(of: page) ?? 0
         return VStack(spacing: 10) {
             ZStack {
+                ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
                         ForEach(Self.CARDS, id: \.kind) { c in
@@ -71,6 +72,16 @@ struct PlanCards: View {
                 .scrollPosition(id: Binding(get: { page.isEmpty ? nil : page },
                                             set: { if let k = $0 { page = k } }))
                 .frame(height: Self.HEIGHT)
+                /* .scrollPosition(id:) set before the first layout never
+                   scrolls on an iPhone SE (it showed daily limit in the
+                   middle while the dots said open limit). So after layout,
+                   on the next runloop, scroll the picked plan to the middle:
+                   the card on screen is always the picked one. */
+                .onAppear {
+                    let k = page.isEmpty ? state.planRule.kind : page
+                    DispatchQueue.main.async { proxy.scrollTo(k, anchor: .center) }
+                }
+                }
 
                 /* ‹ › over the peeking edges */
                 HStack {

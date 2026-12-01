@@ -204,6 +204,28 @@ struct TalkView: View {
             return
         }
 
+        /* "my dog died" / "i hate this app": a fixed kind line, nothing
+           saved (not even what the model "learned"), no hobby question */
+        if let line = SadNews.line(for: text) {
+            draft = ""; picked = []
+            pending = []
+            track("talk", "chat: hard news")
+            question = ChatQ(text: line)
+            riloSays(line, SadNews.mood(for: text))
+            return
+        }
+
+        /* "not really" to a follow-up: fine, and the rest of that
+           hobby's questions are dropped (never "nice. what position…") */
+        if asked.saveAs != nil, Listen.isNonAnswer(text),
+           !asked.chips.contains(where: { $0.lowercased() == text.lowercased() }) {
+            draft = ""; picked = []
+            pending = []
+            track("talk", "chat: skipped a follow-up")
+            ask(ChatQuestions.MORE, lead: "no worries.", mood: "proud")
+            return
+        }
+
         /* a follow-up answered with a question, "i quit" or "i don't…"
            (not one of its chips): not an answer, so nothing is saved and
            the same question stays, with an example of what works */
@@ -222,6 +244,38 @@ struct TalkView: View {
 
         let context = state.brainContext
         let history = Array(chat.suffix(6))
+
+        /* "how do i stop scrolling?" is a question for Rilo, not a goal:
+           nothing is saved; a fixed answer, else the model's, else
+           "didn't get that. try …" */
+        if asked.saveAs == nil, Listen.isQuestion(text) {
+            let task = Task { @MainActor in
+                var reply = ChatHelp.answer(text)
+                if reply == nil, state.brain.usesModel {
+                    let turn = await state.brain.chat(text, history: history, context: context)
+                    guard !Task.isCancelled else { return }
+                    if !turn.reply.lowercased().hasPrefix("didn't get that") {
+                        reply = ChatQuestions.cleanReaction(turn.reply, message: text)
+                    }
+                }
+                let said = reply
+                later(220) {
+                    thinking = false
+                    if let said {
+                        chat.append(ChatLine(you: text, rilo: said))
+                        if chat.count > 6 { chat.removeFirst(chat.count - 6) }
+                        /* (after a kind line there's no question on screen: "what else…") */
+                        ask(asked.chips.isEmpty ? ChatQuestions.MORE : asked, lead: said, mood: "coach")
+                    } else {
+                        question = asked
+                        riloSays(ChatQuestions.LOST, "coach")
+                    }
+                }
+            }
+            timers.append(task)
+            return
+        }
+
         let task = Task { @MainActor in
             /* their answer to a follow-up, saved in THEIR words */
             var learned = ChatQuestions.fact(asked, answer: text).map { [$0] } ?? []
@@ -234,9 +288,16 @@ struct TalkView: View {
             if asked.saveAs == nil && hobbies.isEmpty && goals.isEmpty {
                 let turn = await state.brain.chat(text, history: history, context: context)
                 guard !Task.isCancelled else { return }
-                hobbies = turn.hobbiesToAdd.filter { h in ChatQuestions.onlyWhatTheySaid([h], message: text).count == 1 }
-                goals = turn.goalsToAdd.filter { g in ChatQuestions.onlyWhatTheySaid([g], message: text).count == 1 }
+                /* and nothing they said they DON'T do ("i don't play
+                   basketball anymore" → not basketball) */
+                hobbies = turn.hobbiesToAdd.filter { h in
+                    ChatQuestions.onlyWhatTheySaid([h], message: text).count == 1 && !Listen.saysNot(h, in: text)
+                }
+                goals = turn.goalsToAdd.filter { g in
+                    ChatQuestions.onlyWhatTheySaid([g], message: text).count == 1 && !Listen.saysNot(g, in: text)
+                }
                 learned += ChatQuestions.onlyWhatTheySaid(turn.learned, message: text)
+                    .filter { SadNews.line(for: $0) == nil && !Listen.hasNegation($0) }
                 lead = ChatQuestions.cleanReaction(turn.reply, message: text)
                 /* nothing understood (no hobby, no goal, no real reaction):
                    say so, with an example, never "got it" */

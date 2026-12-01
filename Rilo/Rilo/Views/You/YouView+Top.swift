@@ -53,7 +53,9 @@ extension YouView {
     private var stats: some View {
         HStack(alignment: .top, spacing: 10) {
             YouStat(value: "\(state.streak)", label: "day streak")
-            YouStat(value: "\(state.daysUnderGoalTotal)", label: "days under your goal")
+            /* each day was judged its plan's way (minutes only on the daily limit) */
+            YouStat(value: "\(state.daysUnderGoalTotal)",
+                    label: state.planRule.kind == "daily" ? "days under your limit" : "days on your plan")
             YouStat(value: "\(state.stats.saidNo)", label: "times you said no")
         }
         .fixedSize(horizontal: false, vertical: true)

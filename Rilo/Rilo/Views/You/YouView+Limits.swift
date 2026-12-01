@@ -106,20 +106,23 @@ extension YouView {
                         }
                     }
                 }
-                /* the plan check, short form */
-                Text(state.planRule.kind != "opens" ? state.planLine(state.planRule.kind)
-                     : over
-                     ? "these allow \(Plan.fmtMins(Double(check.allows))) a day, \(Plan.fmtMins(Double(check.by))) over your goal."
-                     : "these allow \(Plan.fmtMins(Double(check.allows))) a day. that fits.")
-                    .font(.inter(12.5, 600))
-                    .webLineHeight(12.5, 1.35)
-                    .foregroundStyle(over ? .white : RC.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 11)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(over ? RC.ink : Color.rgba(18, 48, 26, 0.06)))
+                /* the plan check, short form: open limit only (on daily limit
+                   and block time the plan's one line is on the "your plan"
+                   card already; saying it again here was a repeat) */
+                if state.planRule.kind == "opens" {
+                    Text(over
+                         ? "these allow \(Plan.fmtMins(Double(check.allows))) a day, \(Plan.fmtMins(Double(check.by))) over your goal."
+                         : "these allow \(Plan.fmtMins(Double(check.allows))) a day. that fits.")
+                        .font(.inter(12.5, 600))
+                        .webLineHeight(12.5, 1.35)
+                        .foregroundStyle(over ? .white : RC.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 11)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(over ? RC.ink : Color.rgba(18, 48, 26, 0.06)))
+                }
                 /* anything waiting out its 24 hours in strict mode */
                 if pendingCount > 0 {
                     Text("\(pendingCount) change\(pendingCount == 1 ? "" : "s") pending")
@@ -137,7 +140,7 @@ extension YouView {
         .buttonStyle(.tap(0.94))
     }
 
-    // MARK: daily goal (the scoreboard, never a lock)
+    // MARK: the daily limit (it locks the blocked apps when it's used up)
 
     private var goalCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -146,13 +149,14 @@ extension YouView {
                 /* strict: raising is loosening, so "+" does nothing (said below) */
                 if state.strictLocksPlan && t.goal > state.time.goal { return }
                 state.setDailyLimit(Plan.hoursToMins(t.goal))
-            }, floor: Plan.GOAL_FLOOR_HOURS)
-            Text(state.strictLocksPlan
-                 ? "strict mode: you can lower it, not raise it."
-                 : "your blocked apps, all together, each day. when it's used up, they lock till tomorrow.")
-                .font(.inter(12.5, 600))
-                .foregroundStyle(RC.ink2)
-                .fixedSize(horizontal: false, vertical: true)
+            }, label: "daily limit for your blocked apps", floor: Plan.GOAL_FLOOR_HOURS)
+            /* what the limit does is on the "your plan" card (said once) */
+            if state.strictLocksPlan {
+                Text("strict mode: you can lower it, not raise it.")
+                    .font(.inter(12.5, 600))
+                    .foregroundStyle(RC.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .youCard(0.28)
     }

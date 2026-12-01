@@ -20,6 +20,9 @@ struct ShareCardView: View {
     /// the web's "saved to your downloads." line, after the share sheet
     @State private var saved = ""
 
+    /// each day was judged its plan's way: minutes only on the daily limit
+    var daysWord: String { state.planRule.kind == "daily" ? "days under my limit" : "days on my plan" }
+
     var body: some View {
         let back = state.back
 
@@ -36,7 +39,7 @@ struct ShareCardView: View {
                         Text("rilo")
                             .font(.inter(13, 700))
                             .foregroundStyle(RC.ink2)
-                        Text("days under my goal")
+                        Text(daysWord)
                             .font(.fredoka(22, 700))
                             .padding(.top, 6)
                         Text("\(state.daysUnderGoalThisWeek) of 7")
@@ -57,7 +60,7 @@ struct ShareCardView: View {
                     VStack(spacing: 0) {
                         Text("\(state.streak) day streak")
                             .font(.fredoka(20, 700))
-                        Text("level \(state.level) · \(state.daysUnderGoalTotal) days under my goal")
+                        Text("level \(state.level) · \(state.daysUnderGoalTotal) \(daysWord)")
                             .font(.inter(13, 600))
                             .foregroundStyle(RC.ink2)
                             .padding(.top, 2)
@@ -117,7 +120,7 @@ extension ShareCardView {
         /* the same lines as the card on screen */
         let card = ShareCardImage(theme: theme, skin: state.chosenRilo, level: state.level,
                                   streak: state.streak, daysWeek: state.daysUnderGoalThisWeek,
-                                  daysTotal: state.daysUnderGoalTotal)
+                                  daysTotal: state.daysUnderGoalTotal, daysWord: daysWord)
         let renderer = ImageRenderer(content: card)
         renderer.scale = 1
         renderer.proposedSize = ProposedViewSize(width: ShareCardImage.W, height: ShareCardImage.H)
@@ -141,6 +144,8 @@ struct ShareCardImage: View {
     let streak: Int
     let daysWeek: Int
     let daysTotal: Int
+    /// "days under my limit" (daily limit) / "days on my plan"
+    let daysWord: String
 
     var body: some View {
         let top = theme.sky.first.map { Color(hex: $0.0) } ?? RC.stage
@@ -148,7 +153,7 @@ struct ShareCardImage: View {
             LinearGradient(colors: [top, theme.hills.count > 1 ? theme.hills[1] : top],
                            startPoint: .top, endPoint: .bottom)
             line("rilo", 190, 72, 600, RC.ink2)
-            line("days under my goal", 300, 86)
+            line(daysWord, 300, 86)
             line("\(daysWeek) of 7", 470, 190, 700, ProgressScreenView.deepGreen)
             line("this week", 560, 56, 600, RC.ink2)
             Image(RiloView.assetName(skin: skin, mood: "proud"))
@@ -156,7 +161,7 @@ struct ShareCardImage: View {
                 .frame(width: 600, height: 600 * RiloView.artH / RiloView.artW)
                 .position(x: Self.W / 2, y: 640 + 300)
             line("\(streak) day streak", 1400, 76)
-            line("level \(level) · \(daysTotal) days under my goal", 1500, 56, 600, RC.ink2)
+            line("level \(level) · \(daysTotal) \(daysWord)", 1500, 56, 600, RC.ink2)
             line("rilo.one", 1800, 44, 600, Color(hex: "#3D5A46"))
         }
         .frame(width: Self.W, height: Self.H)

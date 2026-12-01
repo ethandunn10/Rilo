@@ -230,8 +230,9 @@ extension AppState {
         return earned
     }
 
-    /// Today's earned opens go on each blocked app (open limit only; total
-    /// time adds its minutes through dailyLimitToday; block time: nothing).
+    /// Today's earned opens: ONE pool every blocked app can use (open limit
+    /// only, AppState.dayForOpens; total time adds its minutes through
+    /// dailyLimitToday; block time: nothing).
     func applyHabitBonus() {
         var d = day
         d.bonusOpens = planRule.kind == "opens" ? habitDay.bonusOpens : 0
@@ -281,7 +282,9 @@ extension AppState {
         let w = RiloShared.habitWatch
         guard w.date == dateKey else { return }
         for id in w.done where !habitDone(id) {
-            if let h = habit(id), h.track == "app" { completeHabit(h) }
+            /* only a habit iOS really counts (an app picked, real Screen
+               Time): never "done" from app time otherwise */
+            if let h = habit(id), habitCountedByApp(h) { completeHabit(h) }
         }
     }
 
@@ -318,13 +321,15 @@ extension AppState {
         return true
     }
 
-    /// their 1-3 habits (blank names dropped, minutes kept to 1-180)
-    /// Strict mode can only tighten: today's not-done habits can't be
-    /// deleted or made shorter (that would unlock the apps). Adding habits
-    /// or making them longer is fine.
+    /// their 1-3 habits (blank names dropped, minutes kept to 5-180)
+    /// Strict mode can only tighten: no habit can be deleted or made
+    /// shorter, and the list can't be emptied. Adding habits or making them
+    /// longer is fine.
     func habitsChangeAllowed(_ list: [Habit]) -> Bool {
         guard strict.on && habitsActive else { return true }
-        return habits.list.filter { !habitDone($0.id) }.allSatisfy { old in
+        /* every habit (done today or not) stays, never shorter; done ones
+           count too, or they'd all be gone by tomorrow */
+        return !list.isEmpty && habits.list.allSatisfy { old in
             list.contains { $0.id == old.id && $0.mins >= old.mins }
         }
     }

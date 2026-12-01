@@ -56,6 +56,17 @@ struct LimitsView: View {
 
                         /* onboarding ends here; the tab version has the tab bar instead */
                         if onboarding {
+                            /* "use it anyway" says what's over first (RILO_RULES §4, §6) */
+                            if state.check.over {
+                                let c = state.check
+                                Text("these allow \(Plan.fmtMins(Double(c.allows))) a day, \(Plan.fmtMins(Double(c.by))) over your \(Plan.fmtMins(Double(c.goal))) goal")
+                                    .font(.inter(14, 600))
+                                    .foregroundStyle(RC.ink2)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: .infinity)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 6)
+                            }
                             Button { state.goTo(.yourplan, dir: .back) } label: {
                                 Text(state.check.over ? "use it anyway" : "lock it in")
                                     .font(.fredoka(20, 600))
@@ -71,8 +82,9 @@ struct LimitsView: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, WebLayout.top(52))
-                    /* --tail: 124px (plus the flex gap) clears the tab bar */
-                    .padding(.bottom, WebLayout.bottom(124 + 12))
+                    /* --tail: 124px (plus the flex gap) clears the tab bar;
+                       onboarding has no tab bar, just room under the button */
+                    .padding(.bottom, WebLayout.bottom(onboarding ? 40 : 124 + 12))
                     #if DEBUG
                     /* -limitsscroll bottom: the very end, tab or onboarding */
                     .overlay(alignment: .bottom) { Color.clear.frame(height: 1).id("bottom") }
@@ -111,7 +123,8 @@ struct LimitsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            RiloView(skin: state.chosenRilo, mood: state.check.over ? "curious" : "proud", size: 74, talks: true)
+            /* onboarding: the original Rilo (skins come later) */
+            RiloView(skin: onboarding ? AppState.OG_SKIN : state.chosenRilo, mood: state.check.over ? "curious" : "proud", size: 74, talks: true)
         }
         .rise(0, distance: 14, duration: 0.4)
     }

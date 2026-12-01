@@ -306,7 +306,7 @@ enum FlowCheck {
         state.opens = OpenCounts(date: state.dateKey)
         let opTotal = state.totalOpensFor(pkApp)
         ok("opens: X opens a day, 15 min each, circles on Home",
-           opTotal >= 1 && state.settingOf(pkApp).minutes == 15
+           opTotal >= 0.5 && state.settingOf(pkApp).minutes == 15
            && state.homeStatus(pkApp) == "\(Limits.fmtOpens(opTotal)) \(opTotal > 0 && opTotal <= 1 ? "open" : "opens") left · 15 min each"
            && Limits.circlesFor(opTotal, 0).count == Int(opTotal.rounded(.up)), state.homeStatus(pkApp))
         await pkUnlock(pkApp)
@@ -328,9 +328,7 @@ enum FlowCheck {
         lines.append("— block time plan on its own")
         state.applyPlanRule("blocktime")
         let btSaidSchool = state.calendarSchoolHours != nil
-            || (state.about.whys + state.about.details.values.flatMap { $0 } + state.about.facts)
-                .contains { $0.lowercased().contains("school") }
-        ok("block time: bedtime 10:00pm-7:00am, school only when their calendar or about-you has it",
+        ok("block time: bedtime 10:00pm-7:00am, school only from a real school event on their calendar",
            state.bedtime.on && state.bedtime.from == "22:00" && state.bedtime.to == "07:00" && state.school.on == btSaidSchool,
            "\(state.bedtime) \(state.school)")
         ok("block time: the card says the bedtime is a default", state.planShort("blocktime").contains("change it anytime"),
@@ -368,6 +366,11 @@ enum FlowCheck {
         state.bedtime = Bedtime(on: true, from: "22:00", to: "07:00")
         state.applyPlanRule("blocktime"); state.applyPlanRule("opens")
         ok("…but a bedtime THEY set stays on", state.bedtime.on)
+        state.bedtime.on = false; state.school.on = false
+        state.applyPlanRule("blocktime")
+        state.bedtime.from = "21:30"
+        state.applyPlanRule("opens")
+        ok("…and a preset bedtime they edited is theirs now: stays on", state.bedtime.on)
         state.bedtime.on = false
         state.applyPlanRule("daily")
         await pkUnlock(pkApp)
@@ -386,6 +389,33 @@ enum FlowCheck {
            && Listen.goalsIn("read 10 pages").isEmpty && Listen.goalsIn("i ran out of money").isEmpty
            && Listen.hobbiesIn("i quit soccer but i love guitar") == ["guitar"]
            && Listen.isNonAnswer("not really") && Listen.isNonAnswer("i don't have any"))
+        ok("watching, 'friends', parents, can't / used to aren't hobbies or goals",
+           Listen.hobbiesIn("i watch youtube all day").isEmpty && Listen.hobbiesIn("my friends are mad at me").isEmpty
+           && Listen.goalsIn("my parents took my phone").isEmpty && Listen.hobbiesIn("i can't stop gaming").isEmpty
+           && Listen.hobbiesIn("i used to swim").isEmpty && Listen.hobbiesIn("i make youtube videos") == ["making videos"]
+           && Listen.saysNot("basketball", in: "i don't play basketball anymore") && !Listen.saysNot("guitar", in: "i quit soccer but i love guitar"))
+        ok("hard news / complaints: a kind line, nothing saved, no hobby question",
+           SadNews.isSad("my dog died") && SadNews.isComplaint("i hate this app") && !SadNews.isSad("that trick was sick")
+           && ScriptedBrain.chat("my dog died") == ChatTurn(reply: SadNews.REPLY, mood: "letdown")
+           && ScriptedBrain.chat("i hate this app").hobbiesToAdd.isEmpty
+           && state.saveCheckInAnswer("i hate this app", save: .hobbies, qid: nil).isEmpty
+           && state.saveCheckInAnswer("i don't play basketball anymore", save: .hobbies, qid: nil).isEmpty)
+        let scrollQ = ScriptedBrain.chat("how do i stop scrolling?")
+        ok("a question isn't a goal: answered, nothing saved",
+           scrollQ.goalsToAdd.isEmpty && scrollQ.hobbiesToAdd.isEmpty && scrollQ.reply == "put your phone in another room for 30 min, starting now.",
+           scrollQ.reply)
+        ok("night: not understood → 'thanks for telling me.', hard news → kind, nothing found → 'nothing new'",
+           MockAI.nightReply("blorp").line.hasPrefix("thanks for telling me.")
+           && MockAI.nightReply("my dog died").line.hasPrefix(SadNews.REPLY)
+           && MockAI.nightReply("good", hasTasks: false).line == "good. nothing new for tomorrow.")
+        ok("night tasks: 'work on my essay' is homework, a game is a game, 'no practice or a test' is nothing",
+           MockAI.tasksFrom("i have to work on my essay").map(\.title) == ["homework"]
+           && MockAI.tasksFrom("i have a game").map(\.title) == ["game"]
+           && MockAI.tasksFrom("i don't have practice or a test").isEmpty
+           && MockAI.tasksFrom("no practice, but i have a test").map(\.title) == ["study"])
+        var notSkills = About(on: [:]); notSkills.tiles = ["friends", "outside", "building"]
+        notSkills.details = ["building": ["lego/models"]]
+        ok("{thing} is only a skill you can practice (not friends, outside, lego)", IdeaBank.things(notSkills).isEmpty)
         ok("the xp bar is progress inside the level", Levels.levelProgress(4110, 10).pct == 50)
         state.bedtime = pkBed; state.school = pkSchool
         state.applyPlanRule(kind0)
@@ -1180,9 +1210,13 @@ enum FlowCheck {
            p3.opensWhy == "3h together is 12 opens of 15 min, so 6 each for your 2 apps.", p3.opensWhy)
         let p3b = StartPlan.make(goalHours: 3, apps: 5)
         ok("goal 3h, 5 apps → 2 opens each", p3b.opens == 2, "\(p3b)")
-        ok("goal 3h, 5 apps → 'about 2 each' (12 opens don't split evenly)",
-           p3b.opensWhy == "3h together is 12 opens of 15 min, so about 2 each for your 5 apps.", p3b.opensWhy)
-        ok("30m pool, 5 apps → every app gets at least 1", StartPlan.make(goalHours: 0.5, apps: 5).opensWhy.contains("at least 1"))
+        ok("goal 3h, 5 apps → '2 each, rounded down' (12 opens don't split evenly)",
+           p3b.opensWhy == "3h together is 12 opens of 15 min, so 2 each for your 5 apps, rounded down so it stays under 3h.", p3b.opensWhy)
+        ok("30m pool, 5 apps → every app gets at least ½", StartPlan.make(goalHours: 0.5, apps: 5).opensWhy.contains("at least ½")
+           && StartPlan.make(goalHours: 0.5, apps: 5).opens == 0.5)
+        let p25 = StartPlan.make(goalHours: 2.5, apps: 4)
+        ok("2h 30m over 4 apps → 2½ each (rounded down, never more than the goal)",
+           p25.opens == 2.5 && p25.opens * 4 * 15 <= 150, "\(p25)")
         let p1 = StartPlan.make(goalHours: 1, apps: 2)
         ok("goal 1h → 1h pool, 2 opens each", p1.dailyMins == 60 && p1.opens == 2, "\(p1)")
         let p6 = StartPlan.make(goalHours: 6, apps: 3)
@@ -1304,8 +1338,39 @@ enum FlowCheck {
                        id: state.planItems[0].id)])) && item("lunch")?.start == "12:00")
         state.planItems = [PlanItem(title: "homework", start: "16:00", date: d), PlanItem(title: "math homework", start: "19:00", date: d)]
         r = await tell("move homework to 8")
-        ok("two items match equally → he asks which one",
-           { if case .say(let s) = r.0 { return s.hasPrefix("which one?") } ; return false }())
+        ok("'move homework to 8' next to 'math homework' → the one named exactly, no 'which one?'",
+           item("math")?.start == "19:00" && state.planItems.first { $0.title == "homework" }?.start == "20:00", r.1)
+        state.planItems = [PlanItem(title: "basketball practice", start: "16:00", date: d),
+                           PlanItem(title: "practice", start: "17:00", date: d)]
+        r = await tell("move practice to 7")
+        ok("'move practice to 7' with 'basketball practice' too → 'practice' (exact name wins)",
+           state.planItems.first { $0.title == "practice" }?.start == "19:00"
+           && state.planItems.first { $0.title == "basketball practice" }?.start == "16:00", r.1)
+        state.planItems = [PlanItem(title: "english homework", start: "16:00", date: d),
+                           PlanItem(title: "math homework", start: "19:00", date: d)]
+        r = await tell("move homework to 8")
+        var choices: [PlanTell.Choice] = []
+        if case .choose(let q, let list) = r.0, q == "which one?" { choices = list }
+        ok("two items match equally → 'which one?' with one button each, nothing moved yet",
+           choices.map(\.label) == ["english homework at 4:00pm", "math homework at 7:00pm"]
+           && item("english")?.start == "16:00" && item("math")?.start == "19:00", "\(r.0)")
+        if case .edit(let e)? = choices.last?.then { _ = state.applyPlanEdit(e) }
+        ok("…tapping 'math homework' moves that one", item("math")?.start == "20:00" && item("english")?.start == "16:00")
+        state.planItems = [PlanItem(title: "practice", start: "17:00", days: ["tue", "thu"])]
+        let rep = state.applyPlanEdit(PlanEdit(reply: "", move: [PlanEdit.Move(title: "practice", start: "19:00",
+                                                                                 id: state.planItems[0].id)]))
+        ok("moving a repeating item says it moves on every repeat day", rep == "moved practice to 7:00pm every tue, thu.", rep)
+        let repDel = state.applyPlanEdit(PlanEdit(reply: "", remove: ["practice"], removeIds: [state.planItems[0].id]))
+        ok("deleting a repeating item says so", repDel == "deleted practice (every tue, thu).", repDel)
+        let modelItems = [TodayItem(id: "m1", title: "practice", start: "17:00", end: nil, source: .mine)]
+        ok("a model move to '7' that picked 7:00am next to a 5:00pm item → rilo asks about 7:00pm first",
+           PlanTell.check(PlanEdit(reply: "", move: [PlanEdit.Move(title: "practice", start: "07:00")]),
+                          items: modelItems, text: "can you push practice back to 7", nowMins: 15 * 60)
+           == .ask("did you mean practice at 7:00pm?", PlanEdit(reply: "", move: [PlanEdit.Move(title: "practice", start: "19:00", id: "m1")])))
+        ok("…and a model move that matches how the rules read '7' just happens",
+           { if case .edit = PlanTell.check(PlanEdit(reply: "", move: [PlanEdit.Move(title: "practice", start: "19:00")]),
+                                            items: modelItems, text: "can you push practice back to 7", nowMins: 15 * 60)
+             { return true } ; return false }())
         /* "tell rilo" does exactly what they say: the title AND the time */
         state.planItems = [PlanItem(title: "change aligners", start: "12:30", date: d),
                            PlanItem(title: "change aligners", start: "21:30", date: d),
@@ -1317,7 +1382,7 @@ enum FlowCheck {
         state.planItems.append(PlanItem(title: "change aligners", start: "21:30", date: d))
         r = await tell("remove change aligners")
         ok("no time and two match → 'which one?', nothing removed",
-           { if case .say(let s) = r.0 { return s.hasPrefix("which one?") } ; return false }()
+           { if case .choose(let s, let list) = r.0 { return s == "which one?" && list.count == 2 } ; return false }()
            && state.planItems.filter { $0.title == "change aligners" }.count == 2)
         r = await tell("move change aligners at 9:30pm to 10")
         ok("'move change aligners at 9:30pm to 10' → that one at 10:00pm, edited in place (no copy)",
@@ -1470,8 +1535,10 @@ enum FlowCheck {
             ok("an edit that mentions the calendar is NOT a sync ('update my calendar so practice is at 7')",
                !PlanTell.isSync("update my calendar so practice is at 7")
                && !PlanTell.isSync("i changed practice in my calendar to 7, move it here too")
-               && !PlanTell.isSync("check my calendar and delete it")
-               && !PlanTell.isSync("update study group in my calendar", items: state.todayItems.filter { $0.title == "study group" }))
+               && !PlanTell.isSync("check my calendar and delete it"))
+            ok("naming an item is still a sync ('i updated practice in my calendar, check it')",
+               PlanTell.isSync("i updated practice in my calendar, check it", items: state.todayItems)
+               && PlanTell.isSync("update study group in my calendar", items: state.todayItems.filter { $0.title == "study group" }))
             /* the diff: end times, two events with no id, a move to another day */
             let wdI = MockAI.DAY_ORDER.firstIndex(of: state.weekdayKey) ?? 0
             let otherDay = MockAI.DAY_ORDER[(wdI + 1) % 7]
@@ -1493,6 +1560,12 @@ enum FlowCheck {
                r.1 == "checked your calendar: added practice at 5:00pm, moved study group to 8:30pm.", r.1)
             r = await tell("sync my calendar")
             ok("sync again, nothing new → says so", r.1 == "checked your calendar. nothing changed today.", r.1)
+            /* the baseline is saved on the phone: a calendar edit made
+               while Rilo was closed still shows up after a relaunch */
+            let saved = UserDefaults.standard.data(forKey: CalendarWatch.SEEN_KEY)
+            ok("the sync baseline is saved (survives a relaunch)",
+               saved != nil && CalendarWatch.seen?.0 == state.dateKey
+               && CalendarWatch.seen?.1 == state.todayEvents, "\(String(describing: CalendarWatch.seen))")
             if let sg = state.todayItems.first(where: { $0.title == "study group" && $0.source == .calendar }) {
                 state.changeOutside(sg, title: sg.title, start: "21:00", end: nil)
                 r = await tell("sync my calendar")
@@ -1526,6 +1599,8 @@ enum FlowCheck {
             }
             UserDefaults.standard.removeObject(forKey: AppState.DELETE_OUTSIDE_OK)
             UserDefaults.standard.removeObject(forKey: AppState.HIDDEN_TODAY)
+            /* never leave the demo week as the saved sync baseline */
+            CalendarWatch.seen = nil
             UserDefaults.standard.set(remOn0, forKey: AppState.REMINDERS_ON)
             demo.week = week0; demo.reminders = []; demo.remindersAccess = false
             state.remindersToday = []
@@ -1804,7 +1879,7 @@ enum FlowCheck {
         state.applyPlanRule("daily")
         ok("pass: mad rilo says habits first, madder each time", AppState.passMood(0, habits: true).line == "bro. habits first!"
            && AppState.passMood(2, habits: true).shake)
-        ok("shield/check-in says what's left", CheckInView.stuckTitle(state.lockOf(hApp)) == "habits first."
+        ok("shield/check-in says what's left", CheckInView.stuckTitle(state.lockOf(hApp)) == "do your habits first."
            && state.habitsLeftLine == "read my bible, 20 min + practice piano, 20 min + listen to a podcast, 30 min, then you're in.",
            state.habitsLeftLine)
         let now0 = JS.nowMs
@@ -1887,11 +1962,11 @@ enum FlowCheck {
         if let other = state.planApps.first(where: { $0 != hApp && state.settingOf($0).mode == .limited }) {
             let otherBefore = state.totalOpensFor(other)
             let used0 = state.day.opensUsed[hApp]
-            state.day.opensUsed[hApp] = base + 1
+            state.day.opensUsed[hApp] = base + 1; state.day.bonusUsed[hApp] = 1
             ok("shared pool: 1 bonus open used on one app is gone from the others (never 15 min × every app)",
                state.totalOpensFor(other) == otherBefore - 1 && state.bonusOpensLeft == earnedO - 1,
                "\(state.totalOpensFor(other)) vs \(otherBefore)")
-            state.day.opensUsed[hApp] = used0
+            state.day.opensUsed[hApp] = used0; state.day.bonusUsed = [:]
         }
         var capO = state.habits.day; capO.done = ["a", "b"]; capO.bonusOpens = 2.5; state.habits.day = capO
         state.startHabit("c", now: now0 - 30 * 60_000); state.finishHabit("c", now: now0)
@@ -1941,7 +2016,11 @@ enum FlowCheck {
         ok("monitor: an app-time habit's minutes reached → done (not the last one yet)",
            !lastOne && RiloShared.habitWatch.done.contains("ap"))
         state.pullHabitsDoneByApp()
-        ok("back in rilo: it counts as done, its reward waits to be claimed", state.habitDone("ap") && state.habitToClaim("ap")
+        /* (only a habit iOS really counts can finish this way; the flow check
+           has no real Screen Time, so it's finished by hand here) */
+        ok("back in rilo with no real app picked: NOT done by app time", !state.habitDone("ap"))
+        if let apHabit = state.habit("ap") { state.completeHabit(apHabit) }
+        ok("…done (however it's counted): its reward waits to be claimed", state.habitDone("ap") && state.habitToClaim("ap")
            && state.habitsProgressText == "1 of 2 done")
         ok("…the last one done by the monitor would unlock the apps", { () -> Bool in
             var w = RiloShared.habitWatch; w.done = ["tm"]; RiloShared.habitWatch = w
@@ -1968,6 +2047,19 @@ enum FlowCheck {
         state.about = aboutH
         state.strict.on = true
         ok("strict: habits first can't be turned off", !state.setHabitsOn(false) && state.habits.on)
+        /* round 2: strict can't escape by deleting habits once they're done */
+        let keptH = state.habits.list
+        if let first = keptH.first {
+            var doneDay = HabitDay(date: state.dateKey); doneDay.done = keptH.map(\.id)
+            state.habits.day = doneDay
+            ok("strict: a DONE habit can't be deleted either, and the list can't be emptied",
+               !state.setHabits(Array(keptH.dropFirst())) && !state.setHabits([]) && state.habits.list == keptH)
+            var shorter = first; shorter.mins = max(Habits.MIN_MINS, first.mins - 5)
+            ok("strict: … or made shorter; longer is fine",
+               (first.mins == Habits.MIN_MINS || !state.setHabits([shorter] + keptH.dropFirst()))
+               && { var longer = first; longer.mins = first.mins + 10; return state.setHabits([longer] + keptH.dropFirst()) }())
+            state.habits.day = HabitDay(date: state.dateKey)
+        }
         state.strict = StrictState()
         ok("normal: it can", state.setHabitsOn(false) && !state.habitsLocked)
         ok("rilo's ideas come from what rilo knows, never repeats", !state.habitSuggestions.isEmpty
@@ -1980,6 +2072,48 @@ enum FlowCheck {
         state.habitsOnboardingDone([Habit(name: "stretch", mins: 10)]); await settle()
         ok("onboarding step: their habits, habits first on, then on to home/paywall",
            state.habits.on && state.habits.list.map(\.name) == ["do a stretch routine"] && [.home, .paywall, .levelup].contains(state.screen), "\(state.screen)")
+        /* round 2: tiny habits, the shared pool, app time */
+        ok("a habit under 8 min earns no opens; 8-14 min +½ open; 15+ min up to +1 open",
+           Habits.rewardOpensFit(5).isEmpty && Habits.rewardOpensFit(10) == [0.5] && Habits.rewardOpensFit(15) == [0.5, 1]
+           && Habits.rewardAmount(Habit(name: "take time to pray", mins: 5, rewardOpens: 1), plan: "opens").isEmpty)
+        state.applyPlanRule("opens")
+        let poolApps = state.tracked.filter { state.settingOf($0).mode == .limited }
+        let dayP = state.day
+        state.day.bonusOpens = 1; state.day.bonusUsed = [:]
+        if poolApps.count >= 2 {
+            let ownSum = poolApps.reduce(0.0) { $0 + state.ownAvailOf($1) }
+            ok("pool: opens left on all apps counts +1 bonus open ONCE (not once per app)",
+               state.opensLeftTogether(poolApps) == ownSum + 1 && state.availOf(poolApps[0]) == state.ownAvailOf(poolApps[0]) + 1)
+            state.day.bonusUsed[poolApps[0]] = 1
+            let s0 = state.appSettings[poolApps[0]]
+            state.appSettings[poolApps[0]] = AppSetting(mode: .free, opens: 0, minutes: 15)
+            ok("pool: bonus used by an app stays used even if that app is switched to free (never given back)",
+               state.bonusOpensLeft == 0 && state.availOf(poolApps[1]) == state.ownAvailOf(poolApps[1]))
+            state.appSettings[poolApps[0]] = s0
+        }
+        state.day = dayP
+        state.applyPlanRule(rule0h.kind)
+        let apH = Habit(id: "ap2", name: "read 1 chapter of your bible", mins: 15)
+        state.habits = Habits(on: true, list: [apH], day: HabitDay(date: state.dateKey))
+        var wAp = HabitWatch(); wAp.date = state.dateKey; wAp.on = true; wAp.ids = ["ap2"]; wAp.done = ["ap2"]
+        RiloShared.habitWatch = wAp
+        state.pullHabitsDoneByApp()
+        ok("app time: never 'done' from the monitor list unless an app was really picked (no Screen Time here)",
+           !state.habitDone("ap2"))
+        RiloShared.habitWatch = HabitWatch()
+        let tmH = Habit(id: "tm2", name: "practice piano", mins: 20)
+        state.habits = Habits(on: true, list: [tmH], day: HabitDay(date: state.dateKey))
+        state.startHabit("tm2", now: JS.nowMs - 3 * 60_000)
+        let s0h = state.session
+        state.holdSessionScreen = true
+        state.beginAppSession(Session(app: "messages", cap: 5, carried: 0, charged: 0, kind: "always", minutes: 5))
+        ok("an always-allowed app (messages) doesn't reset a running habit timer",
+           state.habitRunning("tm2") && state.habitResetLine == nil)
+        state.beginAppSession(Session(app: "tiktok", cap: 7.5, carried: 0, charged: 0, kind: "pass", minutes: 15))
+        ok("…an emergency pass on a blocked app does, and rilo says so",
+           !state.habitRunning("tm2") && state.habitResetLine == "you left to scroll, so practice piano starts over.")
+        state.holdSessionScreen = false
+        state.session = s0h
         state.habits = hab0; state.planRule = rule0h; state.strict = strict0h
         state.bedtime = bed0h; state.school = school0h; state.focus = focus0h; state.day.bonusOpens = 0
         state.goTo(screenH, dir: .back); await settle()

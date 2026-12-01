@@ -23,7 +23,13 @@ struct ProgressWeekCard: View {
     static let DAY_LABELS = ["m", "t", "w", "t", "f", "s", "s"]
     static let DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
-    struct Bar { var mins: Double; var goal: Double; var hit: Bool; var real: Bool }
+    /// `today`: still running, so neither good nor bad yet (drawn neutral)
+    struct Bar { var mins: Double; var goal: Double; var hit: Bool; var real: Bool; var today = false }
+
+    /// only the daily limit is measured in minutes; open limit and block
+    /// time days are just good or not (a dot each, no minute bars under
+    /// an opens title)
+    private var minuteBars: Bool { state.planRule.kind == "daily" }
 
     /// the bars end on today, so bar i is (6 - i) days ago: its real
     /// weekday (monday-first index into DAY_LABELS)
@@ -36,9 +42,10 @@ struct ProgressWeekCard: View {
     /// haven't lived yet are left empty rather than invented
     private var weekBars: [Bar] {
         let goal = Double(state.appsGoalMins)
+        /* each finished day was judged its plan's way when it ended (endDay) */
         let week = state.history.suffix(6).map { Bar(mins: $0.used, goal: $0.goal, hit: $0.hit, real: true) }
         let used = state.usedTotalToday
-        let bars = Array((week + [Bar(mins: used, goal: goal, hit: used <= goal, real: true)]).suffix(7))
+        let bars = Array((week + [Bar(mins: used, goal: goal, hit: false, real: true, today: true)]).suffix(7))
         let pad = Array(repeating: Bar(mins: 0, goal: goal, hit: false, real: false), count: max(0, 7 - bars.count))
         return pad + bars
     }
@@ -51,7 +58,7 @@ struct ProgressWeekCard: View {
         switch state.planRule.kind {
         case "daily": return "this week · \(Plan.fmtMins(Double(state.appsGoalMins))) a day on your apps"
         case "blocktime": return "this week · your blocked apps"
-        default: return "this week · \(state.planNumber("opens")) per app"
+        default: return "this week · \(state.planNumber("opens"))\(state.planOpensVary ? " in all" : " per app")"
         }
     }
 
@@ -100,27 +107,33 @@ struct ProgressWeekCard: View {
             HStack(alignment: .bottom, spacing: 10) {
                 ForEach(Array(bars.enumerated()), id: \.offset) { i, b in
                     VStack(spacing: 6) {
-                        WeekBar(good: b.real && b.hit, top: color.top, bottom: color.bottom,
-                                height: b.real ? max(4, (b.mins / tallest * 96).rounded()) : 3,
-                                delay: 0.2 + Double(i) * 0.07)
+                        if minuteBars {
+                            WeekBar(good: b.real && b.hit && !b.today, neutral: b.today, top: color.top, bottom: color.bottom,
+                                    height: b.real ? max(4, (b.mins / tallest * 96).rounded()) : 3,
+                                    delay: 0.2 + Double(i) * 0.07)
+                        } else {
+                            /* open limit / block time: one dot a day, good or not */
+                            WeekBar(good: b.real && b.hit && !b.today, neutral: b.today || !b.real,
+                                    top: color.top, bottom: color.bottom, height: 26, width: 26,
+                                    delay: 0.2 + Double(i) * 0.07)
+                        }
                         Text(Self.DAY_LABELS[Self.dayIndex(i)])
                             .font(.fredoka(13, 600))
                             .foregroundStyle(RC.ink3)
                     }
-                    /* "monday, 1 hour 20 minutes, under your goal" */
+                    /* "monday, 1 hour 20 minutes, under your limit" */
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Self.DAY_NAMES[Self.dayIndex(i)])
-                    .accessibilityValue(!b.real ? "no data yet"
-                        : "\(A11ySpeak.mins(b.mins)), \(b.hit ? "under your goal" : "over your goal")")
+                    .accessibilityValue(a11yValue(b))
                     .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 120, alignment: .bottom)
+            .frame(height: minuteBars ? 120 : 52, alignment: .bottom)
             .tourTarget("progress-week")
 
-            Text(state.planRule.kind == "daily"
-                 ? "\(color.name) bars = days under \(Plan.fmtMins(Double(state.appsGoalMins))) on your blocked apps"
-                 : "\(color.name) bars = good days on your blocked apps")
+            Text(minuteBars
+                 ? "\(color.name) bars = days under \(Plan.fmtMins(Double(state.appsGoalMins))) on your blocked apps. today counts when it ends."
+                 : "\(color.name) dots = days you kept your plan. today counts when it ends.")
                 .font(.inter(12, 600))
                 .foregroundStyle(RC.ink3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -133,6 +146,14 @@ struct ProgressWeekCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .sticker(radius: 26, drop: 4)
         .overlay { ProgressCardDecor(theme: theme.id) }
+    }
+
+    /// "1 hour 20 minutes, under your limit" / "kept your plan" / "today, still going"
+    private func a11yValue(_ b: Bar) -> String {
+        if !b.real { return "no data yet" }
+        if b.today { return minuteBars ? "\(A11ySpeak.mins(b.mins)) so far, today counts when it ends" : "today counts when it ends" }
+        if minuteBars { return "\(A11ySpeak.mins(b.mins)), \(b.hit ? "under your limit" : "over your limit")" }
+        return b.hit ? "kept your plan" : "went over"
     }
 
     private func note(_ s: String) -> some View {
@@ -148,18 +169,32 @@ struct ProgressWeekCard: View {
 /// (`grow .7s <delay> cubic-bezier(.2,.8,.3,1) both`)
 private struct WeekBar: View {
     let good: Bool
+    /// today (still running) or a day with no data: neither good nor bad
+    var neutral = false
     let top: Color
     let bottom: Color
     let height: CGFloat
+    /// a fixed width makes it a dot (open limit / block time)
+    var width: CGFloat? = nil
     let delay: Double
     @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var reduce
 
+    private var fill: AnyShapeStyle {
+        if good { return AnyShapeStyle(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)) }
+        return AnyShapeStyle(Color.rgba(18, 48, 26, neutral ? 0.06 : 0.15))
+    }
+
     var body: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(good ? AnyShapeStyle(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
-                       : AnyShapeStyle(Color.rgba(18, 48, 26, 0.15)))
-            .frame(height: height)
+        RoundedRectangle(cornerRadius: width.map { $0 / 2 } ?? 10, style: .continuous)
+            .fill(fill)
+            .overlay {
+                if neutral {
+                    RoundedRectangle(cornerRadius: width.map { $0 / 2 } ?? 10, style: .continuous)
+                        .strokeBorder(Color.rgba(18, 48, 26, 0.18), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                }
+            }
+            .frame(width: width, height: height)
             .frame(maxWidth: .infinity)
             .scaleEffect(x: 1, y: shown || reduce ? 1 : 0.001, anchor: .bottom)
             .onAppear {

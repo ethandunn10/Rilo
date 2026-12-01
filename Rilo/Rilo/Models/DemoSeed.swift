@@ -454,6 +454,10 @@ enum DemoSeed {
            screen); -habitsclaimed: …and claimed; -habitrunning: the next
            one's timer 5 min in (the timer screen shows it); -habitreset:
            it started over because they opened a blocked app */
+        /* a seeded screen never inherits the last run's habits (saved on
+           their own key) or the monitor's "done" list */
+        RiloShared.habitWatch = HabitWatch()
+        if !arguments.contains("-habits") && !arguments.contains("-habits3") { state.habits = Habits() }
         if arguments.contains("-habits") || arguments.contains("-habits3") {
             var list = [Habit(id: "h1", name: "read my bible", mins: 20),
                         Habit(id: "h2", name: "shoot hoops", mins: 20)]

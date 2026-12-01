@@ -88,7 +88,7 @@ struct StrictCard: View {
             if strict.on, let endingAt = strict.endingAt { windingDown(endingAt) }
             if strict.on && !ending { onPill }
             whatChanges
-            if showing { StrictBundleTable(on: strict.on) }
+            if showing { StrictBundleTable(on: strict.on, opensPlan: state.planRule.kind == "opens") }
             if !strict.on && picking { picker }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -307,16 +307,21 @@ private struct StrictChip: View {
     }
 }
 
-/// the five things the switch actually changes, normal vs strict
+/// the things the switch actually changes, normal vs strict (the opens
+/// row and borrowing only on the open limit plan)
 struct StrictBundleTable: View {
     let on: Bool
+    /// opens (and borrowing ½ an open) only exist on the open limit plan
+    var opensPlan = true
 
-    private static let BUNDLE: [(what: String, normal: String, strict: String)] = [
-        ("opens", "count in halves", "always a whole one"),
-        ("loosening a limit", "asks first", "takes 24 hours"),
-        ("emergency passes", "as many as you need", "one a day (or borrow ½ open)"),
-        ("wait before an app opens", "about \(Limits.WAIT_NORMAL) seconds", "about \(Limits.WAIT_STRICT) seconds"),
-    ]
+    private var rows: [(what: String, normal: String, strict: String)] {
+        var r: [(what: String, normal: String, strict: String)] = []
+        if opensPlan { r.append(("opens", "count in halves", "always a whole one")) }
+        r.append(("loosening a limit", "asks first", "takes 24 hours"))
+        r.append(("emergency passes", "as many as you need", opensPlan ? "one a day (or borrow ½ open)" : "one a day"))
+        r.append(("wait before an app opens", "about \(Limits.WAIT_NORMAL) seconds", "about \(Limits.WAIT_STRICT) seconds"))
+        return r
+    }
     private static let faded = Color.rgba(61, 90, 70, 0.55)
 
     var body: some View {
@@ -330,7 +335,7 @@ struct StrictBundleTable: View {
                 .padding(.bottom, 5)
                 .overlay(alignment: .bottom) { Rectangle().fill(Color.rgba(18, 48, 26, 0.14)).frame(height: 1.5) }
 
-            ForEach(Self.BUNDLE, id: \.what) { r in
+            ForEach(rows, id: \.what) { r in
                 row(Text(r.what).font(.inter(12.5, 700)).webLineHeight(12.5, 1.3).foregroundStyle(RC.ink),
                     Text(r.normal).font(.inter(12, 600)).webLineHeight(12, 1.3)
                         .foregroundStyle(on ? Self.faded : RC.ink3),

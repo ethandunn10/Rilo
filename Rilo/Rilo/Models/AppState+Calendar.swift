@@ -4,9 +4,48 @@ import EventKit
 /// the one EKEventStoreChanged observer
 @MainActor enum CalendarWatch {
     static var token: NSObjectProtocol? = nil
+    static let SEEN_KEY = "rilo.calendarSeen"
     /// today's events the last time Rilo synced (dateKey, events): what
-    /// "sync my calendar" compares against
-    static var seen: (String, [CalendarEvent])? = nil
+    /// "sync my calendar" compares against. Saved on the phone, so an edit
+    /// made in Calendar while Rilo was closed still shows up as changed.
+    static var seen: (String, [CalendarEvent])? {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: SEEN_KEY),
+                  let day = try? JSONDecoder().decode(CalendarSeenDay.self, from: data) else { return nil }
+            return (day.dateKey, day.events.map(\.event))
+        }
+        set {
+            guard let v = newValue,
+                  let data = try? JSONEncoder().encode(CalendarSeenDay(dateKey: v.0, events: v.1.map { CalendarSeenEvent($0) }))
+            else { UserDefaults.standard.removeObject(forKey: SEEN_KEY); return }
+            UserDefaults.standard.set(data, forKey: SEEN_KEY)
+        }
+    }
+}
+
+/// the saved "sync my calendar" baseline (CalendarEvent itself isn't
+/// Codable): only what the diff needs. Stays on the phone.
+nonisolated struct CalendarSeenDay: Codable, Sendable {
+    var dateKey: String
+    var events: [CalendarSeenEvent]
+}
+
+nonisolated struct CalendarSeenEvent: Codable, Sendable {
+    var day: String
+    var at: String
+    var title: String
+    var kind: String
+    var end: String?
+    var repeats: Bool
+    var id: String?
+
+    init(_ e: CalendarEvent) {
+        day = e.day; at = e.at; title = e.title; kind = e.kind; end = e.end; repeats = e.repeats; id = e.id
+    }
+
+    var event: CalendarEvent {
+        CalendarEvent(day: day, at: at, title: title, kind: kind, end: end, repeats: repeats, id: id)
+    }
 }
 
 /// The real calendar (Services/CalendarService). Connecting asks iOS for
@@ -78,7 +117,7 @@ extension AppState {
     /// "sync my calendar" / "i updated my calendar, check it": re-read it
     /// now and say what changed today, in plain words.
     func syncCalendarNow() -> String {
-        guard calendar.on else { return "your calendar isn't connected yet. connect it in you ▸ connections." }
+        guard calendar.on else { return "your calendar isn't connected. connect it in you ▸ your calendar." }
         if !calendarService.isDemo && calendar.which != Self.DEMO_CALENDAR_NAME && !calendarService.hasAccess {
             return "rilo can't see your calendar. turn it on in settings ▸ rilo ▸ calendars."
         }
@@ -94,11 +133,14 @@ extension AppState {
     /// Rilo itself just changed / deleted this event (its EventKit id): the
     /// "sync my calendar" baseline takes Rilo's own change, so it never
     /// shows up later as "changed in your calendar". Anything else they
-    /// changed outside still does.
+    /// changed outside still does. A repeating event's day that Rilo
+    /// changed can get a new id from iOS: the old one goes, the new one
+    /// is the baseline.
     func calendarWatchNote(_ rawId: String) {
+        let newId = CalendarIdChange.renamed.removeValue(forKey: rawId) ?? rawId
         guard let seen = CalendarWatch.seen, seen.0 == dateKey else { return }
-        let now = todayEvents.filter { $0.id == rawId }
-        CalendarWatch.seen = (dateKey, seen.1.filter { $0.id != rawId } + now)
+        let now = todayEvents.filter { $0.id == newId }
+        CalendarWatch.seen = (dateKey, seen.1.filter { $0.id != rawId && $0.id != newId } + now)
     }
 
     /// "checked your calendar: added practice at 5:00pm, moved dentist to

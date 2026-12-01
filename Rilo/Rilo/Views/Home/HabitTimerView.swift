@@ -187,9 +187,9 @@ struct HabitTimerView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             RiloView(skin: state.chosenRilo, mood: "proud", size: 160, motion: .jump, talks: true)
-            Text(claim ? "you did it: \(h.name) ✓"
+            Text(claim ? "you did it: \(h.name)"
                  : all ? (state.stillLockedAfterHabits == nil ? "apps unlocked. you earned it." : "habits done ✓")
-                 : "\(h.name) ✓ done.")
+                 : "\(h.name) ✓")
                 .font(.fredoka(30, 700))
                 .foregroundStyle(RC.ink)
                 .multilineTextAlignment(.center)

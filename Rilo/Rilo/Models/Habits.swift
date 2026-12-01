@@ -215,12 +215,13 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
         mins <= 20 ? 0.5 : 1
     }
 
-    /// the open choices this long a habit can earn: +1 open (15 min) only
-    /// for 15+ min habits, so a reward is never more than the habit
-    static func rewardOpensFit(_ mins: Int) -> [Double] { mins >= 15 ? REWARD_OPENS : [0.5] }
+    /// the open choices this long a habit can earn, never more than the
+    /// habit's own time: +½ open (7½ min) from 8 min, +1 open (15 min) from
+    /// 15 min; shorter habits earn no opens
+    static func rewardOpensFit(_ mins: Int) -> [Double] { mins >= 15 ? REWARD_OPENS : mins >= 8 ? [0.5] : [] }
 
-    /// the opens reward, never more than the habit's own time
-    static func rewardOpens(_ h: Habit) -> Double { min(h.rewardOpens, rewardOpensFit(h.mins).last ?? 0.5) }
+    /// the opens reward, never more than the habit's own time (0 = none)
+    static func rewardOpens(_ h: Habit) -> Double { min(h.rewardOpens, rewardOpensFit(h.mins).last ?? 0) }
 
     /// one vague word Rilo can't make specific ("math", "stuff")
     static func tooVague(_ name: String) -> Bool {
@@ -237,7 +238,7 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
     /// "+1 open", "+½ open", "+10 min" (nothing on block time)
     static func rewardAmount(_ h: Habit, plan: String) -> String {
         switch plan {
-        case "opens": return opensText(rewardOpens(h))
+        case "opens": let o = rewardOpens(h); return o > 0 ? opensText(o) : ""
         case "daily": return "+\(rewardMins(h)) min"
         default: return ""
         }

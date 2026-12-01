@@ -118,7 +118,7 @@ enum SettingsCheck {
             state.appSettings[app] = AppSetting(mode: .limited, opens: 3, minutes: 15)
             state.strictOn(days: 7, when: "all"); await turn()
             ok("seam: rules shield \(app), strict on", demo.rules.strict && demo.rules.apps[app]?.shielded == true
-               && demo.rules.apps[app]?.opensLeft == state.availOf(app))
+               && demo.rules.apps[app]?.opensLeft == state.ownAvailOf(app))
             state.strictOffNow(); await turn()
             ok("seam: strict off reaches the service", !demo.rules.strict)
             state.go(.home); await settle()

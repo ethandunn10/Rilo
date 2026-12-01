@@ -100,13 +100,16 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
                           opensPerDay: a.opensPerDay)
             },
             strict: rules.strict, scheduleKind: rules.scheduleKind, scheduleUntil: rules.scheduleUntil,
-            planRule: rules.planRule)
+            planRule: rules.planRule,
+            bonusOpensLeft: rules.bonusOpensLeft > 0 ? rules.bonusOpensLeft : nil)
         updateWidget(rules)
         /* no Screen Time yet: nothing to set on the phone (see `allowed`) */
         guard allowed else { return }
         shieldNow()
         /* the daily-limit rule: the total to watch for (0 = none) */
         let limit = rules.planRule == "daily" ? rules.dailyMins : 0
+        RiloShared.dailyLockAt = limit
+        RiloShared.dailyBaseLimit = rules.planRule == "daily" ? rules.dailyBaseMins : 0
         /* (or the apps it counts changed: an app made always-allowed stops counting) */
         let planKeysChanged = limit > 0
             && Self.dailyPlanTokens().signature != (UserDefaults.standard.string(forKey: Self.DAILY_PLAN_KEYS) ?? "")
@@ -301,8 +304,10 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
         let limited = rules.planRule == "opens" ? rules.apps.values.filter { $0.mode == .limited } : []
         let face = Self.widgetMood(rules, limited: limited)
         let snap = WidgetSnapshot(dateKey: rules.dateKey, mood: face.mood, note: face.note, skin: rules.skin,
-                                  opensLeft: limited.reduce(0) { $0 + $1.opensLeft }, limitedApps: limited.count,
-                                  updatedAt: RiloShared.nowMs)
+                                  /* the habit bonus pool counts once, not per app */
+                                  opensLeft: limited.reduce(0) { $0 + $1.opensLeft } + (limited.isEmpty ? 0 : rules.bonusOpensLeft),
+                                  limitedApps: limited.count,
+                                  updatedAt: RiloShared.nowMs, word: face.word)
         var same = lastWidget
         same?.updatedAt = snap.updatedAt
         if same == snap { return }
@@ -314,25 +319,29 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
     /// Rilo's face + line for the widget, by the plan: the daily limit
     /// counts minutes (rules.mood / note), opens count opens left, block
     /// time says whether a lock is on. Never the minutes goal on the others.
-    static func widgetMood(_ rules: ScreenTimeRules, limited: [ScreenTimeRules.App]) -> (mood: String, note: String) {
+    /// `word`: the small widget's word under Rilo for this plan (nil: the
+    /// widget's own mood words, which only fit the daily limit)
+    static func widgetMood(_ rules: ScreenTimeRules, limited: [ScreenTimeRules.App]) -> (mood: String, note: String, word: String?) {
         switch rules.planRule {
         case "opens":
-            if rules.mood == "sleepy" { return (rules.mood, rules.note) }
-            guard !limited.isEmpty else { return ("coach", "open rilo to set your opens.") }
-            let left = limited.reduce(0) { $0 + $1.opensLeft }
+            if rules.mood == "sleepy" { return (rules.mood, rules.note, nil) }
+            guard !limited.isEmpty else { return ("coach", "open rilo to set your opens.", nil) }
+            let left = limited.reduce(0) { $0 + $1.opensLeft } + rules.bonusOpensLeft
             let perDay = limited.reduce(0) { $0 + $1.opensPerDay }
-            if left <= 0 { return ("letdown", "no opens left today. go do something real.") }
-            if left <= 1 || (perDay > 0 && left <= perDay / 4) { return ("curious", "almost out of opens. make them count.") }
-            return ("proud", "you've still got opens left. nice.")
+            if left <= 0 { return ("letdown", "no opens left today. go do something real.", "no opens left") }
+            if left <= 1 || (perDay > 0 && left <= perDay / 4) {
+                return ("curious", "almost out of opens. make them count.", "almost out of opens")
+            }
+            return ("proud", "you've still got opens left. nice.", "opens left. nice")
         case "blocktime":
             switch rules.scheduleKind {
-            case "bedtime": return ("sleepy", "bedtime lock is on. get some sleep.")
-            case "school": return ("coach", "school lock is on. focus up.")
-            case "focus": return ("coach", "focus lock is on. you got this.")
-            default: return ("proud", "no lock right now. use it well.")
+            case "bedtime": return ("sleepy", "bedtime lock is on. get some sleep.", "bedtime lock")
+            case "school": return ("coach", "school lock is on. focus up.", "school lock")
+            case "focus": return ("coach", "focus lock is on. you got this.", "focus lock")
+            default: return ("proud", "no lock right now. use it well.", "no lock now")
             }
         default:
-            return (rules.mood, rules.note)
+            return (rules.mood, rules.note, nil)
         }
     }
 }

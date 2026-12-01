@@ -39,8 +39,15 @@ struct HabitsEditor: View {
         .sheet(item: $editing) { h in
             HabitEditSheet(habit: h, isNew: isNew, askName: isNew && h.name.isEmpty,
                            onSave: { save($0) },
-                           onDelete: isNew ? nil : { list.removeAll { $0.id == h.id } })
+                           onDelete: isNew || strictKept(h) != nil ? nil : { list.removeAll { $0.id == h.id } },
+                           minMins: strictKept(h)?.mins ?? Habits.MIN_MINS)
         }
+    }
+
+    /// strict mode: a saved habit can't be deleted or made shorter
+    private func strictKept(_ h: Habit) -> Habit? {
+        guard state.strict.on && state.habitsActive else { return nil }
+        return state.habits.list.first { $0.id == h.id }
     }
 
     private func save(_ h: Habit) {
@@ -100,6 +107,8 @@ struct HabitEditSheet: View {
     let askName: Bool
     let onSave: (Habit) -> Void
     let onDelete: (() -> Void)?
+    /// strict mode: never shorter than it was
+    var minMins: Int = Habits.MIN_MINS
 
     @State private var custom = false
     @State private var customText = ""
@@ -107,8 +116,10 @@ struct HabitEditSheet: View {
     enum Field { case name, mins }
 
     private var ready: Bool {
-        !habit.name.trimmingCharacters(in: .whitespaces).isEmpty && habit.mins >= Habits.MIN_MINS
+        !habit.name.trimmingCharacters(in: .whitespaces).isEmpty && habit.mins >= max(Habits.MIN_MINS, minMins)
             && !(askName && Habits.tooVague(habit.name))
+            /* "other" cleared or out of range: nothing on screen to save */
+            && !(custom && (Int(customText) ?? 0) < Habits.MIN_MINS)
     }
 
     var body: some View {
@@ -176,11 +187,15 @@ struct HabitEditSheet: View {
     }
 
     private var minutesPart: some View {
-        let items: [ChoiceChip] = Habits.LENGTHS.map { (m: Int) -> ChoiceChip in
+        let items: [ChoiceChip] = Habits.LENGTHS.filter { $0 >= minMins }.map { (m: Int) -> ChoiceChip in
             ChoiceChip(value: String(m), label: "\(m) min", say: "\(m) minutes")
         } + [ChoiceChip(value: "custom", label: "other", say: "other amount")]
         return VStack(spacing: 10) {
             question("how long?")
+            if minMins > Habits.MIN_MINS {
+                Text("strict mode: longer is ok, not shorter.")
+                    .font(.inter(13, 600)).foregroundStyle(RC.ink2)
+            }
             ChoiceChips(items: items, on: custom ? "custom" : String(habit.mins), columns: 3) { (v: String) in
                 if v == "custom" {
                     custom = true
@@ -239,7 +254,11 @@ struct HabitEditSheet: View {
     @ViewBuilder private var rewardPart: some View {
         VStack(spacing: 10) {
             question("how much does it earn?")
-            if state.planRule.kind == "opens" {
+            if state.planRule.kind == "opens" && Habits.rewardOpensFit(habit.mins).isEmpty {
+                Text("habits under 8 min don't earn opens.")
+                    .font(.inter(13, 600)).foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
+            } else if state.planRule.kind == "opens" {
                 let items: [ChoiceChip] = Habits.rewardOpensFit(habit.mins).map { (o: Double) -> ChoiceChip in
                     ChoiceChip(value: String(o), label: Habits.opensText(o), say: Habits.half(o) + " extra open")
                 }

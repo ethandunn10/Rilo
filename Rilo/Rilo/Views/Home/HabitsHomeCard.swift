@@ -27,7 +27,7 @@ struct HabitsHomeCard: View {
                     .padding(.vertical, 6)
             }
             if allDone && !claims {
-                Text(state.stillLockedAfterHabits.map { "habits done ✓ · \($0)" } ?? "habits done ✓ your apps are unlocked")
+                Text(state.stillLockedAfterHabits.map { "habits done ✓ · \($0)" } ?? "habits done ✓ · your apps are unlocked")
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.greenDeep)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
@@ -83,7 +83,7 @@ struct HabitsHomeCard: View {
                     Haptics.success()
                 }
             } else if !done {
-                small(state.habitRunning(h.id) ? "open" : "start", filled: false) {
+                small(state.habitRunning(h.id) ? "open" : state.habitElapsed(h.id) > 0 ? "keep going" : "start", filled: false) {
                     state.startHabitNow(h.id)
                 }
             }

@@ -29,7 +29,8 @@ struct PickRiloTile: View {
                 }
             }
             .padding(.top, 4)
-            .padding(.bottom, 3)
+            /* room for the selected tile's 2.5pt border: the name never sits on it */
+            .padding(.bottom, 7)
             .frame(maxWidth: .infinity, minHeight: 78, alignment: .bottom)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(on ? Color.white : Color.white.opacity(0.5)))

@@ -10,7 +10,9 @@ struct TiredView: View {
     private static let glassDrop = Color.white.opacity(0.35)
 
     var body: some View {
-        let minutes = state.settingOf(state.currentApp).minutes
+        /* the plan's real open length (the daily pool's left, block time's 15) */
+        let minutes = Int(state.planOpenMinutes(state.currentApp))
+        let locked = state.lockOf(state.currentApp).locked || minutes <= 0
 
         ReplyScreen(tone: .dusk, light: true) {
             YouSaidPill(text: "you said: just tired", dusk: true)
@@ -56,7 +58,8 @@ struct TiredView: View {
                 .buttonStyle(.tap)
                 /* the normal unlock: "unlock <app>?" → reason → breathing → open */
                 Button { state.checkIn(state.currentApp, via: "tired") } label: {
-                    Text("give me \(minutes) minutes")
+                    /* locked: no minutes to promise, the check-in shows the way in */
+                    Text(locked ? "i still need it" : "give me \(minutes) min")
                         .font(.fredoka(18, 600))
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)

@@ -35,15 +35,20 @@ struct AppOpenView: View {
                 /* the emergency pass: Rilo is mad (RILO_RULES §8) */
                 if session.kind == "pass" {
                     RiloView(skin: state.chosenRilo, mood: "angry", size: 96)
-                    Text("go outside!!!")
+                    /* at bedtime "go outside" makes no sense: "go to sleep!!!"
+                       (passesUsedToday already counts this pass) */
+                    Text(AppState.passMood(max(0, state.passesUsedToday - 1),
+                                           bedtime: state.lockOf(app).kind == "bedtime").line)
                         .font(.fredoka(22, 700))
                         .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 AppLogo(label: app, size: 64, radius: 16)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
 
-                Text("\(Apps.name(app)) · \(clock) left")
+                Text("\(Apps.name(app)) · \(clock) left\(session.kind == "daily" ? " today" : "")")
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityLabel("\(Apps.name(app)), \(Int(shownLeft / 60)) minutes \(Int(shownLeft.truncatingRemainder(dividingBy: 60))) seconds left")
                     .font(.fredoka(30, 600))
@@ -128,10 +133,12 @@ struct AppOpenView: View {
         if session.kind == "daily" { return "this uses your daily limit. relock early to save the rest." }
         if session.kind == "free" { return "\(Limits.fmtHalfMins(session.cap)), then it locks again." }
         if session.kind == "always" { return "always allowed. this one's free." }
+        /* strict mode: no halves (RILO_RULES §7) */
+        if state.strict.on { return "strict mode: this costs a whole open." }
         let half = Limits.halfOf(session.minutes)
         let run = session.carried + spent
         return run <= half
-            ? "leave before \(JS.num(half)) min and it only costs half an open."
+            ? "leave before \(Limits.fmtHalfMins(half)) and it only costs half an open."
             : "this one costs a whole open."
     }
 

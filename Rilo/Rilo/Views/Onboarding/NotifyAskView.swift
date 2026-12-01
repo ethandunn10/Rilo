@@ -28,7 +28,7 @@ struct NotifyAskView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 RiloView(skin: AppState.OG_SKIN, mood: "coach", size: small ? 110 : 190, talks: true)
-                Text("so i can bring you back here when an app's locked.")
+                Text("turn on notifications so i can bring you back when an app's locked.")
                     .font(.fredoka(small ? 24 : 28, 600))
                     .webLineHeight(small ? 24 : 28, small ? 1.2 : 1.25)
                     .foregroundStyle(RC.ink)

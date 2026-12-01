@@ -89,9 +89,14 @@ nonisolated enum Plan {
 
     /// XP comes from being under the daily goal. Over scores nothing.
     static func dayXp(used: Double, goal: Double, streak: Int) -> DayXp {
-        let hit = used <= goal
+        dayXp(hit: used <= goal, underMins: goal - used, streak: streak)
+    }
+
+    /// the same, for a day already judged in its plan's own terms (opens
+    /// used vs opens, a block time day): `underMins` is what was left over
+    static func dayXp(hit: Bool, underMins: Double, streak: Int) -> DayXp {
         if !hit { return DayXp(xp: 0, hit: false, streak: 0) }
-        let under = JS.roundInt(goal - used)
+        let under = max(0, JS.roundInt(underMins))
         let xp = under + 25 + min(50, 5 * (streak + 1))
         return DayXp(xp: xp, hit: true, streak: streak + 1)
     }
@@ -134,7 +139,11 @@ nonisolated struct StartPlan: Equatable, Sendable {
         let goal = max(15, Int((goalHours * 60).rounded()))
         let pool = max(MIN_POOL, goal)
         let n = max(1, apps)
-        let opens = min(Limits.MAX_OPENS, max(1, (Double(pool) / Double(SESSION_MINS) / Double(n)).rounded()))
+        /* rounded DOWN to the nearest ½ open (min ½), so the apps together
+           never get more than the goal: 2h 30m over 4 apps is 2½ each
+           (2h 30m), not 3 each (3h) */
+        let each = Double(pool) / Double(SESSION_MINS) / Double(n)
+        let opens = min(Limits.MAX_OPENS, max(0.5, (each * 2).rounded(.down) / 2))
         return StartPlan(goalMins: goal, dailyMins: pool, opens: opens, minutesEach: SESSION_MINS, apps: n)
     }
 
@@ -145,14 +154,22 @@ nonisolated struct StartPlan: Equatable, Sendable {
 
     /// "2h together is 8 opens of 15 min, so 4 each for your 2 apps."
     var opensWhy: String {
-        let total = dailyMins / minutesEach
+        let exact = Double(dailyMins) / Double(minutesEach)
+        let total = Limits.fmtOpens((exact * 2).rounded(.down) / 2)
         let o = Limits.fmtOpens(opens)
-        /* a small pool split over many apps: the 1-open minimum wins */
-        if total < apps {
-            return "\(Plan.fmtMins(Double(dailyMins))) is only \(total) opens of \(minutesEach) min, but every app gets at least 1."
+        let pool = Plan.fmtMins(Double(dailyMins))
+        /* a small pool split over many apps: the ½-open minimum wins */
+        if opens * Double(apps) > exact {
+            return "\(pool) is only \(total) opens of \(minutesEach) min, but every app gets at least ½."
         }
-        if apps == 1 { return "\(Plan.fmtMins(Double(dailyMins))) is \(total) opens of \(minutesEach) min for your app." }
-        let even = total % apps == 0
-        return "\(Plan.fmtMins(Double(dailyMins))) together is \(total) opens of \(minutesEach) min, so \(even ? "" : "about ")\(o) each for your \(apps) apps."
+        if apps == 1 {
+            /* (a big pool hits the most opens a day an app can have) */
+            return opens >= Limits.MAX_OPENS && exact > opens
+                ? "your app gets \(o) opens of \(minutesEach) min, the most a day."
+                : "\(pool) is \(o) opens of \(minutesEach) min for your app."
+        }
+        let even = opens * Double(apps) == exact
+        return "\(pool) together is \(total) opens of \(minutesEach) min, so \(o) each for your \(apps) apps"
+            + (even ? "." : ", rounded down so it stays under \(pool).")
     }
 }

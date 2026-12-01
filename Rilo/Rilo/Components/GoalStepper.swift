@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// Port of app/src/components/GoalStepper.jsx — the daily screen-time goal
-/// with +/- buttons, half an hour a step, clamped to [floor, min(now, 10)].
+/// Port of app/src/components/GoalStepper.jsx — the daily limit for the
+/// blocked apps (it locks them when it's used up) with +/- buttons, half an
+/// hour a step, clamped to [floor, min(now, 10)]. No bar under it: a bar
+/// against the 10h cap meant nothing.
 struct GoalStepper: View {
     let time: TimeGoal
     let setTime: (TimeGoal) -> Void
-    var label = "daily goal for your blocked apps"
+    var label = "daily limit for your blocked apps"
     var floor: Double = 0.5
 
     static let MAX: Double = 10
@@ -24,8 +26,6 @@ struct GoalStepper: View {
         if whole == 0 { return "\(mins) minutes" }
         return mins != 0 ? "\(hrs) \(mins) minutes" : hrs
     }
-
-    @State private var fill: Double = 0
 
     var body: some View {
         VStack(spacing: 8) {
@@ -58,27 +58,8 @@ struct GoalStepper: View {
                 }
                 .fixedSize()
             }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.rgba(18, 48, 26, 0.08))
-                    Capsule()
-                        .fill(LinearGradient(colors: [RC.green, RC.greenDeep], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: geo.size.width * fill)
-                }
-            }
-            .frame(height: 22)
-            .clipShape(Capsule())
-            .accessibilityHidden(true)   // the number above says the same
-        }
-        .onAppear { fill = pct }
-        .onChange(of: time.goal) {
-            withAnimation(.timingCurve(0.2, 0.8, 0.3, 1, duration: 0.5)) { fill = pct }
         }
     }
-
-    /* width: Math.round(goal / MAX * 100)% */
-    private var pct: Double { Double(JS.roundInt(time.goal / Self.MAX * 100)) / 100 }
 
     private func stepButton(_ glyph: String, a11y: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {

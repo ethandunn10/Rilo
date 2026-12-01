@@ -8,6 +8,9 @@ struct AboutTilesEditor: View {
     @Environment(AppState.self) private var state
     @State private var typed = ""
     @State private var typedWhy = ""
+    /// the tile whose "other" field is open (sports, music, building)
+    @State private var otherFor: String? = nil
+    @State private var typedDetail = ""
 
     var body: some View {
         let a = state.about
@@ -38,13 +41,48 @@ struct AboutTilesEditor: View {
             Text(state.about.whys.count >= About.MAX_WHYS ? "that's 3. tap one off to add your own."
                  : "up to 3").font(.fredoka(13, 500)).foregroundStyle(RC.ink2)
             WhyTiles(columns: 3, compact: true)
-            field("your own reason", text: $typedWhy) { w in
+            /* full: the field says so instead of throwing away what they type */
+            let full = a.whys.count >= About.MAX_WHYS
+            field(full ? "tap one off to add your own" : "your own reason", text: $typedWhy) { w in
                 var n = state.about
                 if n.whys.count < About.MAX_WHYS && !n.whys.contains(w) { n.whys.append(w) }
                 state.about = n
             }
+            .disabled(full)
+            .opacity(full ? 0.6 : 1)
+            /* reasons they told rilo past the 3 (chat, older saves): shown,
+               so nothing rilo uses is hidden from them */
+            if !a.extra.goal.isEmpty {
+                Text("more reasons you told rilo").font(.fredoka(15, 600)).foregroundStyle(RC.ink2)
+                ChipFlow(spacing: 7) {
+                    ForEach(a.extra.goal, id: \.self) { g in
+                        removable(g) {
+                            var n = state.about
+                            n.extra.goal.removeAll { $0 == g }
+                            state.about = n
+                        }
+                    }
+                }
+            }
         }
         .youCard(0.05, fill: Color.white.opacity(0.55))
+    }
+
+    /// a chip with ×: tap to delete it
+    private func removable(_ x: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(x).font(.fredoka(15, 600))
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(RC.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 38)
+            .background(Capsule().fill(Color.white))
+            .overlay(Capsule().strokeBorder(RC.line, lineWidth: 1.5))
+        }
+        .buttonStyle(.tap)
+        .accessibilityLabel("delete \(x)")
     }
 
     @ViewBuilder
@@ -77,17 +115,40 @@ struct AboutTilesEditor: View {
                 }
             }
         } else if !t.options.isEmpty {
+            let opts = t.options + (t.id == "sports" ? [AboutModel.HOME_PRACTICE] : [])
+            /* what they typed under "other" (their own sport, instrument...) */
+            let own = d.filter { !opts.contains($0) }
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(t.emoji) \(t.label)").font(.fredoka(15, 600)).foregroundStyle(RC.ink2)
                 ChipFlow(spacing: 7) {
-                    ForEach(t.options + (t.id == "sports" ? [AboutModel.HOME_PRACTICE] : []), id: \.self) { o in
-                        chip(o, on: d.contains(o)) {
-                            if d.contains(o) { remove(o, from: t.id) } else {
-                                var n = state.about
-                                AboutModel.add(&n, tile: t.id, detail: o)
-                                state.about = n
+                    ForEach(opts, id: \.self) { o in
+                        if o == "other" {
+                            /* "other" opens a field for their own word (the
+                               word is saved, never the word "other") */
+                            chip(o, on: otherFor == t.id) {
+                                otherFor = otherFor == t.id ? nil : t.id
+                                typedDetail = ""
+                            }
+                        } else {
+                            chip(o, on: d.contains(o)) {
+                                if d.contains(o) { remove(o, from: t.id) } else {
+                                    var n = state.about
+                                    AboutModel.add(&n, tile: t.id, detail: o)
+                                    state.about = n
+                                }
                             }
                         }
+                    }
+                    ForEach(own, id: \.self) { x in
+                        removable(x) { remove(x, from: t.id) }
+                    }
+                }
+                if otherFor == t.id {
+                    field("add your own", text: $typedDetail) { x in
+                        var n = state.about
+                        AboutModel.add(&n, tile: t.id, detail: x)
+                        state.about = n
+                        otherFor = nil
                     }
                 }
             }

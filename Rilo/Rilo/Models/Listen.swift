@@ -62,7 +62,8 @@ nonisolated enum Listen {
         ("skating", "skating|skateboard(ing)?|skate"),
         ("swimming", "swimming|swim"),
         ("gaming", "gaming|video ?games|xbox|playstation|ps5|fortnite|minecraft|valorant|2k"),
-        ("making videos", "videos|making videos|filming|youtube|editing|making content|make content|tiktoks"),
+        /* making them, not watching them: "i watch youtube all day" isn't a creator */
+        ("making videos", "making videos|make videos|making content|make content|filming|editing|(?:make|makes|making|film|films|filming|edit|edits|editing|post|posts|posting|upload|uploading) (?:my |our |a |some )?(?:own )?(?:youtube |tiktok )?(?:videos?|tiktoks?|vlogs?|shorts|reels)"),
         ("photography", "photography|tak(e|ing) (photos|pictures)"),
         ("drawing", "drawing|i draw|art|sketching|painting"),
         ("music", "music|singing|i sing|making beats|beats|rapping"),
@@ -72,7 +73,8 @@ nonisolated enum Listen {
         ("writing", "writing|write stories|poetry|poems"),
         ("coding", "coding|programming|making apps|build(ing)? apps"),
         ("cooking", "cooking|baking|i cook|i bake"),
-        ("hanging with friends", "friends|hang(ing)? out"),
+        /* hanging out, not just saying "friends" ("my friends are mad at me") */
+        ("hanging with friends", "hang(?:ing)? out|hang(?:ing)? with (?:my )?friends|chill(?:ing)? with (?:my )?friends|see(?:ing)? (?:my )?friends"),
     ]
 
     static let GOAL_WORDS: [(String, String)] = [
@@ -87,14 +89,17 @@ nonisolated enum Listen {
         ("less phone", "less phone|phone less|screen ?time|off my phone|stop scrolling"),
         ("save money", "save money|saving money|save up|saving up"),
         ("learn to code", "learn (to )?code|learn coding|learn programming"),
-        ("spend time with family", "family|parents|siblings|brother|sister"),
+        /* the goal, not any mention of a parent ("my parents took my phone") */
+        ("spend time with family", "(?:spend|spending|more) time with (?:my )?(?:family|parents|siblings|brother|sister|mom|dad)|family time"),
     ]
 
     /// said with one of these just before it (or "anymore" after it), a
-    /// hobby / goal word doesn't count: "i don't play basketball anymore"
+    /// hobby / goal word doesn't count: "i don't play basketball anymore",
+    /// "i can't stop gaming", "i used to swim", "i watch youtube"
     private static let NEGATION: Set<String> = [
         "not", "don't", "dont", "doesn't", "doesnt", "didn't", "didnt", "never", "hate", "hates", "hated",
-        "quit", "quitting", "stopped", "won't", "wont", "no",
+        "quit", "quitting", "stopped", "stop", "stopping", "won't", "wont", "no", "can't", "cant", "cannot",
+        "isn't", "isnt", "wasn't", "wasnt", "barely", "watch", "watching", "watched",
     ]
 
     /// a goal that already says the hobby, so Rilo's reply doesn't name both
@@ -129,25 +134,65 @@ nonisolated enum Listen {
         return nil
     }
 
-    private static func matches(_ text: String, _ table: [(String, String)]) -> [String] {
-        let lower = text.lowercased().replacingOccurrences(of: "’", with: "'")
-        /* one part of a sentence at a time: "i play soccer but i quit running" */
-        let clauses = lower.components(separatedBy: CharacterSet(charactersIn: ",.!?;\n"))
+    /// one part of a sentence at a time: "i play soccer but i quit running"
+    private static func clauses(_ text: String) -> [String] {
+        text.lowercased().replacingOccurrences(of: "’", with: "'")
+            .components(separatedBy: CharacterSet(charactersIn: ",.!?;\n"))
             .flatMap { $0.components(separatedBy: " but ") }
-        return table.filter { _, pattern in
-            /* whole words only: "using" isn't "sing", "happy" isn't "app",
-               "bread" isn't "read", "drawer" isn't "draw" */
-            guard let re = try? NSRegularExpression(pattern: "\\b(?:" + pattern + ")\\b") else { return false }
-            return clauses.contains { c in
-                let ns = c as NSString
-                return re.matches(in: c, range: NSRange(location: 0, length: ns.length)).contains { m in
-                    let before = tokens(ns.substring(to: m.range.location)).suffix(3)
-                    let after = ns.substring(from: m.range.location + m.range.length)
-                    return !before.contains(where: NEGATION.contains)
-                        && !JS.test("\\b(?:anymore|any more|no more|no longer)\\b", after)
-                }
+    }
+
+    /// a no / not / used to just before it, or "anymore" after it
+    private static func negatedHere(_ before: String, _ after: String) -> Bool {
+        let near = tokens(before).suffix(3)
+        return near.contains(where: NEGATION.contains) || near.joined(separator: " ").contains("used to")
+            || JS.test("\\b(?:anymore|any more|no more|no longer)\\b", after)
+    }
+
+    /// (said at all, said at least once WITHOUT a no) for one pattern
+    private static func occurrences(_ pattern: String, _ text: String) -> (said: Bool, plain: Bool) {
+        /* whole words only: "using" isn't "sing", "happy" isn't "app",
+           "bread" isn't "read", "drawer" isn't "draw" */
+        guard let re = try? NSRegularExpression(pattern: "\\b(?:" + pattern + ")\\b") else { return (false, false) }
+        var said = false, plain = false
+        for c in clauses(text) {
+            let ns = c as NSString
+            for m in re.matches(in: c, range: NSRange(location: 0, length: ns.length)) {
+                said = true
+                let before = ns.substring(to: m.range.location)
+                let after = ns.substring(from: m.range.location + m.range.length)
+                if !negatedHere(before, after) { plain = true }
             }
-        }.map(\.0)
+        }
+        return (said, plain)
+    }
+
+    private static func matches(_ text: String, _ table: [(String, String)]) -> [String] {
+        table.filter { occurrences($0.1, text).plain }.map(\.0)
+    }
+
+    /// true when a word of `phrase` is in the message only with a no / not
+    /// / used to / anymore ("i don't play basketball anymore" says NOT
+    /// basketball). The model's hobbies / goals go through this too.
+    static func saysNot(_ phrase: String, in text: String) -> Bool {
+        let skip: Set<String> = ["the", "and", "for", "more", "my", "to", "a", "an", "of", "in", "on"]
+        return tokens(phrase).filter { $0.count >= 3 && !skip.contains($0) }.contains { w in
+            let o = occurrences(NSRegularExpression.escapedPattern(for: w), text)
+            return o.said && !o.plain
+        }
+    }
+
+    /// any no / not / quit / used to / anymore in it at all
+    static func hasNegation(_ text: String) -> Bool {
+        let t = text.lowercased().replacingOccurrences(of: "’", with: "'")
+        return tokens(t).contains(where: NEGATION.contains) || t.contains("used to")
+            || JS.test("\\b(?:anymore|any more|no more|no longer)\\b", t)
+    }
+
+    /// a question to Rilo ("how do i stop scrolling?"), not something about them
+    static func isQuestion(_ text: String) -> Bool {
+        let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.contains("?")
+            || JS.test("^(?:how|what|whats|what's|why|can|could|should|would|will|is|are|do|does|did|when|where|who)\\b", t)
     }
 
     static func hobbiesIn(_ text: String) -> [String] { matches(text, HOBBY_WORDS) }

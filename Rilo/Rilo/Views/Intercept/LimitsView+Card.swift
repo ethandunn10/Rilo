@@ -53,7 +53,8 @@ struct LimitCard: View {
 
                 LimitStepper(
                     label: "opens a day",
-                    value: Limits.fmtOpens(setting.opens) + (setting.opens == 1 ? " open" : " opens"),
+                    /* the label says "opens a day": "3 opens" next to it wrapped on SE */
+                    value: Limits.fmtOpens(setting.opens),
                     atMin: setting.opens <= Limits.MIN_OPENS,
                     atMax: setting.opens >= Limits.MAX_OPENS,
                     onLess: { onSet(with { $0.opens -= Limits.OPEN_STEP }) },
@@ -155,6 +156,7 @@ struct LimitStepper: View {
             Text(label)
                 .font(.inter(13, 700))
                 .foregroundStyle(RC.ink2)
+                .lineLimit(1)
                 .accessibilityHidden(true)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
@@ -162,6 +164,7 @@ struct LimitStepper: View {
                 Text(value)
                     .font(.fredoka(19, 700))
                     .foregroundStyle(Color(hex: "#1F6B2E"))
+                    .lineLimit(1)
                     .frame(minWidth: 58)
                     .accessibilityLabel("\(label), \(A11ySpeak.text(value))")
                 stepButton("+", disabled: atMax, a11y: "more \(label)", action: onMore)

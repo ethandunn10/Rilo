@@ -32,11 +32,15 @@ extension AppState {
             let shielded = onboarded && ScreenTimeRules.shields(mode)
             apps[app] = ScreenTimeRules.App(mode: mode,
                                             shielded: shielded,
-                                            opensLeft: availOf(app),
+                                            /* without the shared bonus pool (sent once, below) */
+                                            opensLeft: ownAvailOf(app),
                                             minutesPerOpen: mode == .free || onPool(app) ? Int(planOpenMinutes(app)) : lock.setting.minutes,
                                             lockKind: lock.locked ? lock.kind : nil,
                                             automated: false,
-                                            opensPerDay: Double(lock.setting.opens))
+                                            /* the monitor's midnight reset: tomorrow's opens,
+                                               minus a borrowed ½ falling due then */
+                                            opensPerDay: Double(lock.setting.opens)
+                                                - (borrow.app == app && borrow.date == Storage.tomorrow() ? Limits.BORROW_OPENS : 0))
         }
         let sched = schedule
         return ScreenTimeRules(dateKey: dateKey, apps: apps, strict: strict.on,
@@ -48,7 +52,9 @@ extension AppState {
                                /* bedtime / school mode lock at their times with
                                    ANY rule (iOS runs them as schedules, with
                                    Rilo closed and after a restart) */
-                               blocks: onboarded ? ScreenTimeRules.blockWindows(bedtime: bedtime, school: school) : [])
+                               blocks: onboarded ? ScreenTimeRules.blockWindows(bedtime: bedtime, school: school) : [],
+                               bonusOpensLeft: planRule.kind == "opens" ? bonusOpensLeft : 0,
+                               dailyBaseMins: planRule.kind == "daily" ? planRule.dailyMins : 0)
     }
 
     /// Hand the service the rules when they've changed (after every save).
@@ -72,8 +78,9 @@ extension AppState {
         if let app = s.app {
             screenTimeService.startSession(ScreenTimeSession(app: app, minutes: s.cap, kind: s.kind, startedAt: s.startedAt))
             UserDefaults.standard.set(s.kind, forKey: Self.lastKindKey(app))
-            /* they left to scroll: a timer habit that's going starts over */
-            resetHabitTimersForUnlock()
+            /* they left to scroll (a blocked app, not an always-allowed one):
+               a timer habit that's going starts over */
+            if s.kind != "always" { resetHabitTimersForUnlock() }
         }
         /* the unlock flow's "you're in" stays up; otherwise the timer screen */
         if !holdSessionScreen { goToSoon(.appopen) }
@@ -112,8 +119,11 @@ extension AppState {
                     /* a pass that ran out while Rilo was closed is still a
                        pass: it never costs an open */
                     let wasPass = UserDefaults.standard.string(forKey: Self.lastKindKey(app)) == "pass"
-                    session = Session(app: app, cap: wasPass ? passMinutes(app) : Double(m), carried: 0, charged: 0,
-                                      kind: wasPass ? "pass" : sessionKind(app),
+                    let kind = wasPass ? "pass" : sessionKind(app)
+                    /* the daily pool's open is as long as the pool was, not the app's own minutes */
+                    let cap = wasPass ? passMinutes(app) : kind == "daily" ? max(planOpenMinutes(app), minutes) : Double(m)
+                    session = Session(app: app, cap: cap, carried: 0, charged: 0,
+                                      kind: kind,
                                       minutes: m, startedAt: JS.nowMs - minutes * 60_000)
                 }
                 finishSession(app, minutesUsed: minutes, goHome: screen == .appopen)
@@ -152,7 +162,8 @@ extension AppState {
         /* start() skips it when this app's timer to this end time is already
            up, and ends any other app's. Opens left: Rilo's own count, from
            before this open (the shield already took it off the shared rules) */
-        RiloLiveActivity.start(s, from: "app", opensLeft: s.kind == "open" ? availOf(s.app) : nil)
+        RiloLiveActivity.start(s, from: "app", opensLeft: s.kind == "open" ? availOf(s.app) : nil,
+                               opensTotal: s.kind == "open" ? totalOpensFor(s.app) : nil)
         /* Rilo opens on Home like normal; the session bar on every tab
            shows the countdown and leads to the timer screen */
     }

@@ -35,6 +35,7 @@ struct RiloProvider: TimelineProvider {
             snap.mood = "coach"
             snap.note = "new day. open rilo to see where you're at."
             snap.limitedApps = 0
+            snap.word = nil
         }
         return snap
     }
@@ -95,7 +96,8 @@ struct RiloWidgetView: View {
             } else {
                 VStack(spacing: 4) {
                     face.resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Text(Self.moodWord(entry.snap.mood))
+                    /* the plan's own word ("no opens left", "bedtime lock"); else the mood's */
+                    Text(entry.snap.word ?? Self.moodWord(entry.snap.mood))
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(ink)
                         .lineLimit(1)

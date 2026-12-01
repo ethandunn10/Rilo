@@ -127,7 +127,7 @@ struct PickRiloView: View {
     private func tap(_ skin: String) {
         let s = Levels.skinState(skin, isPro: state.hasPro, level: state.level)
         /* once the paid plan is real, a locked skin sells the plan instead */
-        if !s.unlocked && s.reason == "pro" {
+        if !s.unlocked && s.reason == "pro" && FeatureFlags.PAYMENTS {
             state.pickRiloLocked(s.info.name)
             state.go(.upgrade)
             return

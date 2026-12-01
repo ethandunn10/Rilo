@@ -6,10 +6,10 @@ import SwiftUI
 ///
 ///   today            + a small "edit" (add / change / delete their items)
 ///   the list         time, title, where it's from
-///   tell rilo…       "i have practice tuesdays 6-8", "move homework to 7":
-///                    plain rules first, then Apple's on-device model (when
-///                    the phone has one). Always shown; nothing leaves the
-///                    phone.
+///   tell rilo…       "add guitar 5-6", "move <one of today's items> to 6pm",
+///                    "sync my calendar": plain rules first, then Apple's
+///                    on-device model (when the phone has one). Always
+///                    shown; nothing leaves the phone.
 struct PlanView: View {
     @Environment(AppState.self) var state
     @Environment(\.scenePhase) private var scenePhase
@@ -27,7 +27,15 @@ struct PlanView: View {
     @State private var reply: String? = nil
     /// Rilo isn't sure: "did you mean …?" and the change a yes makes
     @State private var pending: PlanEdit? = nil
+    /// "which one?": one button per item they could mean
+    @State private var choices: [PlanTell.Choice] = []
     @FocusState private var tellFocused: Bool
+
+    /// the editor sheet: on small screens (iPhone SE) it opens full height
+    /// so "ends" and "delete" are never cut off
+    static var editorDetents: Set<PresentationDetent> {
+        WebLayout.hasHomeButton ? [.large] : [.medium, .large]
+    }
 
     var body: some View {
         let _ = state.followUpTick
@@ -58,20 +66,20 @@ struct PlanView: View {
         .sheet(item: $editingItem) { item in
             PlanItemEditor(item: item, isNew: !state.planItems.contains { $0.id == item.id })
                 .keyboardSafe()
-                .presentationDetents([.medium, .large])
+                .presentationDetents(Self.editorDetents)
         }
         .sheet(item: $editingOutside) { item in
             PlanItemEditor(item: PlanItem(id: item.id, title: item.title, start: item.start ?? "", end: item.end),
                            isNew: false, outside: item)
                 .keyboardSafe()
-                .presentationDetents([.medium, .large])
+                .presentationDetents(Self.editorDetents)
         }
         .confirmationDialog(confirmOutside.map { "\($0.title) is in \($0.source == .calendar ? "your calendar" : "your reminders"). delete it there too?" } ?? "",
                             isPresented: Binding(get: { confirmOutside != nil }, set: { if !$0 { confirmOutside = nil } }),
                             titleVisibility: .visible, presenting: confirmOutside) { item in
             Button("delete", role: .destructive) {
                 /* iOS said no: say so, honestly, in the reply line */
-                if !state.deleteOutsideItem(item) { reply = AppState.deleteRefused(item); pending = nil }
+                if !state.deleteOutsideItem(item) { reply = AppState.deleteRefused(item); pending = nil; choices = [] }
                 confirmOutside = nil
             }
             Button("Cancel", role: .cancel) { confirmOutside = nil }
@@ -265,6 +273,22 @@ struct PlanView: View {
                         } label: { emptyButton("no", filled: false) }
                         .buttonStyle(.tap)
                     }
+                } else if !choices.isEmpty {
+                    /* "which one?": tap the one they meant */
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(choices.enumerated()), id: \.offset) { _, choice in
+                            Button {
+                                choices = []
+                                handle(state.confirmOutsideDelete(choice.then))
+                            } label: { emptyButton(choice.label, filled: false) }
+                            .buttonStyle(.tap)
+                        }
+                        Button {
+                            choices = []
+                            self.reply = "ok, nothing changed."
+                        } label: { emptyButton("neither", filled: false) }
+                        .buttonStyle(.tap)
+                    }
                 }
             }
             HStack(spacing: 8) {
@@ -290,12 +314,30 @@ struct PlanView: View {
                 .disabled(thinking || tell.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("send")
             }
-            Text("try \u{201C}practice tuesdays 6-8\u{201D} or \u{201C}move homework to 7\u{201D}. stays on your phone.")
-                .font(.fredoka(13, 500))
-                .foregroundStyle(RC.ink2)
-                .fixedSize(horizontal: false, vertical: true)
+            /* one "try" line at a time: hidden while Rilo's reply shows */
+            if reply == nil && !thinking {
+                Text(hint(state.todayItems))
+                    .font(.fredoka(13, 500))
+                    .foregroundStyle(RC.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.top, 6)
+    }
+
+    /// examples from their real plan: a move names an item that's really
+    /// on it (an hour later), never a made-up one
+    private func hint(_ items: [TodayItem]) -> String {
+        let q = { (s: String) in "\u{201C}\(s)\u{201D}" }
+        guard let first = items.first else {
+            return "try \(q("add guitar 5-6")) or \(q("sync my calendar")). stays on your phone."
+        }
+        let from = first.start.map(Addons.toMins) ?? 17 * 60
+        let to = from + 60 < 24 * 60 ? from + 60 : max(0, from - 60)
+        let h = to / 60, m = to % 60
+        let h12 = h % 12 == 0 ? 12 : h % 12
+        let at = m == 0 ? "\(h12)\(h >= 12 ? "pm" : "am")" : Addons.fmtClock(PlanTell.hhmm(to))
+        return "try \(q("move \(first.title) to \(at)")), \(q("add guitar 5-6")) or \(q("sync my calendar")). stays on your phone."
     }
 
     private func send() {
@@ -307,6 +349,7 @@ struct PlanView: View {
         thinking = true
         reply = nil
         pending = nil
+        choices = []
         #if DEBUG
         let now = DemoSeed.arg("-tellnow").map { Addons.toMins($0) }
         #else
@@ -314,18 +357,28 @@ struct PlanView: View {
         #endif
         Task { @MainActor in
             /* the rules first; the model gives up after 20s by itself */
-            switch await state.tellPlan(text, nowMins: now) {
-            case .edit(let edit):
-                reply = state.applyPlanEdit(edit)
-                tell = ""
-            case .ask(let question, let edit):
-                reply = question
-                pending = edit
-                tell = ""
-            case .say(let line):
-                reply = line
-            }
+            let out = await state.tellPlan(text, nowMins: now)
+            if case .say = out {} else { tell = "" }
+            handle(out)
             thinking = false
+        }
+    }
+
+    /// show what Rilo made of it: do it, ask first, ask which one, or say
+    private func handle(_ out: PlanTell.Outcome) {
+        pending = nil
+        choices = []
+        switch out {
+        case .edit(let edit):
+            reply = state.applyPlanEdit(edit)
+        case .ask(let question, let edit):
+            reply = question
+            pending = edit
+        case .choose(let question, let list):
+            reply = question
+            choices = list
+        case .say(let line):
+            reply = line
         }
     }
 }
@@ -345,6 +398,8 @@ struct PlanItemEditor: View {
     @State private var hasTime = true
     /// iOS said no to a change / delete: the honest line, editor stays open
     @State private var refused: String? = nil
+    /// "delete it there too?" for a calendar event / reminder
+    @State private var confirmDelete = false
 
     private func date(_ hhmm: String) -> Date {
         let m = Addons.toMins(hhmm)
@@ -378,13 +433,16 @@ struct PlanItemEditor: View {
                            displayedComponents: .hourAndMinute)
                 }
                 if outside?.source != .reminder {
+                /* a calendar event always has an end: no "ends" switch */
+                if outside?.source != .calendar {
                 Toggle("ends", isOn: $hasEnd)
                     .onChange(of: hasEnd) { _, on in
                         /* an end an hour after the start, not the start itself
                            (which saved as no end at all) */
                         if on && item.end == nil { item.end = PlanTell.hhmm(Addons.toMins(item.start) + 60) }
                     }
-                if hasEnd {
+                }
+                if hasEnd || outside?.source == .calendar {
                     DatePicker("ends at", selection: Binding(get: { date(item.end ?? item.start) },
                                                              set: { item.end = TodayItem.hhmm($0) }),
                                displayedComponents: .hourAndMinute)
@@ -408,12 +466,25 @@ struct PlanItemEditor: View {
                 }
                 if !isNew {
                     Button("delete", role: .destructive) {
-                        if let outside {
-                            guard state.deleteOutsideItem(outside) else { refused = AppState.deleteRefused(outside); return }
-                        } else { state.deletePlanItem(item.id) }
+                        /* a calendar event / reminder is deleted THERE: ask
+                           first, like the list's trash */
+                        if outside != nil { confirmDelete = true; return }
+                        state.deletePlanItem(item.id)
                         dismiss()
                     }
                 }
+            }
+            /* no empty band between the title bar and the first row */
+            .contentMargins(.top, 4, for: .scrollContent)
+            .confirmationDialog(outside.map { "\($0.title) is in \($0.source == .calendar ? "your calendar" : "your reminders"). delete it there too?" } ?? "",
+                                isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("delete", role: .destructive) {
+                    guard let outside else { return }
+                    /* iOS said no: stay open and say so */
+                    guard state.deleteOutsideItem(outside) else { refused = AppState.deleteRefused(outside); return }
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
             }
             .navigationTitle(isNew ? "add to today" : "edit it")
             .navigationBarTitleDisplayMode(.inline)
@@ -446,6 +517,11 @@ struct PlanItemEditor: View {
         }
         .onAppear {
             hasEnd = item.end != nil
+            /* a calendar event always ends: show (and save) its end */
+            if outside?.source == .calendar {
+                hasEnd = true
+                if item.end == nil { item.end = PlanTell.hhmm(Addons.toMins(item.start) + 60) }
+            }
             hasTime = !(outside?.source == .reminder && item.start.isEmpty)
         }
     }

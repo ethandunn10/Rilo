@@ -3,8 +3,8 @@ import Foundation
 
 /// DEBUG ONLY: `-screen home -unlockwalk`. Walks the REAL unlock screens
 /// (CheckInView on screen, not just AppState) the way a person would, a
-/// pause between taps, four times over so the breathing runs 5s, 15s,
-/// 30s and 60s. Every step logs when it changes and when its screen is
+/// pause between taps, four times over; the breathing is 5 s every time
+/// (15 s strict); pass 15 s. Every step logs when it changes and when its screen is
 /// really drawn ("shown …", UnlockLog), and at the end the log is checked
 /// for each step being shown in order. Results: stderr "[unlockwalk] …".
 @MainActor
@@ -50,7 +50,7 @@ enum UnlockWalk {
         let seen = shown.filter { walk.contains($0) }
         if seen != expected { fail += 1; say("FAIL screens shown: \(seen.joined(separator: " "))") }
         for l in UnlockLog.lines { say("log \(l)") }
-        say(fail == 0 ? "all passed (4 walks, every step shown, 5/15/30/60s)" : "\(fail) failed")
+        say(fail == 0 ? "all passed (4 walks, every step shown, 5 s each)" : "\(fail) failed")
         state.goTo(.home)
     }
 }

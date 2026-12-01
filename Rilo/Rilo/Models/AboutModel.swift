@@ -93,15 +93,6 @@ nonisolated enum AboutModel {
         "models": ("building", "lego/models"), "building stuff": ("building", nil), "building": ("building", nil), "writing": ("other", "writing"),
     ]
 
-    /// old goal chips → the new "why"
-    static let OLD_GOALS: [String: String] = [
-        "better grades": "better grades", "get fit": "just feel better", "grow my content": "get better at my thing",
-        "build something": "build something", "sleep more": "sleep more", "read more": "just feel better",
-        "learn an instrument": "get better at my thing", "make a team": "get better at my thing",
-        "less phone": "just feel better", "learn to code": "build something",
-        "spend time with family": "more time with people",
-    ]
-
     /// turn a tile (and a detail) on
     static func add(_ a: inout About, tile: String, detail: String?) {
         if !a.tiles.contains(tile) { a.tiles.append(tile) }
@@ -119,17 +110,19 @@ nonisolated enum AboutModel {
         if let hit = WORDS[t] { add(&a, tile: hit.0, detail: hit.1) } else { add(&a, tile: "other", detail: t) }
     }
 
-    /// a goal they said or typed: a new "why" if it matches one, else kept as typed
+    /// a goal they said or typed: kept in their own words (a why tile only
+    /// when it's exactly that tile's words; "read more" is never turned
+    /// into "just feel better": RILO_RULES §1). Past 3 whys it goes in
+    /// `extra.goal`, shown as "more reasons" on what rilo knows.
     static func addGoal(_ a: inout About, _ raw: String) {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !t.isEmpty else { return }
-        let w = WHYS.first(where: { $0 == t }) ?? OLD_GOALS[t] ?? t
-        if a.whys.contains(w) { return }
-        if a.whys.count < About.MAX_WHYS { a.whys.append(w) } else if !a.extra.goal.contains(w) { a.extra.goal.append(w) }
+        if a.whys.contains(t) { return }
+        if a.whys.count < About.MAX_WHYS { a.whys.append(t) } else if !a.extra.goal.contains(t) { a.extra.goal.append(t) }
     }
 
     /// Old saves: the old hobby chips + typed extras → tiles/details, old
-    /// goals → the closest "why" (or kept as typed). Once.
+    /// goals → whys in their own words (every one kept). Once.
     static func migrate(_ old: About) -> About {
         guard !old.migrated else { return old }
         var a = old
@@ -140,9 +133,7 @@ nonisolated enum AboutModel {
         for h in old.extra.hobby { add(&a, tile: "other", detail: h.lowercased()) }
         let oldGoals = Profile.GOALS.filter { old.on[$0] == true } + old.extra.goal
         a.extra.goal = []
-        for g in oldGoals {
-            if let w = OLD_GOALS[g] { if a.why == nil { a.why = w } } else { addGoal(&a, g) }
-        }
+        for g in oldGoals { addGoal(&a, g) }
         return a
     }
 }

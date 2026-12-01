@@ -49,6 +49,14 @@ protocol CalendarService: AnyObject {
     func updateReminder(_ id: String, title: String?, due: Date?) -> Bool
 }
 
+/// Changing one day of a repeating event can give that day a new EventKit
+/// id (iOS splits it off the series). old id → new id, so the "sync my
+/// calendar" baseline swaps it (AppState.calendarWatchNote) instead of
+/// later saying "removed practice, added practice".
+@MainActor enum CalendarIdChange {
+    static var renamed: [String: String] = [:]
+}
+
 /// what an "allow" found
 nonisolated struct CalendarGrant: Equatable, Sendable {
     /// the accounts the calendars live in ("iCloud", "Gmail", "Outlook")
@@ -206,6 +214,7 @@ final class EventKitCalendarService: CalendarService {
         e.endDate = start.addingTimeInterval(max(0, len))
         /* a repeating event: only today's one moves */
         do { try store.save(e, span: .thisEvent, commit: true) } catch { return false }
+        if let newId = e.eventIdentifier, newId != id { CalendarIdChange.renamed[id] = newId }
         return true
     }
 
@@ -254,6 +263,7 @@ final class EventKitCalendarService: CalendarService {
         e.startDate = start
         e.endDate = end.flatMap { $0 > start ? $0 : nil } ?? start.addingTimeInterval(max(0, len))
         do { try store.save(e, span: .thisEvent, commit: true) } catch { return false }
+        if let newId = e.eventIdentifier, newId != id { CalendarIdChange.renamed[id] = newId }
         return true
     }
 

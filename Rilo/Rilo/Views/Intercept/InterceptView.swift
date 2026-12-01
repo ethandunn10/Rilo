@@ -10,7 +10,7 @@ import SwiftUI
 struct InterceptView: View {
     @Environment(AppState.self) private var state
     @State private var countdown: Int = -1
-    /// which bypass they tapped, if any: "pass" or "borrow"
+    /// which bypass they tapped, if any: only "borrow" (the pass is the check-in's)
     @State private var bypass: String? = nil
     @State private var timer: Timer? = nil
 
@@ -112,23 +112,23 @@ struct InterceptView: View {
             .blur(radius: bypass != nil ? 3 : 0)
             .animation(.easeOut(duration: 0.25), value: bypass)
 
-            /* every way around a limit goes through rilo first */
-            if let kind = bypass {
+            /* borrowing goes through rilo first (the pass has its own flow:
+               the check-in's 15s of breathing) */
+            if bypass == "borrow" {
                 BypassGuilt(
                     skin: state.chosenRilo,
-                    kind: kind,
-                    title: kind == "borrow" ? "borrowing from tomorrow?" : state.strict.on ? "using your one pass?" : "using a pass?",
+                    kind: "borrow",
+                    title: "borrowing from tomorrow?",
                     hobbies: state.profileList("hobby"),
                     goals: state.profileList("goal"),
                     streak: f.streak,
                     strictOn: state.strict.on,
-                    confirmLabel: kind == "borrow" ? "borrow it" : "use the pass",
+                    confirmLabel: "borrow it",
                     initialReason: debugReason,
                     frost: false,
                     onConfirm: { reason in
                         bypass = nil
-                        if kind == "borrow" { state.borrowFromTomorrow(f.app, why: reason) }
-                        else { state.spendEmergencyPass(f.app, why: reason) }
+                        state.borrowFromTomorrow(f.app, why: reason)
                     },
                     onCancel: { bypass = nil }
                 )

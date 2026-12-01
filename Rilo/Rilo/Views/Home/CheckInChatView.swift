@@ -38,6 +38,9 @@ struct CheckInChatView: View {
     @State private var learned: [String] = []
     @State private var firstTopic: String? = nil
     @State private var done = false
+    /// they shared hard news ("my dog died"): his kind line instead of
+    /// "here's what i got" (nothing was saved)
+    @State private var kindLine: String? = nil
     @State private var text = ""
     @FocusState private var typing: Bool
     @State private var speech: SpeechInput = Speech.make(demoLines: ["basketball and drawing"])
@@ -55,7 +58,7 @@ struct CheckInChatView: View {
                             .foregroundStyle(RC.ink2)
                             .buttonStyle(.tap)
                     }
-                    RiloView(skin: state.chosenRilo, mood: done ? "proud" : "curious",
+                    RiloView(skin: state.chosenRilo, mood: done ? (kindLine == nil ? "proud" : "letdown") : "curious",
                              size: typing ? 64 : 130, talks: !typing)
                         .animation(.easeOut(duration: 0.2), value: typing)
                     if done { summary } else if let prompt { question(prompt) }
@@ -196,11 +199,12 @@ struct CheckInChatView: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("here's what i got:")
+            Text(kindLine ?? "here's what i got:")
                 .font(.fredoka(26, 700))
                 .foregroundStyle(RC.ink)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            if learned.isEmpty {
+            if learned.isEmpty && kindLine == nil {
                 Text("nothing new today. that's ok.")
                     .font(.fredoka(17, 600))
                     .foregroundStyle(RC.ink2)
@@ -244,6 +248,14 @@ struct CheckInChatView: View {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         text = ""
+        /* hard news / a complaint: nothing saved, no more questions today,
+           just a kind line */
+        if let line = SadNews.line(for: t) {
+            _ = state.saveCheckInAnswer(t, save: p.save, qid: p.id)
+            kindLine = line
+            finish()
+            return
+        }
         /* saved right away (not repeated back): the next question instead */
         learned += state.saveCheckInAnswer(t, save: p.save, qid: p.id)
         /* "not really" / "i don't have any": nothing to follow up on

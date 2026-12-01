@@ -130,7 +130,9 @@ struct ProgressScreenView: View {
         HStack(alignment: .top, spacing: 10) {
             Stat(value: "\(state.streak)", label: "day streak")
             Stat(value: "\(state.stats.saidNo)", label: "times you said no")
-            Stat(value: "\(state.daysUnderGoalTotal)", label: "days under your goal")
+            /* each day was judged its plan's way (minutes only on the daily limit) */
+            Stat(value: "\(state.daysUnderGoalTotal)",
+                 label: state.planRule.kind == "daily" ? "days under your limit" : "days on your plan")
         }
         .fixedSize(horizontal: false, vertical: true)
     }

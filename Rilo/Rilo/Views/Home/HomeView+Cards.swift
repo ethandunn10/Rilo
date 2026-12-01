@@ -10,11 +10,13 @@ extension HomeView {
 
     // MARK: 2. the one number that matters: today against the goal (§8)
 
-    /// Real Screen Time with the RiloReport extension installed: iOS draws
-    /// TOTAL screen time today against the goal (Rilo itself never sees
-    /// the number). Without it, the locked-apps card below.
+    /// Daily limit with real Screen Time and the RiloReport extension
+    /// installed: iOS draws TOTAL screen time today (info only; Rilo
+    /// itself never sees the number) with the blocked apps' limit under
+    /// it. Open limit and block time always get their own card (RILO_RULES
+    /// §7: each plan shows only its own thing).
     @ViewBuilder var scoreCard: some View {
-        if state.realScreenTime && RiloReportContext.installed {
+        if state.planRule.kind == "daily" && state.realScreenTime && RiloReportContext.installed {
             /* THE FINAL RULE: the WHOLE phone, info only ("6h 54m today"),
                and under it the blocked apps' limit, the one that locks */
             VStack(alignment: .leading, spacing: 6) {
@@ -23,7 +25,7 @@ extension HomeView {
                 ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
                     .frame(minHeight: 44)
                     .fixedSize(horizontal: false, vertical: true)
-                if state.planRule.kind == "daily" { blockedLine }
+                blockedLine
             }
                 .homeCard()
                 .tourTarget("score", radius: 22)
@@ -48,15 +50,23 @@ extension HomeView {
         switch state.planRule.kind {
         case "daily": dailyAppsCard
         case "blocktime": planSummaryCard(blockTimeSummary)
-        default: planSummaryCard(opensSummary)
+        /* habits first: nothing opens till they're done, so no "opens left" */
+        default: planSummaryCard(state.habitsLocked ? habitsLockedSummary : opensSummary)
         }
+    }
+
+    /// habits first: every blocked app waits for today's habits
+    private var habitsLockedSummary: (big: String, side: String, note: String?, a11y: String) {
+        ("locked", "till your habits are done", state.habitsProgressText,
+         "locked till your habits are done. \(state.habitsProgressText)")
     }
 
     /// open limit: the opens left on the blocked apps, in words
     /// ("4½ opens left · today · 15 min each")
     private var opensSummary: (big: String, side: String, note: String?, a11y: String) {
         let apps = watchedApps.filter { state.settingOf($0).mode == .limited }
-        let left = apps.reduce(0.0) { $0 + state.availOf($1) }
+        /* the habit bonus is one shared pool: counted once, not per app */
+        let left = state.opensLeftTogether(apps)
         let word = left > 0 && left <= 1 ? "open" : "opens"
         let mins = StartPlan.SESSION_MINS
         let big = left <= 0 ? "no opens" : "\(Limits.fmtOpens(left)) \(word)"
@@ -68,6 +78,7 @@ extension HomeView {
     private var blockTimeSummary: (big: String, side: String, note: String?, a11y: String) {
         let mins = StartPlan.SESSION_MINS
         let s = state.schedule
+        if state.habitsLocked { return habitsLockedSummary }
         if s.locked, let until = s.until {
             return ("locked", "till \(Addons.fmtClock(until))", nil, "locked till \(Addons.fmtClock(until))")
         }

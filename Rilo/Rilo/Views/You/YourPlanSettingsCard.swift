@@ -11,6 +11,8 @@ struct YourPlanSettingsCard: View {
     /// the sheet came from flipping the switch on: done turns it on
     @State private var turningOn = false
     @State private var refused = false
+    /// strict mode said no to switching habits off
+    @State private var offRefused = false
 
     var body: some View {
         let kind = state.planRule.kind
@@ -74,8 +76,8 @@ struct YourPlanSettingsCard: View {
                     habitList = []
                     turningOn = true
                     editHabits = true
-                } else {
-                    state.setHabitsOn(on)
+                } else if !state.setHabitsOn(on) {
+                    offRefused = true
                 }
             })) {
                 Text("earn your scrolling")
@@ -83,7 +85,7 @@ struct YourPlanSettingsCard: View {
                     .foregroundStyle(RC.ink)
             }
             .tint(RC.greenDeep)
-            Text(state.strict.on && state.habits.on
+            Text(offRefused || (state.strict.on && state.habits.on)
                  ? "strict mode: this stays on. you can add habits or make them longer, not remove or shorten them."
                  : "your blocked apps stay locked each day till your habits are done.")
                 .font(.fredoka(15, 500))

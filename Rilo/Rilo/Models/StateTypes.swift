@@ -127,8 +127,12 @@ nonisolated struct DayState: Codable, Equatable, Sendable {
     var lastSession: LastSession? = nil
     var sinceBlocked: Double = 999
     var lastBlockedAt: Double? = nil
-    /// habits first: opens earned today (AppState+Habits)
+    /// habits first: opens earned today (AppState+Habits), ONE pool for
+    /// every blocked app
     var bonusOpens: Double = 0
+    /// how much of that pool each app has used (charged when its session
+    /// ends), so switching an app's mode mid-day never gives it back
+    var bonusUsed: [String: Double] = [:]
 }
 
 /// A save from before `bonusOpens` existed still loads (field by field).
@@ -144,6 +148,7 @@ extension DayState {
         sinceBlocked = try c.decodeIfPresent(Double.self, forKey: .sinceBlocked) ?? 999
         lastBlockedAt = try c.decodeIfPresent(Double.self, forKey: .lastBlockedAt)
         bonusOpens = try c.decodeIfPresent(Double.self, forKey: .bonusOpens) ?? 0
+        bonusUsed = try c.decodeIfPresent([String: Double].self, forKey: .bonusUsed) ?? [:]
     }
 }
 

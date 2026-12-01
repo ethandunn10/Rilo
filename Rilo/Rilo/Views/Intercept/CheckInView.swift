@@ -13,8 +13,7 @@ import SwiftUI
 ///             [ok, i'll do that] (small xp, stays locked) / "i still need it"
 ///   reason    bored / need it / a break / 5 more min
 ///   breathe   full screen: the circle grows on the breath in, shrinks on
-///             the breath out. 5s, 15s, 30s, then 60s by today's opens of
-///             this app; Rilo goes coach → let down → angry. Leaving the
+///             the breath out. 5 s (15 s strict); pass 15 s. Leaving the
 ///             screen cancels it.
 ///   open      Rilo, the app pill, "go back to instagram now", "10 min,
 ///             then i lock it again.", [unlock it] → one open, and the
@@ -408,10 +407,16 @@ struct CheckInView: View {
 
     private func textButton(_ text: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
+            /* a small capsule, so a hill flower behind it never cuts the words (SE) */
             Text(text)
                 .font(.fredoka(17, 600))
                 .foregroundStyle(RC.ink)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 40)
+                .background(Capsule().fill(Color.white.opacity(0.85)))
                 .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.tap)
     }
@@ -427,14 +432,15 @@ struct CheckInView: View {
         }
     }
 
-    static func stuckTitle(_ lock: LockInfo) -> String {
+    /// `habitsProgress`: "1 of 2 done", shown with the habits title
+    static func stuckTitle(_ lock: LockInfo, habitsProgress: String = "") -> String {
         switch lock.kind {
         case "bedtime": return "it's bedtime."
         case "school": return "school hours."
         case "focus": return "focus time."
         case "blocked": return "this one's blocked."
         case "dailylimit": return "your apps' time is up today."
-        case "habits": return "habits first."
+        case "habits": return habitsProgress.isEmpty ? "do your habits first." : "do your habits first (\(habitsProgress))."
         default: return "you're out of opens today."
         }
     }

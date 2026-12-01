@@ -6,6 +6,22 @@ import SwiftUI
 struct DaySummaryView: View {
     @Environment(AppState.self) private var state
 
+    /// daily: minutes against the limit; opens: opens against the opens
+    /// they had (goal = opens × 15 min); block time: no minutes at all
+    static func line(_ r: DayResult, plan: String) -> String {
+        switch plan {
+        case "daily":
+            return "\(Plan.fmtMins(r.used)) of your \(Plan.fmtMins(r.goal)) limit on your blocked apps"
+        case "blocktime":
+            return r.hit ? "you kept your lock times." : "you went around your lock times."
+        default:
+            let opens = r.goal / Double(StartPlan.SESSION_MINS)
+            let word = opens == 1 ? "open" : "opens"
+            return r.hit ? "you stayed within your \(Limits.fmtOpens(opens)) \(word)."
+                         : "you went past your \(Limits.fmtOpens(opens)) \(word)."
+        }
+    }
+
     var body: some View {
         if let result = state.dayResult {
             content(result)
@@ -25,8 +41,8 @@ struct DaySummaryView: View {
                     .webLineHeight(32, 1.15)
                     .multilineTextAlignment(.center)
 
-                Text("\(Plan.fmtMins(r.used)) of \(Plan.fmtMins(r.goal)) on your apps")
-                    .accessibilityLabel("\(A11ySpeak.mins(r.used)) of \(A11ySpeak.mins(r.goal)) on your apps")
+                /* each plan says its own thing (RILO_RULES §7) */
+                Text(Self.line(r, plan: state.planRule.kind))
                     .font(.inter(16, 600))
                     .foregroundStyle(RC.ink2)
                     .multilineTextAlignment(.center)

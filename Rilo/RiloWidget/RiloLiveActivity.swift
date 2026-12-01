@@ -89,7 +89,10 @@ struct RiloSessionLiveActivity: Widget {
             } compactLeading: {
                 rilo(context, size: 22)
             } compactTrailing: {
-                timer(context)
+                /* over: "done", never a frozen "0:00" */
+                Group {
+                    if over(context) { Text("done") } else { timer(context) }
+                }
                     .font(Self.fredoka(14))
                     .foregroundStyle(Self.green)
                     .multilineTextAlignment(.trailing)
@@ -153,14 +156,14 @@ struct RiloSessionLiveActivity: Widget {
                     }
                     .frame(width: size, height: size)
                 }
-                Text(Self.opensLeftToday(left))
+                Text(Self.opensLeftToday(left, inclThis: context.attributes.inclThis == true))
                     .font(Self.fredoka(12, semibold: true))
                     .foregroundStyle(color.opacity(0.8))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Self.opensLeftToday(left))
+            .accessibilityLabel(Self.opensLeftToday(left, inclThis: context.attributes.inclThis == true))
         }
     }
 
@@ -169,9 +172,10 @@ struct RiloSessionLiveActivity: Widget {
         return n - Double(whole) >= 0.5 ? (whole == 0 ? "½" : "\(whole)½") : "\(whole)"
     }
 
-    /// "1 open left today", "½ open left today", "2½ opens left today"
-    static func opensLeftToday(_ n: Double) -> String {
-        "\(opens(n)) \(n > 0 && n <= 1 ? "open" : "opens") left today"
+    /// "1 open left today", "½ open left today", "2½ opens left today";
+    /// still counting the open that's running: "1 open left, incl. this one"
+    static func opensLeftToday(_ n: Double, inclThis: Bool = false) -> String {
+        "\(opens(n)) \(n > 0 && n <= 1 ? "open" : "opens") left\(inclThis && n > 0 ? ", incl. this one" : " today")"
     }
 
     /// "15 min", "7½ min"
@@ -198,8 +202,9 @@ struct RiloSessionLiveActivity: Widget {
         let a = context.attributes
         /* Rilo can't see whether iOS has relocked it yet */
         if over(context) { return "time's up. close it." }
-        if a.kind == "pass" { return "emergency pass · go outside!!!" }
-        if a.dailyPool == true { return "left today, all blocked apps" }
+        if a.kind == "pass" { return "emergency pass, \(Self.mins(a.minutes ?? 7.5)) · go outside!!!" }
+        /* the title already says "your blocked apps" */
+        if a.dailyPool == true { return "left today" }
         if a.kind == "free", let m = a.minutes, m > 0 { return "\(Self.mins(m)), then it locks" }
         if a.opensPerDay != nil { return "" }
         return "left, then it locks again"

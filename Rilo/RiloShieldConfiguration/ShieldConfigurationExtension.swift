@@ -101,7 +101,7 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
         /* daily limit / block time apps ("free"): open when nothing locks
            them (the lock kind covers the pool running out) */
         if rule.mode == "free" { return rule.minutesPerOpen > 0 }
-        return rule.mode == "limited" && rule.opensLeft > 0
+        return rule.mode == "limited" && rule.opensLeft + (rules.bonusOpensLeft ?? 0) > 0
     }
 
     /// 1 👀 · 2–3 😬 · 4–5 😤 · 6–9 😡 · 10+ 🫠
@@ -124,9 +124,9 @@ nonisolated final class ShieldConfigurationExtension: ShieldConfigurationDataSou
             return "\(what)\(until). open rilo"
         }
         if rule?.mode == "blocked" || rule?.lockKind == "blocked" { return "blocked today. open rilo" }
-        if rule?.mode == "limited" && (rule?.opensLeft ?? 0) <= 0 { return "no opens left today. open rilo" }
+        if rule?.lockKind == "habits" { return "do your habits to unlock. open rilo" }
+        if rule?.mode == "limited" && (rule?.opensLeft ?? 0) + (rules.bonusOpensLeft ?? 0) <= 0 { return "no opens left today. open rilo" }
         if rule?.lockKind == "dailylimit" { return "daily limit hit. open rilo" }
-        if rule?.lockKind == "habits" { return "habits first. open rilo" }
         if kicked { return notifications ? "time's up. tap open rilo" : "time's up. open rilo to unlock" }
         return notifications ? "tap open rilo to unlock" : "open rilo to unlock"
     }

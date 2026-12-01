@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Intercept.jsx: the headline down to the wait pill.
 struct InterceptTop: View {
+    @Environment(AppState.self) private var state
     let f: InterceptView.Facts
     let countdown: Int
     let ready: Bool
@@ -75,6 +76,11 @@ struct InterceptTop: View {
             }
         }
         if f.blocked { return "\(Apps.name(f.app)) is blocked" }
+        /* habits / the daily limit lock it even with opens left: say which */
+        if f.lock.kind == "habits" {
+            return CheckInView.stuckTitle(f.lock, habitsProgress: state.habitsProgressText)
+        }
+        if f.lock.kind == "dailylimit" { return CheckInView.stuckTitle(f.lock) }
         if f.stuck { return "that’s it for today" }
         if !f.canSpend { return "out of opens for today" }
         return "opening \(Apps.name(f.app))?"
@@ -148,12 +154,18 @@ struct InterceptWays: View {
             }
 
             /* 2. the emergency pass (§5) */
+            let habits = f.lock.kind == "habits"
             if !f.canSpend && f.passesLeft > 0 && f.lock.passable {
-                wide("emergency pass · \(Limits.fmtHalfMins(state.passMinutes(f.app)))",
+                wide((habits ? "skip habits with a pass · " : "emergency pass · ") + Limits.fmtHalfMins(state.passMinutes(f.app)),
                      sub: state.strict.on ? "one a day. this is it." : "half an open. costs \(AppState.PASS_XP) xp.") {
                     /* the real pass flow: 15s of breathing, mad rilo */
                     state.checkIn(f.app, via: "intercept pass")
                 }
+            } else if habits && state.strict.on {
+                Text("strict mode: no skipping.")
+                    .font(.fredoka(17, 600))
+                    .foregroundStyle(RC.ink2)
+                    .multilineTextAlignment(.center)
             }
 
             /* 3. borrow half an open off tomorrow (strict mode only) */
@@ -177,13 +189,14 @@ struct InterceptWays: View {
                     .font(.fredoka(12, 600))
                     .foregroundStyle(dark ? Color.white.opacity(0.8) : RC.ink3)
             }
-            .foregroundStyle(dark ? .white : RC.ink)
+            .foregroundStyle(dark ? .white : (ready ? RC.ink : RC.ink3))
             .multilineTextAlignment(.center)
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(Capsule().fill(dark ? (ready ? RC.ink : RC.ink.opacity(0.35)) : Color.white.opacity(0.92)))
-            .overlay(dark ? nil : Capsule().strokeBorder(RC.ink, lineWidth: 2))
-            .opacity(ready ? 1 : 0.75)
+            /* opaque even while waiting: the hill never shows through */
+            .background(Capsule().fill(dark ? (ready ? RC.ink : RC.ink.opacity(0.45)) : Color.white))
+            .background(Capsule().fill(Color.white))
+            .overlay(dark ? nil : Capsule().strokeBorder(RC.ink.opacity(ready ? 1 : 0.45), lineWidth: 2))
         }
         .buttonStyle(.tap)
         .disabled(!ready)

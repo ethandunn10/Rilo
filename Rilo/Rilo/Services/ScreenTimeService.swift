@@ -116,6 +116,11 @@ nonisolated struct ScreenTimeRules: Equatable, Sendable {
     var dailyMins: Int = 0
     /// blocktime: the windows iOS runs as schedules (shields up inside)
     var blocks: [BlockWindow] = []
+    /// open limit: today's unused habit bonus opens, ONE pool for every app
+    /// (each app's `opensLeft` doesn't include it)
+    var bonusOpensLeft: Double = 0
+    /// daily: the limit with no habit bonus (midnight resets to this)
+    var dailyBaseMins: Int = 0
 
     /// One repeating lock window. `weekday` 1 = sunday … 7 = saturday, nil
     /// = every day. Never crosses midnight (bedtime is split in two).
@@ -226,8 +231,9 @@ final class DemoScreenTimeService: ScreenTimeService {
 
 enum ScreenTime {
     /// Real Screen Time everywhere. The demo service only exists in DEBUG:
-    /// the demo panel's "demo screen time" toggle (`FeatureFlags`), and the
-    /// screenshot seeds and checks. Release never builds it in as an option.
+    /// the `-demoscreentime` launch argument (`FeatureFlags`; there is no
+    /// button for it), and the screenshot seeds and checks. Release never
+    /// builds it in as an option.
     @MainActor
     static func make() -> any ScreenTimeService {
         #if DEBUG

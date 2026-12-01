@@ -14,7 +14,8 @@ struct NightTimeView: View {
        wheel: four taps beat a time picker for something this simple. */
     static let TIMES: [(at: String, label: String, sub: String)] = [
         ("20:00", "8:00pm", "early night"),
-        ("21:00", "9:00pm", "most people"),
+        /* (was "most people": Rilo has no data on that, RILO_RULES §1) */
+        ("21:00", "9:00pm", "evening"),
         ("22:00", "10:00pm", "later"),
         ("23:00", "11:00pm", "night owl"),
     ]

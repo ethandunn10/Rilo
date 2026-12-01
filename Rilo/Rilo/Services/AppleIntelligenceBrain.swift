@@ -46,6 +46,9 @@ final class AppleIntelligenceBrain: RiloBrain {
 
     func chat(_ message: String, history: [ChatLine], context: BrainContext) async -> ChatTurn {
         if RiloSafety.isCrisis(message) { return ScriptedBrain.chat(message) }
+        /* hard news / a complaint: the fixed kind line, nothing learned
+           (the model would save "dog died" as a fact) */
+        if SadNews.line(for: message) != nil { return ScriptedBrain.chat(message) }
         guard usesModel else { return await fallback.chat(message, history: history, context: context) }
 
         let session = warmChat ?? Self.session(Self.CHAT_RULES)
@@ -83,6 +86,10 @@ final class AppleIntelligenceBrain: RiloBrain {
         if RiloSafety.isCrisis(today) || RiloSafety.isCrisis(tomorrow) {
             return ScriptedBrain.night(today: today, tomorrow: tomorrow)
         }
+        /* hard news / a complaint: the fixed kind line, nothing learned */
+        if SadNews.line(for: today) != nil || SadNews.line(for: tomorrow) != nil {
+            return ScriptedBrain.night(today: today, tomorrow: tomorrow)
+        }
         guard usesModel else { return ScriptedBrain.night(today: today, tomorrow: tomorrow) }
 
         let session = Self.session(Self.NIGHT_RULES)
@@ -104,14 +111,16 @@ final class AppleIntelligenceBrain: RiloBrain {
             var tasks: [NightTask] = []
             for t in out.tasks.prefix(5) {
                 let title = Self.clean(t.title, max: 40)
-                guard !title.isEmpty, !tasks.contains(where: { $0.title == title }) else { continue }
+                guard !title.isEmpty, !tasks.contains(where: { $0.title == title }),
+                      Self.saidFor(title, in: tomorrow) else { continue }
                 tasks.append(NightTask(title: title, note: Self.clean(t.note, max: 60)))
             }
+            /* the model saw nothing booked but the words say otherwise: trust the words */
+            let kept = tasks.isEmpty ? scripted.tasks : tasks
             return NightResult(
                 reply: NightReply(mood: ["proud", "letdown", "coach"].contains(out.mood) ? out.mood : scripted.reply.mood,
-                                  line: line.isEmpty ? scripted.reply.line : line),
-                /* the model saw nothing booked but the words say otherwise: trust the words */
-                tasks: tasks.isEmpty ? scripted.tasks : tasks,
+                                  line: Self.nightLine(line, today: today, hasTasks: !kept.isEmpty)),
+                tasks: kept,
                 learned: Self.facts(out.learned))
         } catch {
             return ScriptedBrain.night(today: today, tomorrow: tomorrow)
@@ -153,11 +162,37 @@ final class AppleIntelligenceBrain: RiloBrain {
         }
     }
 
+    /// a model task only when its words are in what they said about
+    /// tomorrow, and not with a "no" ("no test tomorrow" isn't a test)
+    private static func saidFor(_ title: String, in tomorrow: String) -> Bool {
+        let skip: Set<String> = ["the", "and", "for", "a", "an", "of", "on", "in", "at", "to", "my", "your", "with"]
+        let words = ChatQuestions.words(title).filter { $0.count >= 2 && !skip.contains($0) }
+        guard !words.isEmpty else { return false }
+        return words.allSatisfy { w in
+            /* "tests" for "a test", "practices" for "practice" */
+            let stem = w.count > 3 && w.hasSuffix("s") ? String(w.dropLast()) : w
+            return MockAI.mentioned("\\b" + NSRegularExpression.escapedPattern(for: stem), tomorrow)
+        }
+    }
+
+    /// the model's line, made to match the card: nothing found for
+    /// tomorrow → "… nothing new for tomorrow." (never "here's tomorrow")
+    private static func nightLine(_ line: String, today: String, hasTasks: Bool) -> String {
+        let plain = MockAI.nightReply(today, hasTasks: hasTasks).line
+        guard !line.isEmpty else { return plain }
+        if hasTasks { return line }
+        let first = (line.components(separatedBy: "here's tomorrow").first ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        guard !first.isEmpty, !first.contains("tomorrow") else { return plain }
+        let end = first.last.map { ".!?".contains($0) } ?? false
+        return first + (end ? "" : ".") + " nothing new for tomorrow."
+    }
+
     // MARK: rules per job
 
     private static let CHAT_RULES = """
     this is a chat. reply with ONE short line, under 12 words, all lowercase, that answers what they actually said.
-    if they share sad or hard news, be kind (like "that's rough, i'm sorry."), never upbeat.
+    if they share sad or hard news, be kind (like "that's really rough, i'm sorry."), never upbeat, and nothing about it is a hobby, goal or fact to learn.
     if they ask you a question, answer it in that one line.
     if you can't tell what they mean, reply exactly: didn't get that. try "i play soccer" or "i want to sleep more".
     don't ask a question of your own (the app asks the next question itself).
@@ -165,7 +200,7 @@ final class AppleIntelligenceBrain: RiloBrain {
     """
 
     private static let NIGHT_RULES = """
-    this is the 30-second nightly check-in. reply with one short lowercase line (under 15 words) that answers what they said about their day, kind if it was rough, then "here's tomorrow. tap below to add it." never say you set tomorrow up: nothing is added until they tap.
+    this is the 30-second nightly check-in. reply with one short lowercase line (under 15 words) that answers what they said about their day, kind if it was rough, then "here's tomorrow. tap below to add it." (or "nothing new for tomorrow." if nothing is on tomorrow). never say you set tomorrow up: nothing is added until they tap.
     then list what's happening tomorrow from what they said, as short tasks with a short plain tip (like "an hour, phone away" before a test, "phone stays in the bag" for practice). a hobby task uses the word they said and an amount (like "guitar" with "20 min, phone in another room"). never promise rilo will lock apps, move bedtime or change anything: he can't from here.
     only list things they actually said. something they said they don't have ("no test tomorrow") is not a task.
     """
@@ -175,7 +210,7 @@ final class AppleIntelligenceBrain: RiloBrain {
     fit around school hours, bedtime, their calendar events and what has to happen today.
     give real blocks for their goals and hobbies, dinner, and free scroll blocks with the minutes in the note (like "20 min free scroll").
     only add homework, practice, a test or a game if they said they have it today. a hobby block names the hobby and an amount, off any screen (like "guitar" with "20 min, phone in another room"), never "your thing".
-    titles: 1 to 4 lowercase words. notes: a few lowercase words (like "apps locked for 45 min", "phone away").
+    titles: 1 to 4 lowercase words. notes: a few lowercase words (like "45 min, phone in another room", "phone away"). never say apps are locked: this schedule locks nothing.
     end with bedtime.
     """
 
@@ -352,7 +387,7 @@ nonisolated struct DayRowOut {
     var at: String
     @Guide(description: "1 to 4 lowercase words")
     var title: String
-    @Guide(description: "a few lowercase words, like 'apps locked for 45 min' or '20 min free scroll'")
+    @Guide(description: "a few lowercase words, like 'phone in another room' or '20 min free scroll'. never says apps are locked")
     var note: String
 }
 

@@ -117,7 +117,7 @@ extension NightCheckInView {
             Text("tomorrow").font(.fredoka(18, 600))
                 .accessibilityAddTraits(.isHeader)
             if tasks.isEmpty {
-                Text("nothing booked. i'll keep your usual plan.")
+                Text("nothing new for tomorrow.")
                     .font(.inter(14, 600))
                     .opacity(0.8)
             } else {

@@ -21,6 +21,13 @@ nonisolated final class ShieldActionExtension: ShieldActionDelegate {
 
     /// "not now": the app closes, and Rilo counts it as saying no
     private func notNow(_ key: String, _ completionHandler: @escaping (ShieldActionResponse) -> Void) {
+        /* they said no: opening Rilo in the next 10 min shouldn't land on
+           "unlock <app>?" (the shield saved the hit when it showed) */
+        var hits = RiloShared.shieldHits
+        if hits.lastApp == key {
+            hits.lastApp = nil
+            RiloShared.shieldHits = hits
+        }
         RiloShared.post(SharedEvent(kind: "shieldNeverMind", app: key, at: RiloShared.nowMs))
         completionHandler(.close)
     }

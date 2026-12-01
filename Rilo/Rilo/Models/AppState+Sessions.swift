@@ -118,10 +118,17 @@ extension AppState {
 
         if session.kind == "open" {
             let spend = Limits.opensSpent(mins: total, minutes: session.minutes, strictOn: strict.on)
-            let delta = max(0, spend - session.charged)
+            /* never charge more than was there: strict mode counts whole
+               opens, but a borrowed ½ open is only ½ (and must not eat the
+               habit bonus pool) */
+            let delta = min(max(0, spend - session.charged), ownAvailOf(appName) + bonusOpensLeft)
+            /* past this app's own opens: the rest comes out of the shared
+               habit bonus pool (once, for every app) */
+            let fromPool = min(bonusOpensLeft, max(0, delta - ownAvailOf(appName)))
             var d = day
             d.used[appName] = (d.used[appName] ?? 0) + used
             d.opensUsed[appName] = (d.opensUsed[appName] ?? 0) + delta
+            if fromPool > 0 { d.bonusUsed[appName] = (d.bonusUsed[appName] ?? 0) + fromPool }
             d.lastSession = LastSession(app: appName, endedAt: now, mins: total, charged: spend)
             d.lastBlockedAt = now
             d.sinceBlocked = 0

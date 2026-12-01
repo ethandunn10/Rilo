@@ -64,8 +64,10 @@ nonisolated struct NightQuestion: Equatable, Identifiable, Sendable {
 
 extension MockAI {
     // MARK: what he says instead of "fine, go ahead"
+    /// `about`: what they picked (the ideas come from it). Without it, the
+    /// hobbies / goals given stand in for their picks.
     static func pushBack(reason: String, app: String, hobbies: [String] = [], goals: [String] = [],
-                         schedule: [ScheduleRow] = [], nowMins: Int = 0) -> PushBack? {
+                         schedule: [ScheduleRow] = [], nowMins: Int = 0, about: About? = nil) -> PushBack? {
         if reason == "post" { return nil }
         var options: [PushBackOption] = []
 
@@ -87,19 +89,24 @@ extension MockAI {
             options.append(PushBackOption(id: "plan", label: upcoming.title,
                                           sub: !upcoming.at.isEmpty ? "it's on your plan for \(upcoming.at)" : "it's on your plan"))
         }
-        let hobby = hobbies.first { upcoming == nil || !upcoming!.title.contains($0) }
-        if let hobby {
-            options.append(PushBackOption(id: "hobby", label: hobby, sub: "the thing you said you wanted time for"))
-        }
-        if let goal = goals.first, options.count < 3 {
-            options.append(PushBackOption(id: "goal", label: "ten minutes on \(goal)", sub: "you said it's your goal"))
+        /* one or two real ideas from what they picked (an action, a thing
+           and a time, never a screen), not just the hobby's name */
+        let picks: About = about ?? {
+            var a = About(on: [:])
+            for h in hobbies { AboutModel.addWords(&a, h) }
+            for g in goals { AboutModel.addGoal(&a, g) }
+            return a
+        }()
+        let ideas = IdeaBank.ranked(picks)
+        for (n, idea) in ideas.prefix(2).enumerated() where options.count < 3 {
+            options.append(PushBackOption(id: n == 0 ? "hobby" : "goal", label: idea.text,
+                                          sub: "about \(idea.minutes) min"))
         }
         options.append(PushBackOption(id: "break", label: "just put it down", sub: "no task. still counts."))
 
         let lead: String
         if reason == "bored" {
             lead = upcoming != nil ? "bored? \(upcoming!.title) is on your plan."
-                : hobby != nil ? "bored? you said you never get time for \(hobby!)."
                 : "bored? i can help with that."
         } else if reason == "messages" {
             lead = "messages, sure. that's thirty seconds, not \(Apps.name(app))."
@@ -173,7 +180,7 @@ extension MockAI {
         if needs?.contains("practice") == true { add(clock(t), "practice", "phone stays in the bag"); t += 90 }
         if needs?.contains("work") == true { add(clock(t), "work shift", "phone away"); t += 180 }
         if let h = hobbies.first, wants("hobby") {
-            add(clock(t), h, "the thing you said you wanted time for"); t += 60
+            add(clock(t), h, "60 min, your pick"); t += 60
         }
         let fitGoal = goals.first { JS.test("fit|team|gym|strong", $0) }
         if let fitGoal, hobbies.count > 1, wants("hobby") {
@@ -232,8 +239,10 @@ extension MockAI {
     private static let TASK_HINTS: [(re: String, title: String, note: String)] = [
         ("\\b(?:test|quiz|exam|final)s?\\b", "study", "an hour, phone away"),
         ("\\b(?:homework|hw|essay|project|assignment)s?\\b", "homework", "45 min, phone down"),
-        ("\\b(?:practice|training|game|match|tryouts?)\\b", "practice", "phone stays in the bag"),
-        ("\\b(?:work|shift|job)\\b", "work shift", "phone away"),
+        ("\\b(?:practice|training|tryouts?)\\b", "practice", "phone stays in the bag"),
+        ("\\b(?:game|match)\\b", "game", "phone stays in the bag"),
+        /* "work on my essay" is homework, "work out" is the gym: not a shift */
+        ("\\b(?:work\\b(?!\\s+(?:on|out)\\b)|shift|job)\\b", "work shift", "phone away"),
         ("\\b(?:gym|lift|lifting|run|running|workout)\\b", "gym", "30 min, phone away"),
         ("\\b(?:early|wake|waking|morning)\\b", "early start", "get to bed on time"),
     ]
@@ -244,26 +253,40 @@ extension MockAI {
         ("\\bread(?:ing)?\\b", "reading"), ("\\bpaint(?:ing)?\\b", "painting"), ("\\bwrit(?:e|ing)\\b", "writing"),
     ]
 
-    /// the pattern, said without a "no" / "not" / "don't" just before it
-    /// ("i don't have a test" isn't a test)
-    private static func said(_ re: String, _ t: String) -> Bool {
+    private static let NIGHT_NEG: Set<String> = [
+        "no", "not", "don't", "dont", "without", "never", "cancelled", "canceled", "isn't", "isnt", "wasn't",
+        "wasnt", "didn't", "didnt", "won't", "wont", "can't", "cant",
+    ]
+    /// a new part of the sentence starts here ("no practice and i have a test")
+    private static let NEW_PART: Set<String> = [
+        "i", "i'm", "im", "i've", "ive", "we", "we're", "he", "she", "they", "there", "there's", "then", "also", "plus", "but",
+    ]
+
+    /// the pattern, said without a "no" / "not" / "don't" before it in the
+    /// same part of the sentence ("i don't have practice or a test" is
+    /// neither; "no practice, but i have a test" is a test)
+    static func mentioned(_ re: String, _ text: String) -> Bool {
         guard let rx = try? NSRegularExpression(pattern: re) else { return false }
+        let t = text.lowercased().replacingOccurrences(of: "’", with: "'")
         let ns = t as NSString
-        let neg: Set<String> = ["no", "not", "don't", "dont", "without", "never", "cancelled", "canceled", "isn't", "wasn't"]
         return rx.matches(in: t, range: NSRange(location: 0, length: ns.length)).contains { m in
-            let before = ns.substring(to: m.range.location)
-                .split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init).suffix(3)
-            return !before.contains(where: neg.contains)
+            var before = ns.substring(to: m.range.location)
+            if let cut = before.rangeOfCharacter(from: CharacterSet(charactersIn: ",.;!?\n"), options: .backwards) {
+                before = String(before[cut.upperBound...])
+            }
+            let words = before.split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init)
+            guard let n = words.lastIndex(where: NIGHT_NEG.contains) else { return true }
+            return words[(n + 1)...].contains(where: NEW_PART.contains)
         }
     }
 
     static func tasksFrom(_ text: String?) -> [NightTask] {
         let t = (text ?? "").lowercased().replacingOccurrences(of: "’", with: "'")
         var out: [NightTask] = []
-        for h in TASK_HINTS where said(h.re, t) && !out.contains(where: { $0.title == h.title }) {
+        for h in TASK_HINTS where mentioned(h.re, t) && !out.contains(where: { $0.title == h.title }) {
             out.append(NightTask(title: h.title, note: h.note))
         }
-        for h in HOBBY_TASKS where said(h.re, t) && !out.contains(where: { $0.title == h.title }) {
+        for h in HOBBY_TASKS where mentioned(h.re, t) && !out.contains(where: { $0.title == h.title }) {
             out.append(NightTask(title: h.title, note: "20 min, phone in another room"))
         }
         return out
@@ -271,9 +294,15 @@ extension MockAI {
 
     /// Nothing is set up until they tap "put it in tomorrow's plan", so he
     /// never says he set it up. Whole words, and "not good" isn't good.
-    static func nightReply(_ text: String?) -> NightReply {
+    /// `hasTasks`: false = nothing found for tomorrow ("nothing new for
+    /// tomorrow.", and the button just says "done").
+    static func nightReply(_ text: String?, hasTasks: Bool = true) -> NightReply {
         let t = (text ?? "").lowercased().replacingOccurrences(of: "’", with: "'")
-        let next = "here's tomorrow. tap below to add it."
+        let next = hasTasks ? "here's tomorrow. tap below to add it." : "nothing new for tomorrow."
+        /* "my dog died": kind, never "got it." (a complaint: kind, plain) */
+        if let line = SadNews.line(for: t) {
+            return NightReply(mood: SadNews.mood(for: t), line: "\(line) \(next)")
+        }
         let goodWords = "good|great|fine|ok|okay|solid|chill|nice|alright|awesome|amazing"
         let notGood = "\\b(?:not|wasn't|wasnt|isn't|isnt|didn't|didnt|never)\\s+(?:so\\s+|that\\s+|too\\s+|very\\s+|really\\s+|feel\\s+)?(?:\(goodWords))\\b"
         if JS.test("\\bnot (?:so |that |too )?bad\\b", t) {
@@ -285,7 +314,8 @@ extension MockAI {
         if JS.test("\\b(?:\(goodWords))\\b", t) {
             return NightReply(mood: "proud", line: "good. \(next)")
         }
-        return NightReply(mood: "coach", line: "got it. \(next)")
+        /* not understood: never "got it." */
+        return NightReply(mood: "coach", line: "thanks for telling me. \(next)")
     }
 
     /// DEMO ONLY: canned answers so the check-in can be shown without typing

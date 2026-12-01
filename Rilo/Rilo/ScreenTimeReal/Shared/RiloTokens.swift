@@ -203,7 +203,10 @@ extension RiloTokens {
     /// iOS wouldn't start the timer, in which case the shield stays up).
     nonisolated static func unlockFromShield(_ key: String, store: ManagedSettingsStore) -> SharedSession? {
         var rules = RiloShared.rules
-        guard var rule = rules.apps[key], rule.opensLeft > 0 else { return nil }
+        /* its own opens, then the shared habit bonus pool (spent ONCE, for
+           whichever app uses it: RILO_RULES §9) */
+        let pool = rules.bonusOpensLeft ?? 0
+        guard var rule = rules.apps[key], rule.opensLeft + pool > 0 else { return nil }
         let now = RiloShared.nowMs
         /* another app's session was running: it ends here, charged so far */
         if let old = RiloShared.session, old.app != key {
@@ -211,7 +214,7 @@ extension RiloTokens {
             RiloShared.addUsage(app: old.app, minutes: used)
             RiloShared.post(SharedEvent(kind: "sessionEnded", app: old.app, minutes: used, at: now))
         }
-        let half = rule.opensLeft < 1
+        let half = rule.opensLeft + pool < 1
         let minutes = Double(rule.minutesPerOpen) * (half ? 0.5 : 1)
         let s = SharedSession(app: key, kind: "open", minutes: minutes, startedAt: now, fromShield: true)
         do {
@@ -220,7 +223,10 @@ extension RiloTokens {
             return nil
         }
         /* the shield's copy of the count, until Rilo opens and redoes it */
-        rule.opensLeft = max(0, rule.opensLeft - (half ? 0.5 : 1))
+        let cost = half ? 0.5 : 1
+        let fromOwn = min(rule.opensLeft, cost)
+        rule.opensLeft = max(0, rule.opensLeft - fromOwn)
+        if cost > fromOwn { rules.bonusOpensLeft = max(0, pool - (cost - fromOwn)) }
         rules.apps[key] = rule
         RiloShared.rules = rules
         RiloShared.session = s

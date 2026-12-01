@@ -100,7 +100,7 @@ struct ShieldView: View {
         }
         if mode == .blocked { return "blocked. your pass still works." }
         if locked {
-            if state.lockOf(state.currentApp).kind == "habits" { return "habits first. \(state.habitsProgressText)." }
+            if state.lockOf(state.currentApp).kind == "habits" { return "do your habits first (\(state.habitsProgressText))." }
             /* the daily pool ran out: no opens on that plan */
             return state.lockOf(state.currentApp).kind == "dailylimit"
                 ? "your apps' time is up. back at midnight." : "no opens left. new ones at midnight."

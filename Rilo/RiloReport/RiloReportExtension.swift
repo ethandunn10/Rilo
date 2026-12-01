@@ -79,6 +79,12 @@ nonisolated enum Read {
     /// twice (the "~8h 30m" hint vs Apple's 6h 17m). So each entry is
     /// totalled on its own and a day takes the biggest entry, not the sum.
     static func secondsByDay(_ data: DeviceActivityResults<DeviceActivityData>) async -> [Date: TimeInterval] {
+        await readDays(data).byDay
+    }
+
+    /// secondsByDay, plus how many entries iOS handed back (entries but no
+    /// time = Screen Time is on, they just haven't used the phone: "0m")
+    static func readDays(_ data: DeviceActivityResults<DeviceActivityData>) async -> (byDay: [Date: TimeInterval], entries: Int) {
         let cal = Calendar.current
         var entries: [[Date: TimeInterval]] = []
         for await d in data {
@@ -91,7 +97,7 @@ nonisolated enum Read {
         var out: [Date: TimeInterval] = [:]
         for m in entries { for (day, secs) in m { out[day] = max(out[day] ?? 0, secs) } }
         reportLog.notice("secondsByDay: \(entries.count, privacy: .public) entries, \(out.count, privacy: .public) days")
-        return out
+        return (out, entries.count)
     }
 
     /// Apple's daily average: the last 7 days' total (today included) ÷ 7.
@@ -115,10 +121,13 @@ nonisolated struct TotalTodayReport: DeviceActivityReportScene {
 
     func makeConfiguration(representing data: DeviceActivityResults<DeviceActivityData>) async -> TotalToday {
         reportLog.notice("totalToday: asked")
-        let days = await Read.secondsByDay(data)
+        let read = await Read.readDays(data)
+        let days = read.byDay
         let total = days.values.reduce(0, +)
         reportLog.notice("totalToday: \(days.count, privacy: .public) days, \(Int(total / 60), privacy: .public) min")
-        return TotalToday(minutes: days.isEmpty ? nil : total / 60, goal: Read.goal)
+        /* iOS answered with entries but no time yet: that's a real 0m, not
+           "turn on app & website activity" */
+        return TotalToday(minutes: days.isEmpty && read.entries == 0 ? nil : total / 60, goal: Read.goal)
     }
 }
 
@@ -248,6 +257,10 @@ struct WeekAverageView: View {
             /* 16 waking hours a day, over the next 60 years */
             let years = 60 * min(avg / 60, 16) / 16
             let yearsText = (years * 2).rounded() / 2
+            let yearsNum = yearsText == yearsText.rounded() ? "\(Int(yearsText))" : String(format: "%.1f", yearsText)
+            /* "1 year", never "1 years"; no years part at all when it's 0 */
+            let yearsPart = yearsText <= 0 ? "" : " \(yearsNum) year\(yearsText == 1 ? "" : "s") of your life at this rate."
+            let adds = "that's \(daysAYear) day\(daysAYear == 1 ? "" : "s") a year." + yearsPart
             let suggest = max(30, ((avg / 2) / 30).rounded() * 30)
             VStack(spacing: 6) {
                 Text(week.days >= 7 ? "your daily average, last 7 days" : "your daily average, last \(week.days) day\(week.days == 1 ? "" : "s")")
@@ -258,11 +271,13 @@ struct WeekAverageView: View {
                     .foregroundStyle(Look.ink)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("that's \(daysAYear) days a year. \(yearsText == yearsText.rounded() ? "\(Int(yearsText))" : String(format: "%.1f", yearsText)) years of your life at this rate.")
-                    .font(Look.fredoka(16, 600))
-                    .foregroundStyle(Look.ink)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                if daysAYear > 0 {
+                    Text(adds)
+                        .font(Look.fredoka(16, 600))
+                        .foregroundStyle(Look.ink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text("rilo suggests about \(Look.fmt(suggest)) a day.")
                     .font(Look.fredoka(16, 700))
                     .foregroundStyle(Look.greenDeep)

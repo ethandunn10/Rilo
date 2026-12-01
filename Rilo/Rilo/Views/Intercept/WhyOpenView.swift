@@ -27,18 +27,22 @@ struct WhyOpenView: View {
         /* which lengths are actually on offer */
         let half = Limits.halfOf(minutes)
         let canFull = opensLeft >= 1
-        let canQuick = !strictOn && opensLeft >= 0.5
+        /* strict has no halves, except the ½ open they borrowed off tomorrow */
+        let borrowedHalf = state.borrowedHalfLeft(app)
+        let canQuick = (!strictOn || borrowedHalf) && opensLeft >= 0.5
+        /* nothing on offer: the open button stays off */
+        let canOpen = canFull || canQuick
         /* default to whatever's available — full if they have it, else quick */
         let initial = canFull && strictOn ? "full" : canQuick ? "quick" : "full"
         let chosen = length ?? initial
-        let picked = chosen == "quick" && canQuick ? "quick" : "full"
+        let picked = (chosen == "quick" || !canFull) && canQuick ? "quick" : "full"
         let capMins = picked == "quick" ? half : Double(minutes)
         let cost: Double = picked == "quick" ? 0.5 : 1
 
         /* "something else" and "need to post" both have to be described */
         let needsWords = reason == "custom" || reason == "post"
         let trimmed = why.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ready = !reason.isEmpty && (!needsWords || !trimmed.isEmpty) && stage == "length"
+        let ready = canOpen && !reason.isEmpty && (!needsWords || !trimmed.isEmpty) && stage == "length"
 
         ZStack {
             SkyView(hills: .mid)
@@ -84,14 +88,15 @@ struct WhyOpenView: View {
                                                               hobbies: state.profileList("hobby"),
                                                               goals: state.profileList("goal"),
                                                               schedule: state.schedulePlan.rows,
-                                                              nowMins: state.nowMins) {
+                                                              nowMins: state.nowMins,
+                                                              about: state.about) {
                                 WhyOpenPush(app: app, argument: argument,
                                             onInstead: { state.whyOpenInstead($0) },
                                             onAnyway: { stage = reason == "custom" ? "what" : "length" })
                             }
                         default:
                             WhyOpenLength(picked: picked, half: half, minutes: minutes, canQuick: canQuick,
-                                          canFull: canFull, strictOn: strictOn) { length = $0 }
+                                          canFull: canFull, strictOn: strictOn && !borrowedHalf) { length = $0 }
                         }
 
                         Spacer(minLength: 6)
@@ -104,7 +109,7 @@ struct WhyOpenView: View {
                                     state.startCheckedIn(app, CheckinPick(reason: reason, why: trimmed,
                                                                           mins: capMins, length: picked, cost: cost))
                                 } label: {
-                                    Text(ready ? "open for \(Self.mins(capMins))" : "pick a reason")
+                                    Text(ready ? "open for \(Self.mins(capMins))" : canOpen ? "pick a reason" : "no opens left")
                                         .font(.fredoka(18, 600))
                                         .foregroundStyle(ready ? RC.ink : RC.ink.opacity(0.45))
                                         .frame(maxWidth: .infinity)

@@ -49,7 +49,7 @@ struct NightCheckInView: View {
         return base + [Question(id: "ask", ask: extra.ask, sub: extra.sub)]
     }
     var q: Question { questions[min(step, questions.count - 1)] }
-    var reply: NightReply { result?.reply ?? MockAI.nightReply(said.today) }
+    var reply: NightReply { result?.reply ?? MockAI.nightReply(said.today, hasTasks: !tasks.isEmpty) }
     var tasks: [NightTask] { result?.tasks ?? MockAI.tasksFrom(said.tomorrow) }
     /// the on-device model is still working on it
     var thinking: Bool { done && result == nil && state.brain.usesModel }
@@ -77,7 +77,8 @@ struct NightCheckInView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, focused ? 8 : WebLayout.bottom(14))
-                    .background(Color(hex: "#2B3A6B").opacity(focused ? 0.55 : 0).ignoresSafeArea(edges: .bottom))
+                    /* always a band, so the hills' grass never shows through the send button */
+                    .background(Color(hex: "#2B3A6B").opacity(0.55).ignoresSafeArea(edges: .bottom))
             }
         }
         .animation(.easeOut(duration: 0.2), value: focused)
@@ -108,7 +109,8 @@ struct NightCheckInView: View {
                     .multilineTextAlignment(.center)
             }
             if thinking { RiloLoader(size: 40, text: "rilo's thinking…") }
-            if done && !thinking { tomorrowCard }
+            /* nothing found: his line already says "nothing new for tomorrow." */
+            if done && !thinking && !tasks.isEmpty { tomorrowCard }
             Spacer(minLength: 6)
             if done {
                 Button {
@@ -116,7 +118,7 @@ struct NightCheckInView: View {
                     putIn = true
                     state.nightCheckInDone(said: said, tasks: tasks)
                 } label: {
-                    Text("put it in tomorrow's plan")
+                    Text(tasks.isEmpty ? "done" : "put it in tomorrow's plan")
                         .font(.fredoka(19, 600))
                         .foregroundStyle(Color(hex: "#2B3A6B"))
                         .frame(maxWidth: .infinity)

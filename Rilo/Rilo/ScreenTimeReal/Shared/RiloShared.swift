@@ -45,6 +45,14 @@ nonisolated struct SharedRules: Codable, Equatable, Sendable {
     /// the plan's rule: 'opens' | 'daily' | 'blocktime' (nil = opens, from
     /// rules saved before it existed)
     var planRule: String? = nil
+    /// open limit: today's unused habit bonus opens, ONE pool every app can
+    /// spend (each app's opensLeft excludes it). nil = none / old rules.
+    var bonusOpensLeft: Double? = nil
+
+    /// an app's opens left counting the shared pool
+    func opensLeftWithPool(_ key: String) -> Double {
+        (apps[key]?.opensLeft ?? 0) + (bonusOpensLeft ?? 0)
+    }
 
     static let empty = SharedRules(dateKey: "", apps: [:], strict: false, scheduleKind: nil, scheduleUntil: nil)
 }
@@ -105,6 +113,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     var opensLeft: Double
     var limitedApps: Int
     var updatedAt: Double
+    /// the small widget's word under Rilo, by the plan ("no opens left",
+    /// "bedtime lock"); nil: the old mood mapping (the daily limit)
+    var word: String? = nil
 
     /// the widget gallery's preview only (iOS shows it while choosing a widget)
     static let placeholder = WidgetSnapshot(dateKey: "", mood: "proud", note: "under your goal. keep it there.",
@@ -280,11 +291,12 @@ nonisolated enum RiloShared {
         return 0
     }
 
-    // MARK: the total screen time plan (the WHOLE phone, the monitor writes)
+    // MARK: the daily limit (the plan's BLOCKED apps together, the monitor writes)
 
-    /// What iOS has told the monitor about today's TOTAL screen time (every
-    /// app, counted by the "whole phone" selection): a mark every 5
-    /// minutes, and the plan's number itself (`hitLimit`). `extraMins` is
+    /// What iOS has told the monitor about today's time on the plan's
+    /// BLOCKED apps together (never the whole phone: always-allowed apps
+    /// don't count): a mark every 5 minutes, and the daily limit itself
+    /// (`hitLimit`). `extraMins` is
     /// the Rilo sessions that ended since the last mark (the next mark
     /// already counts them, so it starts over at 0).
     nonisolated struct TotalUse: Codable, Equatable, Sendable {
@@ -302,7 +314,7 @@ nonisolated enum RiloShared {
         set { write("rilo.totalUse", newValue) }
     }
 
-    /// the monitor heard "the whole phone: at least `mins` today"
+    /// the monitor heard "the blocked apps together: at least `mins` today"
     static func noteTotalUsed(_ mins: Int) {
         var u = totalUse
         if mins > u.usedMins {
@@ -312,7 +324,21 @@ nonisolated enum RiloShared {
         totalUse = u
     }
 
-    /// the monitor heard "the whole phone reached the plan's number"
+    /// the monitor heard "the blocked apps together reached the daily limit"
+    /// the daily limit's lock point right now, in minutes (0 = none). The
+    /// app writes today's (habit bonus included); at midnight the monitor
+    /// puts back the plan's base number, so yesterday's bonus never carries
+    /// over on a day Rilo isn't opened (RILO_RULES §9).
+    static var dailyLockAt: Int {
+        get { AppGroup.defaults.integer(forKey: "rilo.dailyLockAt") }
+        set { AppGroup.defaults.set(newValue, forKey: "rilo.dailyLockAt") }
+    }
+    /// the plan's daily limit with no bonus (what midnight resets to)
+    static var dailyBaseLimit: Int {
+        get { AppGroup.defaults.integer(forKey: "rilo.dailyBaseLimit") }
+        set { AppGroup.defaults.set(newValue, forKey: "rilo.dailyBaseLimit") }
+    }
+
     static func noteTotalLimitHit(_ limit: Int) {
         var u = totalUse
         u.usedMins = max(u.usedMins, limit)
@@ -571,6 +597,9 @@ nonisolated struct RiloSessionAttributes: ActivityAttributes {
     var kind: String? = nil
     /// the session's length in minutes ("15 min, then it locks")
     var minutes: Double? = nil
+    /// true: `opensLeft` still counts this open (it's charged when it
+    /// ends), so it reads "1 open left, incl. this one" (optional: older builds)
+    var inclThis: Bool? = nil
 
     /// single-app sessions are "this app"; only the daily pool is all of them
     var label: String { name ?? (dailyPool == true ? "your blocked apps" : "this app") }
@@ -580,30 +609,41 @@ nonisolated enum RiloLiveActivity {
     /// Start the timer for `session`. Returns nil on success, or why not.
     /// `opensLeft`: the app's opens left from before this open (the shield
     /// path has already taken this open off the shared rules, so the caller
-    /// passes Rilo's own count); nil reads the shared rules.
+    /// passes Rilo's own count); nil reads the shared rules (with the
+    /// shared habit bonus pool). `opensTotal`: the day's real total (bonus
+    /// and borrowed opens included); nil uses the plain setting. The circles
+    /// are never fewer than the opens left.
     @discardableResult
-    static func start(_ session: SharedSession, from who: String, opensLeft: Double? = nil) -> String? {
+    static func start(_ session: SharedSession, from who: String, opensLeft: Double? = nil,
+                      opensTotal: Double? = nil) -> String? {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             RiloShared.liveActivityLog = "\(who): live activities are off for rilo"
             return "off"
         }
-        /* one at a time */
-        for a in Activity<RiloSessionAttributes>.activities where a.attributes.app != session.app {
+        /* one at a time: every other timer goes (any app, or this app's
+           old one with a different end) */
+        for a in Activity<RiloSessionAttributes>.activities
+        where a.attributes.app != session.app || a.content.state.endsAt != session.endsAt {
             Task { await a.end(nil, dismissalPolicy: .immediate) }
         }
         if Activity<RiloSessionAttributes>.activities.contains(where: {
             $0.attributes.app == session.app && $0.content.state.endsAt == session.endsAt
         }) { return nil }
-        let rule = RiloShared.rules.apps[session.app]
+        let rules = RiloShared.rules
+        let rule = rules.apps[session.app]
         /* circles only on an open (never the daily pool or a pass) */
         let circles = rule?.mode == "limited" && session.kind == "open"
+        let left = opensLeft ?? rules.opensLeftWithPool(session.app)
+        let total = max(opensTotal ?? rule?.opensPerDay ?? 0, left)
         let attrs = RiloSessionAttributes(app: session.app, name: RiloShared.userName(session.app),
                                           skin: RiloShared.widget?.skin ?? "original",
-                                          opensLeft: circles ? (opensLeft ?? rule?.opensLeft) : nil,
-                                          opensPerDay: circles ? rule?.opensPerDay : nil,
+                                          opensLeft: circles ? left : nil,
+                                          opensPerDay: circles ? total : nil,
                                           dailyPool: session.kind == "daily" ? true : nil,
                                           kind: session.kind,
-                                          minutes: session.minutes)
+                                          minutes: session.minutes,
+                                          /* an open is charged when it ends */
+                                          inclThis: circles ? true : nil)
         let state = RiloSessionAttributes.ContentState(endsAt: session.endsAt)
         do {
             _ = try Activity.request(attributes: attrs,

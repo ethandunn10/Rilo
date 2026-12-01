@@ -301,12 +301,6 @@ extension AppState {
         return Int(planOpenMinutes(app))
     }
 
-    /// the emergency pass from the out-of-opens check-in
-    func checkInPass(_ app: String) {
-        countOpen(app)
-        spendEmergencyPass(app, why: "from the check-in")
-    }
-
     /// "ok, i'll do that": the app stays locked, small xp
     func checkInDidInstead(_ app: String, task: String) {
         saidNo()

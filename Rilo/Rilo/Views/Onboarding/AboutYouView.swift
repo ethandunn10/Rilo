@@ -236,8 +236,9 @@ struct AboutYouView: View {
             sub("pick up to 3")
             WhyTiles(columns: 3, onOther: { withAnimation(.easeOut(duration: 0.2)) { typingWhy.toggle() } })
             if typingWhy {
+                /* no outer .id here: it would replace textField's own
+                   "typed-field" id and break the scroll above the keyboard */
                 textField("your own reason", save: saveWhy)
-                .id("why-field")
             }
         }
     }

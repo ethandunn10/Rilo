@@ -97,7 +97,9 @@ extension AppState {
         case "blocktime": return (0, 0)
         default:
             let apps = tracked.filter { settingOf($0).mode == .limited }
-            return (apps.reduce(0) { $0 + opensUsedFor($1) }, apps.reduce(0) { $0 + totalOpensFor($1) })
+            /* (the shared habit bonus pool counts once, not once per app) */
+            let pool = bonusOpensLeft * Double(max(0, apps.count - 1))
+            return (apps.reduce(0) { $0 + opensUsedFor($1) }, apps.reduce(0) { $0 + totalOpensFor($1) } - pool)
         }
     }
 
@@ -107,8 +109,24 @@ extension AppState {
     }
     var riloNote: String {
         let m = moodMeasure
-        return Addons.moodNote(used: m.used, goal: m.goal, sinceBlockedMins: minsSinceBlocked, asleep: asleep,
-                               opens: planRule.kind != "daily" && planRule.kind != "blocktime")
+        let note = Addons.moodNote(used: m.used, goal: m.goal, sinceBlockedMins: minsSinceBlocked, asleep: asleep,
+                                   opens: planRule.kind != "daily" && planRule.kind != "blocktime")
+        switch planRule.kind {
+        /* the daily limit is a limit (it locks), not a goal */
+        case "daily": return note.replacingOccurrences(of: "your goal", with: "your limit")
+        /* block time has no minutes to measure: its lock windows instead */
+        case "blocktime": return note.isEmpty ? blockTimeNote : note
+        default: return note
+        }
+    }
+
+    /// "school lock till 3:00pm." / "bedtime lock at 10:00pm." / "no lock right now."
+    private var blockTimeNote: String {
+        let s = schedule
+        if s.locked, let until = s.until { return "\(s.kind ?? "your") lock till \(Addons.fmtClock(until))." }
+        guard let next = nextBlockStart else { return "no lock right now." }
+        let which = bedtime.on && Addons.toMins(bedtime.from) == Addons.toMins(next) ? "bedtime" : "school"
+        return "\(which) lock at \(Addons.fmtClock(next))."
     }
 
     /// time you got back: the picked apps' share of what they said they
@@ -191,28 +209,30 @@ extension AppState {
     /// "+1 open" is 15 min total, not 15 min on every app: RILO_RULES §9).
     /// Each app sees the bonus it already used plus what's left in the pool.
     func dayForOpens(_ app: String) -> DayState {
-        let bonus = day.bonusOpens
-        guard bonus > 0 else { return day }
+        guard day.bonusOpens > 0 else { return day }
         var mine = day
-        mine.bonusOpens = min(bonus, bonusOver(app) + bonusOpensLeft)
+        mine.bonusOpens = min(day.bonusOpens, (day.bonusUsed[app] ?? 0) + bonusOpensLeft)
         return mine
     }
 
     /// bonus opens nobody has used yet today (shared by every blocked app)
     var bonusOpensLeft: Double {
-        guard day.bonusOpens > 0 else { return 0 }
-        let used = Set(tracked).reduce(0.0) { $0 + bonusOver($1) }
-        return max(0, day.bonusOpens - used)
+        max(0, day.bonusOpens - day.bonusUsed.values.reduce(0, +))
     }
 
-    /// how far past its own opens this app went today (= bonus it used)
-    private func bonusOver(_ a: String) -> Double {
-        let s = settingOf(a)
-        guard s.mode == .limited else { return 0 }
-        var none = day
-        none.bonusOpens = 0
-        let base = Limits.opensTotalFor(setting: s, app: a, day: none, borrow: borrow, dateKey: dateKey)
-        return max(0, Limits.opensUsedFor(a, day) - base)
+    /// this app's own opens left, WITHOUT the shared pool (so totals across
+    /// apps add the pool once: sum of these + bonusOpensLeft)
+    func ownAvailOf(_ app: String) -> Double {
+        var own = day
+        own.bonusOpens = day.bonusUsed[app] ?? 0
+        return Limits.opensAvailFor(setting: settingOf(app), app: app, day: own, borrow: borrow, dateKey: dateKey)
+    }
+
+    /// opens left on all these apps together, the pool counted once
+    func opensLeftTogether(_ apps: [String]) -> Double {
+        let limited = apps.filter { settingOf($0).mode == .limited }
+        guard !limited.isEmpty else { return 0 }
+        return limited.reduce(0.0) { $0 + ownAvailOf($1) } + bonusOpensLeft
     }
 
     func opensUsedFor(_ app: String) -> Double { Limits.opensUsedFor(app, day) }

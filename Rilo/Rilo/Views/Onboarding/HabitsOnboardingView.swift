@@ -47,7 +47,11 @@ struct HabitsOnboardingView: View {
                 PillButton(title: "use \(list.count == 1 ? "this habit" : "these habits")", fill: RC.greenDeep, textColor: .white, disabled: !ready) {
                     state.habitsOnboardingDone(list)
                 }
-                Button { state.habitsOnboardingDone(nil) } label: {
+                Button {
+                    /* "not now" really skips habits, even after coming back */
+                    state.setHabitsOn(false)
+                    state.habitsOnboardingDone(nil)
+                } label: {
                     Text("not now")
                         .font(.fredoka(17, 600))
                         .foregroundStyle(RC.ink)

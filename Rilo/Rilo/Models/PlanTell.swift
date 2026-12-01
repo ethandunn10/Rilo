@@ -18,27 +18,33 @@ nonisolated enum PlanTell {
         case ask(String, PlanEdit)
         /// just say this (couldn't find it, it's from the calendar, ...)
         case say(String)
+        /// "which one?": one button per item they could mean, and what
+        /// tapping it does
+        case choose(String, [Choice])
+    }
+
+    /// one "which one?" button: its label ("practice at 5:00pm") and what
+    /// a tap does (do it, or ask about the time first)
+    struct Choice: Equatable {
+        var label: String
+        var then: Outcome
     }
 
     static let DIDNT_GET = "didn't get that. try \u{201C}move practice to 7\u{201D}, \u{201C}add guitar 5-6\u{201D} or \u{201C}sync my calendar\u{201D}."
 
     /// "sync my calendar", "i updated my calendar, check it", "check my
-    /// calendar", "refresh calendar", "my calendar changed". NOT when it
-    /// also says a time, names something on today's plan, or asks for an
-    /// edit ("update my calendar so practice is at 7" is a move).
+    /// calendar", "refresh calendar", "my calendar changed", "i updated
+    /// practice in my calendar, check it". NOT when it also says a time or
+    /// asks for an edit ("update my calendar so practice is at 7" is a
+    /// move). Naming an item is fine: a sync re-reads everything anyway.
+    /// (`items` is kept so callers don't change.)
     static func isSync(_ raw: String, items: [TodayItem] = []) -> Bool {
         let t = normalize(raw)
         guard JS.test(#"\b(calendar|cal|schedule)\b"#, t) else { return false }
         guard JS.test(#"\b(sync|resync|re-sync|check|recheck|re-check|refresh|reload|re-read|reread|update|updated|changed|look at|pull)\b"#, t)
         else { return false }
         if JS.test(#"\b(move|moved|push|shift|reschedule|put|add|delete|remove|cancel|drop|rename)\b"#, t) { return false }
-        if !times(in: t).isEmpty { return false }
-        let said = words(t)
-        let names = items.contains { item in
-            let w = words(item.title)
-            return !w.isEmpty && w.allSatisfy { iw in said.contains { same($0, iw) } }
-        }
-        return !names
+        return times(in: t).isEmpty
     }
 
     /// every time written in the text, as the minutes it could mean
@@ -100,21 +106,31 @@ nonisolated enum PlanTell {
         return t.trimmingCharacters(in: .whitespaces)
     }
 
+    /// "practice at 5:00pm" / "practice (no time)": how a "which one?"
+    /// button names an item
+    static func label(_ item: TodayItem) -> String {
+        "\(item.title) \(item.start.map { "at " + Addons.fmtClock($0) } ?? "(no time)")"
+    }
+
     private static func move(_ what: String, _ when: String, items: [TodayItem]) -> Outcome {
         switch pick(what, in: items) {
         case .none:
             return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
-            let names = found.prefix(2).map { "\($0.title) \($0.start.map { "at " + Addons.fmtClock($0) } ?? "(no time)")" }
-            return .say("which one? \(names.joined(separator: " or ")).")
+            let choices = found.prefix(3).map { Choice(label: label($0), then: moveOne($0, when)) }
+            return .choose("which one?", Array(choices))
         case .one(let item):
-            let ref = item.start.map(Addons.toMins)
-            guard let r = resolve(when, near: ref, nowMins: nil) else { return .say(DIDNT_GET) }
-            let start = hhmm(r.mins)
-            let edit = PlanEdit(reply: "", move: [PlanEdit.Move(title: item.title, start: start, id: item.id)])
-            if !r.sure { return .ask("did you mean \(item.title) at \(Addons.fmtClock(start))?", edit) }
-            return .edit(edit)
+            return moveOne(item, when)
         }
+    }
+
+    private static func moveOne(_ item: TodayItem, _ when: String) -> Outcome {
+        let ref = item.start.map(Addons.toMins)
+        guard let r = resolve(when, near: ref, nowMins: nil) else { return .say(DIDNT_GET) }
+        let start = hhmm(r.mins)
+        let edit = PlanEdit(reply: "", move: [PlanEdit.Move(title: item.title, start: start, id: item.id)])
+        if !r.sure { return .ask("did you mean \(item.title) at \(Addons.fmtClock(start))?", edit) }
+        return .edit(edit)
     }
 
     private static func add(_ what: String, _ when: String, _ till: String?, nowMins: Int) -> Outcome {
@@ -148,8 +164,10 @@ nonisolated enum PlanTell {
         switch pick(what, in: items) {
         case .none: return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
-            let names = found.prefix(2).map { "\($0.title) \($0.start.map { "at " + Addons.fmtClock($0) } ?? "(no time)")" }
-            return .say("which one? \(names.joined(separator: " or ")).")
+            let choices = found.prefix(3).map {
+                Choice(label: label($0), then: .edit(PlanEdit(reply: "", remove: [$0.title], removeIds: [$0.id])))
+            }
+            return .choose("which one?", Array(choices))
         case .one(let item):
             return .edit(PlanEdit(reply: "", remove: [item.title], removeIds: [item.id]))
         }
@@ -223,19 +241,29 @@ nonisolated enum PlanTell {
         return (words, [h * 60 + mins, (h + 12) * 60 + mins])
     }
 
-    /// by its words, never "the first" or "the nearest" item
+    /// by its words, never "the first" or "the nearest" item. On a tie the
+    /// item named exactly wins ("practice" over "basketball practice"),
+    /// then the one with the fewest extra words; still a tie → "which one?"
     static func match(_ what: String, in items: [TodayItem]) -> Match {
         let want = words(what)
         guard !want.isEmpty else { return .none }
-        let scored: [(TodayItem, Double)] = items.map { item in
+        let scored: [(item: TodayItem, score: Double, extra: Int)] = items.map { item in
             let have = words(item.title)
             let hits = want.filter { w in have.contains { same(w, $0) } }.count
-            return (item, Double(hits) / Double(want.count))
+            let extra = have.filter { h in !want.contains { same($0, h) } }.count
+            return (item: item, score: Double(hits) / Double(want.count), extra: extra)
         }
-        let best = scored.map(\.1).max() ?? 0
+        let best = scored.map(\.score).max() ?? 0
         guard best >= 0.5 else { return .none }
-        let top = scored.filter { $0.1 == best }.map(\.0)
-        return top.count == 1 ? .one(top[0]) : .many(top)
+        let top = scored.filter { $0.score == best }
+        if top.count == 1 { return .one(top[0].item) }
+        /* the same words as the title ("practice" = "practice",
+           "my aligners" ≠ "change aligners") */
+        let exact = top.filter { words($0.item.title) == want }
+        if exact.count == 1 { return .one(exact[0].item) }
+        let fewest = top.map(\.extra).min() ?? 0
+        let least = top.filter { $0.extra == fewest }.map(\.item)
+        return least.count == 1 ? .one(least[0]) : .many(least)
     }
 
     // MARK: which time
@@ -307,16 +335,58 @@ nonisolated enum PlanTell {
         return hits > 0 && Double(hits) / Double(want.count) >= 0.5
     }
 
+    /// When they wrote this time with no am/pm ("7" for 7:00pm), the bare
+    /// time they wrote ("7", "7:30"); nil when they said am/pm, or it can
+    /// only mean one time.
+    static func bareTime(_ mins: Int, in raw: String) -> String? {
+        var bare: String? = nil
+        for m in JS.matches(#"(?:^|[^\d:])(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?(?![\d:a-z])"#, normalize(raw)) {
+            guard let hs = m[1], let h = Int(hs) else { continue }
+            let mm = m[2].flatMap(Int.init) ?? 0
+            if m.count > 3, let ap = m[3] {
+                /* they said am/pm for this one: sure */
+                if (1...12).contains(h), (h % 12 + (ap.hasPrefix("p") ? 12 : 0)) * 60 + mm == mins { return nil }
+                continue
+            }
+            guard (1...11).contains(h), mm <= 59 else { continue }
+            if mins == h * 60 + mm || mins == (h + 12) * 60 + mm { bare = hs + (m[2].map { ":" + $0 } ?? "") }
+        }
+        return bare
+    }
+
     /// the model's changes, held to the same rules AND to what they really
     /// said: every add / move / remove / hobby / goal has to be named in
     /// their words, and an add's or move's time has to be a time they
     /// wrote. Its moves and removes must match exactly one item by its words.
-    static func check(_ edit: PlanEdit, items: [TodayItem], text: String) -> Outcome {
+    /// A time they wrote with no am/pm ("7") is read again the way the
+    /// rules read it (next to the item's time; an add by `nowMins`): not
+    /// sure, or not the model's time → Rilo asks first.
+    static func check(_ edit: PlanEdit, items: [TodayItem], text: String, nowMins: Int? = nil) -> Outcome {
         let saidTimes = times(in: normalize(text))
         func saidTime(_ hhmm: String) -> Bool { saidTimes.contains(Addons.toMins(hhmm)) }
+        var unsure: [String] = []
+        /* the time the rules would pick; notes it when Rilo should ask */
+        func reread(_ start: String, title: String, near: Int?, now: Int?) -> String {
+            guard near != nil || now != nil, let bare = bareTime(Addons.toMins(start), in: text),
+                  let r = resolve(bare, near: near, nowMins: now) else { return start }
+            let fixed = hhmm(r.mins)
+            if !r.sure || fixed != start { unsure.append("\(title) at \(Addons.fmtClock(fixed))") }
+            return fixed
+        }
         var out = PlanEdit(reply: "")
         out.add = edit.add.filter { said($0.title, in: text) && saidTime($0.start)
             && ($0.end.map(saidTime) ?? true) }
+        for i in out.add.indices {
+            let was = out.add[i].start
+            let fixed = reread(was, title: out.add[i].title, near: nil, now: nowMins)
+            guard fixed != was else { continue }
+            out.add[i].start = fixed
+            /* an end that's now before the start moves with it (or goes) */
+            if let e = out.add[i].end, Addons.toMins(e) <= Addons.toMins(fixed) {
+                let later = Addons.toMins(e) + 720
+                out.add[i].end = later > Addons.toMins(fixed) && later < 24 * 60 ? hhmm(later) : nil
+            }
+        }
         out.hobbies = edit.hobbies.filter { said($0, in: text) }
         out.goals = edit.goals.filter { said($0, in: text) }
         for r in edit.remove {
@@ -325,11 +395,13 @@ nonisolated enum PlanTell {
         }
         for m in edit.move {
             guard case .one(let item) = pick(m.title, in: items), said(item.title, in: text), saidTime(m.start) else { continue }
-            out.move.append(PlanEdit.Move(title: item.title, start: m.start, id: item.id))
+            let start = reread(m.start, title: item.title, near: item.start.map(Addons.toMins), now: item.start == nil ? nowMins : nil)
+            out.move.append(PlanEdit.Move(title: item.title, start: start, id: item.id))
         }
         if out.add.isEmpty && out.remove.isEmpty && out.move.isEmpty && out.hobbies.isEmpty && out.goals.isEmpty {
             return .say(DIDNT_GET)
         }
+        if !unsure.isEmpty { return .ask("did you mean \(unsure.joined(separator: " and "))?", out) }
         return .edit(out)
     }
 }
