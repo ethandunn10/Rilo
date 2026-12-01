@@ -383,9 +383,13 @@ extension AppState {
     func setBedtime(_ next: Bedtime) -> Bool {
         landScheduleWait()
         var w = scheduleWait
-        if strictLocksSchedule && Addons.loosens(bedtime: bedtime, next) {
+        /* strict, or a looser change already waiting (turning strict off
+           doesn't skip the wait: Ethan, Dec 1). The newest pick waits out
+           the time that's left. */
+        let waiting = w.bedtime != nil && w.bedtimeAt > 0
+        if (strictLocksSchedule || waiting) && Addons.loosens(bedtime: bedtime, next) {
             w.bedtime = next
-            w.bedtimeAt = JS.nowMs + Self.SCHEDULE_WAIT_MS
+            if strictLocksSchedule || !waiting { w.bedtimeAt = JS.nowMs + Self.SCHEDULE_WAIT_MS }
             scheduleWait = w
             track("schedule", "bedtime change waits 24h (strict)")
             return false
@@ -404,9 +408,13 @@ extension AppState {
     func setSchool(_ next: School) -> Bool {
         landScheduleWait()
         var w = scheduleWait
-        if strictLocksSchedule && Addons.loosens(school: school, next) {
+        /* strict, or a looser change already waiting (turning strict off
+           doesn't skip the wait: Ethan, Dec 1). The newest pick waits out
+           the time that's left. */
+        let waiting = w.school != nil && w.schoolAt > 0
+        if (strictLocksSchedule || waiting) && Addons.loosens(school: school, next) {
             w.school = next
-            w.schoolAt = JS.nowMs + Self.SCHEDULE_WAIT_MS
+            if strictLocksSchedule || !waiting { w.schoolAt = JS.nowMs + Self.SCHEDULE_WAIT_MS }
             scheduleWait = w
             track("schedule", "school change waits 24h (strict)")
             return false
@@ -427,19 +435,19 @@ extension AppState {
         track("schedule", "\(which) change cancelled")
     }
 
-    /// The waiting changes whose 24 hours are up land (all of them once
-    /// strict mode is off). Runs whenever Rilo opens (normalizePlanApps)
+    /// The waiting changes whose 24 hours are up land. Turning strict off
+    /// doesn't skip the wait (Ethan, Dec 1). Runs whenever Rilo opens (normalizePlanApps)
     /// and on every bedtime / school edit. Returns true if one landed.
     @discardableResult
     func landScheduleWait(now: Double = JS.nowMs) -> Bool {
         var w = scheduleWait
         guard !w.isEmpty else { return false }
         var landed = false
-        if let b = w.bedtime, w.bedtimeAt <= now || !strict.on {
+        if let b = w.bedtime, w.bedtimeAt <= now {
             bedtime = b; w.bedtime = nil; w.bedtimeAt = 0; landed = true
             track("schedule", "bedtime change landed")
         }
-        if let s = w.school, w.schoolAt <= now || !strict.on {
+        if let s = w.school, w.schoolAt <= now {
             school = s; w.school = nil; w.schoolAt = 0; landed = true
             track("schedule", "school change landed")
         }

@@ -22,16 +22,15 @@ extension HomeView {
                     .font(.fredoka(16, 600))
                     .foregroundStyle(RC.ink2)
             } else if state.realScreenTime {
-                /* at least 44pt, taller for a 2-line note (never cut off) */
+                /* iOS draws it (the number never reaches Rilo): the total,
+                   a bar against their goal and "1h left of your 4h goal".
+                   A fixed height, since iOS's view can't size itself. */
                 ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
-                    .frame(minHeight: 44)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(height: state.goalMins > 0 ? 88 : 44)
             } else {
-                /* DEBUG demo Screen Time only: Rilo's own count */
-                Text("\(Plan.fmtMins(state.usedTotalToday)) today")
-                    .font(.fredoka(34, 700))
-                    .webLineHeight(34, 1)
-                    .foregroundStyle(RC.ink)
+                /* DEBUG demo Screen Time only: Rilo's own count, drawn the
+                   same way as the real card */
+                TotalBarDemo(used: state.usedTotalToday, goal: Double(state.goalMins))
             }
             if let line = planLine {
                 Text(line)
@@ -218,4 +217,49 @@ enum RiloReportContext {
                 .appendingPathComponent("RiloReport.appex").path)
         }
     }()
+}
+
+/// demo builds only: the same total + bar as the RiloReport card
+/// (TotalBar in RiloReportExtension.swift). Green under the goal, orange past it.
+struct TotalBarDemo: View {
+    let used: Double
+    let goal: Double
+
+    private var note: String {
+        let g: String = Plan.fmtMins(goal)
+        if used > goal { return Plan.fmtMins(used - goal) + " over your " + g + " goal" }
+        return Plan.fmtMins(goal - used) + " left of your " + g + " goal"
+    }
+
+    var body: some View {
+        let over = goal > 0 && used > goal
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(Plan.fmtMins(used))
+                    .font(.fredoka(34, 700))
+                    .webLineHeight(34, 1)
+                    .foregroundStyle(over ? Color(hex: "#C2541F") : RC.ink)
+                Text("today")
+                    .font(.fredoka(15, 600))
+                    .foregroundStyle(RC.ink2)
+            }
+            if goal > 0 {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(RC.ink.opacity(0.09))
+                        Capsule().fill(over ? Color(hex: "#D9643A") : RC.green)
+                            .frame(width: Swift.max(CGFloat(10), g.size.width * CGFloat(Swift.min(1.0, used / goal))))
+                    }
+                }
+                .frame(height: 12)
+                Text(note)
+                    .font(.fredoka(14, 600))
+                    .foregroundStyle(over ? Color(hex: "#C2541F") : RC.greenDeep)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("total screen time, \(Plan.fmtMins(used)) today")
+    }
 }

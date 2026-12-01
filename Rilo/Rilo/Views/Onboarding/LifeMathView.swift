@@ -9,6 +9,9 @@ import SwiftUI
 /// The 365-dot year fills exactly that many days.
 struct LifeMathView: View {
     @Environment(AppState.self) private var state
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// the days number as it rolls up from 0 (Ethan, Dec 1), the dots fill with it
+    @State private var shown: Int = 0
 
     /// the hours their pick stands for (5h if they somehow got here without one)
     private var hours: Double { state.time.now > 0 ? state.time.now : 5 }
@@ -54,9 +57,12 @@ struct LifeMathView: View {
                         .foregroundStyle(RC.ink)
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: 4) {
-                        Text("that's \(math.word) \(days) days a year on your phone")
+                        Text("that's \(math.word) \(shown) days a year on your phone")
                             .font(.fredoka(19, 700))
                             .foregroundStyle(Color(hex: "#C2541F"))
+                            .contentTransition(.numericText(value: Double(shown)))
+                            .monospacedDigit()
+                            .accessibilityLabel("that's \(math.word) \(days) days a year on your phone")
                         Text("\(math.word) \(Self.wakingPct(math.hours))% of your waking hours")
                             .font(.fredoka(16, 600))
                             .foregroundStyle(RC.ink2)
@@ -66,7 +72,7 @@ struct LifeMathView: View {
                     /* a light card behind the year, so the bottom rows
                        stay readable where they sit on the hills (SE) */
                     VStack(spacing: 6) {
-                        YearDots(filled: days)
+                        YearDots(filled: shown)
                         Text("each dot is a day. orange = on your phone.")
                             .font(.inter(12, 600))
                             .foregroundStyle(RC.ink2)
@@ -84,6 +90,24 @@ struct LifeMathView: View {
                 .padding(.bottom, WebLayout.bottom(34))
             }
         }
+        .task { await rollUp(to: days) }
+    }
+
+    /// 0 → the real number in about 1.3 s, fast then slowing at the end
+    private func rollUp(to target: Int) async {
+        if reduceMotion || target <= 0 { shown = target; return }
+        shown = 0
+        try? await Task.sleep(for: .milliseconds(350))
+        let steps = 26
+        for i in 1...steps {
+            let t: Double = Double(i) / Double(steps)
+            let eased: Double = 1 - (1 - t) * (1 - t) * (1 - t)
+            let next: Int = Int((Double(target) * eased).rounded())
+            withAnimation(.easeOut(duration: 0.05)) { shown = next }
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { break }
+        }
+        shown = target
     }
 }
 

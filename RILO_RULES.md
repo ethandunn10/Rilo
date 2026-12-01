@@ -47,7 +47,9 @@ this file. When Ethan decides something new, add it here.
 
 ## 7. The 3 plans (each plan shows only its own thing)
 - Home: the TOTAL SCREEN TIME card (whole phone, today) is always the first
-  card, right below the Rilo card, on every plan.
+  card, right below the Rilo card, on every plan. It shows the number and a
+  bar against their daily screen time goal: green while under, orange once
+  over ("1h left of your 4h goal" / "40m over your 4h goal"). Info only.
 - **Blocked-apps limit** ("daily"): one combined daily limit on the BLOCKED
   apps only. Time left = limit minus real time on those apps. Home shows the
   whole phone's screen time as info only (it never locks anything).
@@ -56,9 +58,10 @@ this file. When Ethan decides something new, add it here.
 - **Block time**: locked windows (bedtime, school, their own times); outside
   them each unlock is a 15 min session.
 - Strict mode: every open is a whole open (no halves), no loosening for 24 h.
+  A waiting bedtime/school change keeps its full 24 h even if strict mode is
+  turned off (Ethan, Dec 1).
 - No step-downs. The plan goes straight to their goal.
-- Every unlock is a new session for now (no "reopen within 2 min continues
-  it"). Open question for Ethan, see nextsessions/OPEN-ASKS.md.
+- Every unlock is a new session. A quick reopen is not free (Ethan, Dec 1).
 
 ## 8. Breathing and the emergency pass
 - Breathing before an unlock: 5 s normal, 15 s strict.
@@ -100,6 +103,12 @@ this file. When Ethan decides something new, add it here.
 - Edits change the real item, never duplicate it.
 - "tell rilo what to change" understands "sync my calendar" / "i updated my
   calendar, check it" and replies with what changed.
+- "tell rilo" understands typos ("homewrok"), other names for the same thing
+  ("gym" = "workout", "hw" = "homework") and what a thing is ("move the
+  meeting to 4" when it's called "ethan x crustdata"). When it isn't the
+  exact name, Rilo asks "did you mean …?" first (Ethan, Dec 1).
+- Rilo only says it moved/deleted something after checking it really did.
+  An invite from someone else can't be changed: Rilo says so (Ethan, Dec 1).
 
 ## 11. Real data only
 - User input, real Screen Time, real apps, real calendar.

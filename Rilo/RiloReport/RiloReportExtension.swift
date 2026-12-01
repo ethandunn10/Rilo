@@ -179,6 +179,7 @@ nonisolated enum Look {
     static let ink2 = Color(red: 0x52 / 255, green: 0x71 / 255, blue: 0x5A / 255)
     static let card = Color(red: 0xFF / 255, green: 0xFB / 255, blue: 0xF1 / 255)
     static let greenDeep = Color(red: 0x2E / 255, green: 0x8B / 255, blue: 0x3E / 255)
+    static let green = Color(red: 0x4C / 255, green: 0xC1 / 255, blue: 0x60 / 255)
     static let over = Color(red: 0xC2 / 255, green: 0x54 / 255, blue: 0x1F / 255)
     static let overBar = Color(red: 0xD9 / 255, green: 0x64 / 255, blue: 0x3A / 255)
 
@@ -191,6 +192,11 @@ nonisolated enum Look {
 
     static func fredoka(_ size: CGFloat, _ weight: Int = 600) -> Font {
         .custom(weight >= 700 ? "Fredoka-Bold" : weight >= 600 ? "Fredoka-SemiBold" : "Fredoka-Medium", size: size)
+    }
+    /// doesn't grow with the text size setting: for the total card, which
+    /// sits in a fixed-height box in Rilo (iOS can't size this view)
+    static func fredokaFixed(_ size: CGFloat, _ weight: Int = 600) -> Font {
+        .custom(weight >= 700 ? "Fredoka-Bold" : weight >= 600 ? "Fredoka-SemiBold" : "Fredoka-Medium", fixedSize: size)
     }
 }
 
@@ -220,29 +226,74 @@ struct NoDataNote: View {
     }
 }
 
-/// Home's TOTAL SCREEN TIME card: the whole phone today, info only
-/// ("6h 54m today"). No goal on it: the limit is for the blocked apps
-/// (THE FINAL RULE), and Home says that on the line under this.
+/// Home's TOTAL SCREEN TIME card: the whole phone today, with a bar
+/// against their daily screen time goal: green while under, orange once
+/// past it, and the number (Ethan, Dec 1). Info only: it never locks
+/// anything (the blocked apps' limit is on the line under this card).
 struct TotalTodayView: View {
     let today: TotalToday
 
     var body: some View {
         if let used = today.minutes {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(Look.fmt(used))
-                    .font(Look.fredoka(34, 700))
-                    .foregroundStyle(Look.ink)
-                Text("today")
-                    .font(Look.fredoka(15, 600))
-                    .foregroundStyle(Look.ink2)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(Look.card)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("total screen time, \(Look.fmt(used)) today")
+            TotalBar(used: used, goal: today.goal)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(Look.card)
         } else {
             NoDataNote()
         }
+    }
+}
+
+/// "6h 54m today", the bar, "2h 54m over your 4h goal". The same drawing
+/// as Rilo's Home card in demo builds (HomeView+Cards TotalBarDemo).
+struct TotalBar: View {
+    let used: Double
+    let goal: Double
+
+    private var note: String {
+        let g: String = Look.fmt(goal)
+        if used > goal { return Look.fmt(used - goal) + " over your " + g + " goal" }
+        return Look.fmt(goal - used) + " left of your " + g + " goal"
+    }
+
+    var body: some View {
+        let over = goal > 0 && used > goal
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(Look.fmt(used))
+                    .font(Look.fredokaFixed(34, 700))
+                    .foregroundStyle(over ? Look.over : Look.ink)
+                Text("today")
+                    .font(Look.fredokaFixed(15, 600))
+                    .foregroundStyle(Look.ink2)
+            }
+            if goal > 0 {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Look.ink.opacity(0.09))
+                        Capsule().fill(over ? Look.overBar : Look.green)
+                            .frame(width: Swift.max(CGFloat(10), g.size.width * CGFloat(Swift.min(1.0, used / goal))))
+                    }
+                }
+                .frame(height: 12)
+                Text(note)
+                    .font(Look.fredokaFixed(14, 600))
+                    .foregroundStyle(over ? Look.over : Look.greenDeep)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
+    /* plain steps: one long joined-up string here once made the compiler
+       eat all the Mac's memory */
+    private var label: String {
+        let total: String = "total screen time, " + Look.fmt(used) + " today"
+        if goal <= 0 { return total }
+        if used > goal { return total + ", " + Look.fmt(used - goal) + " over your goal" }
+        return total + ", " + Look.fmt(goal - used) + " left of your goal"
     }
 }
 

@@ -35,3 +35,7 @@ build/
 # queue autopilot state
 .claude/queue-running*
 .claude/queue-count
+
+# test screenshots stay out of git (App Store shots are kept)
+screenshots/*
+!screenshots/app-store/

@@ -3,9 +3,9 @@ import SwiftUI
 /// Onboarding ▸ about you. Rilo's suggestions only ever come from these
 /// (IdeaBank), and from what they add later.
 ///   1. what would you rather be doing?   12 big tiles, pick 1–5
-///   2. a quick follow-up per tile        single pick moves on (or "skip");
-///      multi pick has a "next" button
-///      (sports → which, then "can you practice at home?")
+///   2. a quick follow-up per tile        pick up to 3, then "next" (or
+///      "skip" with none picked); sports: which ones, then "can you
+///      practice at home?"
 ///   3. why do you want less screen time? up to 3 tiles (✏️ other → typed)
 /// (round 10: "when do you scroll the most?" isn't asked any more; the
 /// patterns come from real unlock times instead)
@@ -77,8 +77,8 @@ struct AboutYouView: View {
                 } else if card < followUps.count {
                     /* multi pick: they say when they're done (no timer that
                        can jump a slow tapper); single pick: a way past it */
-                    if followUps[card].multi && !askHome {
-                        PillButton(title: "next", fill: RC.greenDeep, textColor: .white, action: advance)
+                    if followUps[card].multi && !askHome && pickedCount(followUps[card]) > 0 {
+                        PillButton(title: "next", fill: RC.greenDeep, textColor: .white, action: { done(followUps[card]) })
                     } else {
                         Button("skip") { advance() }
                             .font(.fredoka(17, 600))
@@ -179,7 +179,7 @@ struct AboutYouView: View {
                                 picked: { _ in false }, onTap: { setHome($0 == "yes") })
                 } else {
                     title(t.ask)
-                    if t.multi { sub("pick any") }
+                    if t.multi { sub(pickedCount(t) >= AboutModel.MAX_PICKS ? "that's 3. tap one to unpick it" : "pick up to \(AboutModel.MAX_PICKS)") }
                     OptionTiles(options: t.options.map { .init(id: $0, label: $0, emoji: OptionTiles.emoji($0)) },
                                 columns: t.options.count <= 3 ? t.options.count : (t.options.count == 4 ? 2 : 3),
                                 picked: { (about.details[t.id] ?? []).contains($0) },
@@ -198,7 +198,9 @@ struct AboutYouView: View {
         var a = state.about
         var d = a.details[t.id] ?? []
         if t.multi {
-            if d.contains(option) { d.removeAll { $0 == option } } else { d.append(option) }
+            if d.contains(option) { d.removeAll { $0 == option } }
+            else if pickedCount(t) < AboutModel.MAX_PICKS { d.append(option) }
+            else { return }
             a.details[t.id] = d
             state.about = a
             return
@@ -208,6 +210,16 @@ struct AboutYouView: View {
         d.append(option)
         a.details[t.id] = d
         state.about = a
+        if t.id == "sports" { withAnimation(.easeOut(duration: 0.2)) { askHome = true } } else { advance() }
+    }
+
+    /// how many of this tile's options they picked (not "practice at home")
+    private func pickedCount(_ t: AboutModel.Tile) -> Int {
+        (about.details[t.id] ?? []).filter { t.options.contains($0) }.count
+    }
+
+    /// "next" on a multi pick: sports asks "practice at home?" first
+    private func done(_ t: AboutModel.Tile) {
         if t.id == "sports" { withAnimation(.easeOut(duration: 0.2)) { askHome = true } } else { advance() }
     }
 

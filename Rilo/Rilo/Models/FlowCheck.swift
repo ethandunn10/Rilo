@@ -16,42 +16,44 @@ import Foundation
 @MainActor
 enum FlowCheck {
     static func run(_ state: AppState) async {
-        var lines: [String] = []
-        var fail = 0
-        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") {
-            if !cond { fail += 1 }
-            let extra = detail()
-            let d = cond ? "" : "  (\(extra.isEmpty ? "on \(state.screen)" : "\(extra), on \(state.screen)"))"
-            lines.append("\(cond ? "ok  " : "FAIL") \(name)\(d)")
-        }
-        func at(_ name: String, _ want: Screen) { ok(name, state.screen == want) }
-        /* navigation waits for each slide to settle, like a real tap */
-        /* the slide's own timer starts only when the main actor gets to it,
-           so on a slow frame a fixed wait can end first and the next step is
-           dropped as a double tap. Wait for the slide (and any queued
-           goToSoon/goSoon move it was holding back) to really finish. */
-        func settle() async {
-            try? await Task.sleep(for: .seconds(NavMotion.settleAfter + 0.15))
-            for _ in 0..<3 {
-                var n = 0
-                while state.isSliding && n < 100 { try? await Task.sleep(for: .milliseconds(50)); n += 1 }
-                try? await Task.sleep(for: .milliseconds(100))
-                if !state.isSliding { break }
-            }
-        }
-
+        /* split into parts (Dec 1): one 2,500-line async function made the
+           compiler use 36+ GB of memory. Each part gets the same ok / at /
+           settle through Ctx. */
+        let c = Ctx(state)
         /* no tracking, no system prompts (notifications) while it runs */
         Track.muted = true
         defer { Track.muted = false }
 
-        await settle()
+        await c.settle()
         state.startOver()
-        await settle()
+        await c.settle()
+
+        await part0(c)
+        await part1(c)
+        await part2(c)
+        await part3(c)
+        await part4(c)
+        await part5(c)
+        await part6(c)
+        await part7(c)
+        c.lines.append("[flowcheck] \(c.fail == 0 ? "all passed" : "\(c.fail) failed")")
+        let text = c.lines.joined(separator: "\n")
+        FileHandle.standardError.write(Data((text + "\n").utf8))
+        if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            try? text.write(to: dir.appendingPathComponent("flowcheck.txt"), atomically: true, encoding: .utf8)
+        }
+    }
+    private static func part0(_ c: Ctx) async {
+        let state = c.state
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") { c.ok(name, cond, detail()) }
+        func at(_ name: String, _ want: Screen) { c.at(name, want) }
+        func settle() async { await c.settle() }
+        _ = state
 
         // MARK: onboarding, start to finish, with back from every step
         // welcome → name → screen time → notifications → pick apps →
         // estimate → goal → about you (hobbies, goals, scroll times) → plan
-        lines.append("— onboarding")
+        c.lines.append("— onboarding")
         ok("the order", Array(Screen.onboarding.prefix(11)) == [.welcome, .name, .permission, .notifyask, .pickapps,
                                                                 .hours, .lifemath, .goalpick, .connect, .aboutyou, .yourplan])
         at("starts on welcome", .welcome)
@@ -199,7 +201,7 @@ enum FlowCheck {
         // "6 opens left · 15 min each": the plan cards only picked on a
         // TAP, so swiping to a card and pressing go kept Rilo's default.
         // Now the card on screen in onboarding is the plan (pickOnSwipe).
-        lines.append("— the picked plan is the plan that runs")
+        c.lines.append("— the picked plan is the plan that runs")
         let pkApp = state.planApps.first ?? "tiktok"
         func pkUnlock(_ app: String) async {
             state.checkIn(app, via: "flowcheck"); await settle()
@@ -309,7 +311,7 @@ enum FlowCheck {
            && state.homeStatus(pkApp).hasSuffix("left today · all blocked apps") && !state.homeStatus(pkApp).contains("open"))
         /* OPENS on its own (THE 3 PLANS #2): opens + circles + 15 min
            sessions + the half-open rules, through the real unlock flow */
-        lines.append("— opens plan on its own")
+        c.lines.append("— opens plan on its own")
         state.bedtime.on = false; state.school.on = false
         state.applyPlanRule("opens")
         state.day.opensUsed = [:]; state.day.lastSession = nil; state.day.borrowed = nil
@@ -335,7 +337,7 @@ enum FlowCheck {
 
         /* BLOCK TIME on its own (THE 3 PLANS #3): locked inside the
            windows (pass only), 15 min unlocks outside, as many as needed */
-        lines.append("— block time plan on its own")
+        c.lines.append("— block time plan on its own")
         state.applyPlanRule("blocktime")
         let btSaidSchool = state.calendarSchoolHours != nil
         ok("block time: bedtime 10:00pm-7:00am, school only from a real school event on their calendar",
@@ -368,7 +370,7 @@ enum FlowCheck {
         state.checkInNeverMind(pkApp, win: false); await settle()
 
         /* audit fixes */
-        lines.append("— audit fixes")
+        c.lines.append("— audit fixes")
         state.bedtime.on = false; state.school.on = false
         state.applyPlanRule("blocktime")
         state.applyPlanRule("daily")
@@ -441,8 +443,17 @@ enum FlowCheck {
         state.applyPlanRule(kind0)
         state.goTo(.home); await settle()
 
+    }
+
+    private static func part1(_ c: Ctx) async {
+        let state = c.state
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") { c.ok(name, cond, detail()) }
+        func at(_ name: String, _ want: Screen) { c.at(name, want) }
+        func settle() async { await c.settle() }
+        _ = state
+
         // MARK: the tour
-        lines.append("— tour")
+        c.lines.append("— tour")
         state.handoffDone()
         ok("tour starts after the hand-off", state.showTour)
         state.tourCreatorAnswer(false)
@@ -456,7 +467,7 @@ enum FlowCheck {
         at("back home", .home)
 
         // MARK: opening a limited app
-        lines.append("— opening apps")
+        c.lines.append("— opening apps")
         let app = state.tracked.first ?? "tiktok"
         state.startFreshDay()
         state.borrow = BorrowIOU()
@@ -595,7 +606,7 @@ enum FlowCheck {
         at("never mind → home", .home)
 
         // strict mode
-        lines.append("— strict")
+        c.lines.append("— strict")
         state.startFreshDay()
         state.strictOn(days: 7, when: "all")
         state.goTo(.whyopen); await settle()
@@ -635,7 +646,7 @@ enum FlowCheck {
         ok("strict off now", !state.strict.on)
 
         // limits in normal mode
-        lines.append("— limits")
+        c.lines.append("— limits")
         state.startFreshDay()
         let normalPrev = state.settingOf(app)
         var more = normalPrev; more.opens += 1
@@ -657,6 +668,15 @@ enum FlowCheck {
         state.applySetting(app, AppSetting(mode: .limited, opens: 3, minutes: 15))
         state.go(.home, dir: .back); await settle()
         state.openApp("phone"); await settle()
+    }
+
+    private static func part2(_ c: Ctx) async {
+        let state = c.state
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") { c.ok(name, cond, detail()) }
+        func at(_ name: String, _ want: Screen) { c.at(name, want) }
+        func settle() async { await c.settle() }
+        _ = state
+
         ok("always-allowed just opens", state.screen == .appopen && state.session.kind == "always")
         state.finishSession("phone", minutesUsed: 1); await settle()
         at("always-allowed → home", .home)
@@ -665,7 +685,7 @@ enum FlowCheck {
         state.go(.home, dir: .back); await settle()
 
         // MARK: plan, check-in, talk
-        lines.append("— plan, check-in, talk")
+        c.lines.append("— plan, check-in, talk")
         state.go(.plan); await settle()
         at("plan tab", .plan)
         let rows = state.schedulePlan.rows
@@ -704,7 +724,7 @@ enum FlowCheck {
         at("talk done → home", .home)
 
         // MARK: skins, themes, level up
-        lines.append("— rilo, themes, levels")
+        c.lines.append("— rilo, themes, levels")
         state.go(.pickrilo); await settle()
         at("rilo tile → pick rilo", .pickrilo)
         state.chosenRilo = "original"
@@ -776,7 +796,7 @@ enum FlowCheck {
         }
 
         // MARK: you tab, upgrade
-        lines.append("— you, upgrade")
+        c.lines.append("— you, upgrade")
         state.go(.you); await settle()
         at("you tab", .you)
         if FeatureFlags.PAYMENTS {
@@ -801,7 +821,7 @@ enum FlowCheck {
         ok("check-in time saved → home", state.screen == .home && state.night.at == "20:30")
 
         // MARK: a new day
-        lines.append("— new day")
+        c.lines.append("— new day")
         let historyBefore = state.history.count
         state.goTo(.intercept); await settle()
         state.day.date = "2000-01-01"
@@ -813,6 +833,15 @@ enum FlowCheck {
         ok("yesterday scored, today fresh", state.history.count == historyBefore + 1 && state.day.date == state.dateKey
            && state.passesUsedToday == 0)
         state.daySummaryDone(); await settle()
+    }
+
+    private static func part3(_ c: Ctx) async {
+        let state = c.state
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") { c.ok(name, cond, detail()) }
+        func at(_ name: String, _ want: Screen) { c.at(name, want) }
+        func settle() async { await c.settle() }
+        _ = state
+
         ok("summary done → home (or the new-rilo celebration first)", (state.screen == .home
            || (state.screen == .levelup && state.pendingSkin != nil)) && state.dayResult == nil, "on \(state.screen)")
         if state.screen == .levelup { state.pendingSkin = nil; state.goTo(.home); await settle() }
@@ -850,7 +879,7 @@ enum FlowCheck {
         if state.screen == .levelup { state.levelUpLater(); await settle() }
 
         // MARK: saving + relaunch
-        lines.append("— saving")
+        c.lines.append("— saving")
         state.saveNow()
         let loaded = Storage.loadState()
         ok("everything comes back after closing", loaded == state.savedState)
@@ -868,7 +897,7 @@ enum FlowCheck {
 
         // MARK: the shield → open rilo → "unlock <app>?" (real Screen Time's
         // default blocking; the shield extensions record the hit)
-        lines.append("— shield → rilo")
+        c.lines.append("— shield → rilo")
         let shieldApp = state.tracked.first ?? "tiktok"
         state.goTo(.home); await settle()
         let t0 = RiloShared.nowMs
@@ -930,14 +959,14 @@ enum FlowCheck {
         /* the RIGHT app: a session running on one app, the shield tapped
            on another → the tapped one everywhere (it used to show the
            running app's name) */
-        lines.append("— the right app")
+        c.lines.append("— the right app")
         let keepApps = state.apps
         let cat = "cat-7f3a9c21"
         state.apps.extra.append(cat); state.apps.on[cat] = true
         let rightPool = state.tracked.filter { state.settingOf($0).mode == .limited || $0 == cat }
         for (a, b) in [(rightPool.first, rightPool.dropFirst().first), (rightPool.dropFirst().first, rightPool.first(where: { $0 == cat })),
                        (rightPool.first(where: { $0 == cat }), rightPool.dropFirst(2).first)] {
-            guard let a, let b, a != b else { lines.append("  (skipped a pair: not enough picked apps)"); continue }
+            guard let a, let b, a != b else { c.lines.append("  (skipped a pair: not enough picked apps)"); continue }
             state.applySetting(a, AppSetting(mode: .limited, opens: 4, minutes: 15))
             state.applySetting(b, AppSetting(mode: .limited, opens: 4, minutes: 15))
             state.goTo(.whyopen); await settle()
@@ -989,11 +1018,20 @@ enum FlowCheck {
         for _ in 0..<4 { strictWaits.append(state.checkInWait(shieldApp)); state.countOpen(shieldApp) }
         ok("breathing: strict mode = 15s every time", strictWaits == [15, 15, 15, 15], "\(strictWaits)")
         state.strict.on = strictWas
+    }
+
+    private static func part4(_ c: Ctx) async {
+        let state = c.state
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") { c.ok(name, cond, detail()) }
+        func at(_ name: String, _ want: Screen) { c.at(name, want) }
+        func settle() async { await c.settle() }
+        _ = state
+
         ok("rilo: coach → let down → angry", AppState.breatheMood(5) == "coach"
            && AppState.breatheMood(15) == "letdown" && AppState.breatheMood(60) == "angry")
         state.opens = OpenCounts(date: state.dateKey)
         /* the plan's three rules really change what's locked */
-        lines.append("— plan rules")
+        c.lines.append("— plan rules")
         let ruleApp = state.tracked.first ?? "tiktok"
         state.applySetting(ruleApp, AppSetting(mode: .limited, opens: 4, minutes: 15))
         state.planRule = PlanRule()
@@ -1050,7 +1088,7 @@ enum FlowCheck {
            && state.homeStatus(ruleApp) == "locked till midnight")
         /* THE FINAL RULE (Nov 29 late): the limit is the BLOCKED apps
            together, never the whole phone */
-        lines.append("— the daily limit: the blocked apps together")
+        c.lines.append("— the daily limit: the blocked apps together")
         state.setDailyLimit(180)
         state.day.used = [:]
         RiloShared.dailyUse = RiloShared.DailyUse(date: state.dateKey)
@@ -1078,7 +1116,7 @@ enum FlowCheck {
            && state.lockOf(ruleApp).passable, "\(state.dailyLimitLeft)")
         /* relock keeps the right time: 1h 30m left, 2 minutes used,
            relock → 1h 28m everywhere, and the next unlock starts there */
-        lines.append("— relock keeps the right time")
+        c.lines.append("— relock keeps the right time")
         RiloShared.totalUse = RiloShared.TotalUse(date: state.dateKey)
         state.setDailyLimit(120)
         state.day.used = [otherApp: 30]
@@ -1136,7 +1174,7 @@ enum FlowCheck {
 
         /* NORMAL mode: a pass every time, each one half an open, 15s of
            breathing, less xp each time, Rilo madder each time */
-        lines.append("— emergency passes (normal mode)")
+        c.lines.append("— emergency passes (normal mode)")
         state.strict.on = false
         state.day.passes = 0
         var xps: [Int] = [state.xp + 1000]
@@ -1173,7 +1211,7 @@ enum FlowCheck {
         state.goTo(.home); await settle()
 
         /* STRICT: one pass, then locked for the day */
-        lines.append("— emergency passes (strict mode)")
+        c.lines.append("— emergency passes (strict mode)")
         state.strict.on = true
         state.day.passes = 0
         state.day.borrowed = nil
@@ -1256,6 +1294,15 @@ enum FlowCheck {
         state.planRule = PlanRule()
         ok("windows never cross midnight", ScreenTimeRules.blockWindows(bedtime: Bedtime(on: true, from: "22:00", to: "07:00"),
             school: School()).allSatisfy { $0.from < $0.to })
+
+    }
+
+    private static func part5(_ c: Ctx) async {
+        let state = c.state
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") { c.ok(name, cond, detail()) }
+        func at(_ name: String, _ want: Screen) { c.at(name, want) }
+        func settle() async { await c.settle() }
+        _ = state
 
         ok("no app-name matching or URL schemes left", Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") == nil)
 
@@ -1350,7 +1397,7 @@ enum FlowCheck {
         }
 
         /* round 7: the Plan tab shows only real things */
-        lines.append("— plan tab")
+        c.lines.append("— plan tab")
         let items0 = state.planItems
         state.planItems = []
         ok("nothing made up: an empty day is empty", state.todayItems.filter { $0.source == .mine }.isEmpty)
@@ -1368,7 +1415,7 @@ enum FlowCheck {
            && !state.planItems.contains { $0.title == "tomorrow thing" })
 
         /* "tell rilo what to change": by the words, sensible times, asks when unsure */
-        lines.append("— tell rilo what to change")
+        c.lines.append("— tell rilo what to change")
         /* the demo calendar has "basketball practice" on mon/wed: with it
            on, "move practice" is (rightly) a "which one?". Off for these. */
         let calTell = state.calendar
@@ -1508,6 +1555,27 @@ enum FlowCheck {
         ok("tell rilo: '1030', '10 30', '10.30' read exactly like '10:30'",
            atColon != nil && ["move practice to 1030", "move practice to 10 30", "move practice to 10.30"].allSatisfy {
                PlanTell.understand($0, items: colonItems, nowMins: 15 * 60) == atColon }, "\(String(describing: atColon))")
+        /* "move the meeting to 4" when it's called "ethan x crustdata" (Ethan, Dec 1) */
+        let meetItems: [TodayItem] = [TodayItem(id: "cal-m1", title: "ethan x crustdata", start: "15:30", end: "16:00", source: .calendar),
+                                      TodayItem(id: "p1", title: "practice", start: "17:00", end: nil, source: .mine)]
+        ok("tell rilo: 'move the meeting to 4' asks about the one calendar event, moves nothing yet",
+           meetAsk(PlanTell.understand("move the meeting to 4", items: meetItems, nowMins: 780)))
+        ok("tell rilo: its full name and 4:15 moves it",
+           meetEdit(PlanTell.understand("move ethan x crustdata to 4:15", items: meetItems, nowMins: 780)))
+        let twoMeets: [TodayItem] = meetItems + [TodayItem(id: "cal-m2", title: "dentist", start: "11:00", end: nil, source: .calendar)]
+        let twoOut: PlanTell.Outcome? = PlanTell.understand("move my meeting to 4", items: twoMeets, nowMins: 540)
+        var isChoose = false
+        if case .choose? = twoOut { isChoose = true }
+        ok("tell rilo: 'the meeting' with two meetings → which one?", isChoose)
+        let noneOut: PlanTell.Outcome? = PlanTell.understand("move the meeting to 4", items: [meetItems[1]], nowMins: 780)
+        let noneWant: PlanTell.Outcome = .say("i couldn't find \u{201C}the meeting\u{201D} on today's plan.")
+        ok("tell rilo: 'the meeting' never picks your own items", noneOut == noneWant)
+        /* other names and typos for the same thing (Ethan, Dec 1) */
+        let nameItems: [TodayItem] = [TodayItem(id: "w1", title: "workout", start: "18:00", end: nil, source: .mine),
+                                      TodayItem(id: "h1", title: "homework", start: "19:00", end: nil, source: .mine)]
+        ok("tell rilo: 'gym' finds 'workout', 'hw' finds 'homework', 'homewrok' too",
+           PlanTell.match("gym", in: nameItems) == .one(nameItems[0]) && PlanTell.match("hw", in: nameItems) == .one(nameItems[1])
+           && PlanTell.match("homewrok", in: nameItems) == .one(nameItems[1]))
         ok("tell rilo: '930' = 9:30, '1030pm' = 10:30pm, '7pm', '7' and 'noon' still work",
            PlanTell.times(in: "move it to 930") == [570, 1290] && PlanTell.times(in: PlanTell.normalize("move it to 1030pm")) == [1350]
            && PlanTell.times(in: "7pm") == [1140] && PlanTell.times(in: "7") == [420, 1140] && PlanTell.times(in: "noon") == [720])
@@ -1618,7 +1686,7 @@ enum FlowCheck {
                state.planItems.contains { $0.id == pianoMine.id })
             state.planItems.removeAll { $0.id == pianoMine.id }
             /* the Plan tab's editor: edit, delete and add, on ANY item */
-            lines.append("— plan tab: edit and add")
+            c.lines.append("— plan tab: edit and add")
             demo.week = [CalendarEvent(day: state.weekdayKey, at: "19:00", title: "study group", kind: "study",
                                        end: "20:00", id: "ev3")]
             demo.reminders = [TodayItem(id: "rem-r2", title: "change aligners", start: "21:30", end: nil, source: .reminder)]
@@ -1669,7 +1737,7 @@ enum FlowCheck {
             }
             demo.week.removeAll { $0.id == "ev6" }
             /* "sync my calendar": re-read it, say what changed today */
-            lines.append("— calendar sync")
+            c.lines.append("— calendar sync")
             ok("'sync my calendar' / 'i updated my calendar, check it' are understood as sync",
                ["sync my calendar", "i updated my calendar, check it", "check my calendar", "refresh my calendar",
                 "my calendar changed"].allSatisfy { PlanTell.isSync($0, items: state.todayItems) }
@@ -1751,8 +1819,17 @@ enum FlowCheck {
         state.planItems = items0
 
         /* round 6: learning about them, all on the phone */
+    }
+
+    private static func part6(_ c: Ctx) async {
+        let state = c.state
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") { c.ok(name, cond, detail()) }
+        func at(_ name: String, _ want: Screen) { c.at(name, want) }
+        func settle() async { await c.settle() }
+        _ = state
+
         /* the chat: one clear question each time, nothing made up */
-        lines.append("— chat questions")
+        c.lines.append("— chat questions")
         let allQs = [ChatQuestions.OPENER, ChatQuestions.NUDGE, ChatQuestions.MORE, ChatQuestions.AFTER_CHECKIN]
             + ["soccer", "basketball", "guitar", "drawing", "gym", "coding", "reading", "gaming", "chess"].flatMap(ChatQuestions.chain)
         ok("every chat question is one question, ending in ?", allQs.allSatisfy { $0.text.hasSuffix("?") && $0.text.filter { $0 == "?" }.count == 1 })
@@ -1779,7 +1856,7 @@ enum FlowCheck {
         ok("…with it, they name it ('practice basketball for 15 min', 'your soccer app')",
            named.contains { $0.text == "practice basketball for 15 min" } && named.contains { $0.text == "sketch one small piece of your soccer app on paper, 15 min" }, "\(named.map(\.text).prefix(3))")
 
-        lines.append("— learning")
+        c.lines.append("— learning")
         SuggestFeedback.clearAll()
         /* an old save: old chips → tiles once */
         var old = About(on: ["basketball": true, "guitar": true, "gym": true, "reading": true, "better grades": true])
@@ -1966,6 +2043,15 @@ enum FlowCheck {
         state.about = keepAbout
         UserDefaults.standard.removeObject(forKey: "rilo.dailyQ")
         /* patterns: 3 "bored" unlocks after school → a pattern from 2pm */
+    }
+
+    private static func part7(_ c: Ctx) async {
+        let state = c.state
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") { c.ok(name, cond, detail()) }
+        func at(_ name: String, _ want: Screen) { c.at(name, want) }
+        func settle() async { await c.settle() }
+        _ = state
+
         let heldFrom = UserDefaults.standard.object(forKey: AppState.PATTERNS_FROM_KEY)
         UserDefaults.standard.removeObject(forKey: AppState.PATTERNS_FROM_KEY)
         let saved = state.checkins
@@ -1985,7 +2071,7 @@ enum FlowCheck {
         let evening = cal.date(bySettingHour: 19, minute: 0, second: 0, of: Date()) ?? Date()
         ok("pattern shows on Home before 2pm, not after", state.patternDue(now: noon) != nil && state.patternDue(now: evening) == nil)
         /* what rilo knows ▸ patterns: real unlocks only, honest when there aren't enough */
-        lines.append("— patterns + learning")
+        c.lines.append("— patterns + learning")
         ok("home pattern: needs 5 unlocks over 2+ days too, never from a few",
            { let all = state.checkins; state.checkins = Array(all.prefix(3)); let none = state.scrollPattern == nil; state.checkins = all; return none }())
         state.checkins = Array(state.checkins.prefix(3))
@@ -2092,7 +2178,7 @@ enum FlowCheck {
         SuggestFeedback.clearAll()
 
         /* round 6: a running open doesn't trap them */
-        lines.append("— session bar")
+        c.lines.append("— session bar")
         let barApp = state.tracked.first ?? "tiktok"
         state.session = Session(app: barApp, cap: 10, carried: 0, charged: 0, kind: "open", minutes: 10,
                                 startedAt: JS.nowMs - 60_000)
@@ -2106,7 +2192,7 @@ enum FlowCheck {
         ok("relock → bar gone, still on home", state.runningSession() == nil && state.screen == .home)
 
         // MARK: habits first
-        lines.append("— habits first")
+        c.lines.append("— habits first")
         let hab0 = state.habits, rule0h = state.planRule, strict0h = state.strict
         let bed0h = state.bedtime, school0h = state.school, focus0h = state.focus
         state.strict = StrictState()
@@ -2392,7 +2478,7 @@ enum FlowCheck {
         state.goTo(screenH, dir: .back); await settle()
 
         // MARK: bedtime / school / focus
-        lines.append("— bedtime, school, focus")
+        c.lines.append("— bedtime, school, focus")
         let bed0m = state.bedtime, school0m = state.school, focus0m = state.focus, strict0m = state.strict
         let clock0m = state.demoClock, rule0m = state.planRule
         state.cancelScheduleWait("bedtime"); state.cancelScheduleWait("school")
@@ -2489,7 +2575,8 @@ enum FlowCheck {
            && state.school.days.count == 7)
         _ = state.setBedtime(Bedtime(on: false))
         state.strictOffNow()
-        ok("strict off → the waiting change lands right away", (!onb || state.landScheduleWait()) && !state.bedtime.on && state.scheduleWait.isEmpty)
+        ok("strict off → the waiting change still waits its 24 h", !onb || (!state.landScheduleWait() && state.bedtime.on && state.scheduleWait.bedtime != nil))
+        ok("…and lands after 24 h", !onb || (state.landScheduleWait(now: JS.nowMs + 24 * 3_600_000 + 1000) && !state.bedtime.on))
         ok("not strict: turning school off is instant", state.setSchool(School(on: false)) && !state.school.on)
         state.cancelScheduleWait("bedtime"); state.cancelScheduleWait("school")
         state.bedtime = bed0m; state.school = school0m; state.focus = focus0m; state.strict = strict0m
@@ -2498,7 +2585,7 @@ enum FlowCheck {
         /* the reality check */
 
         // MARK: start over, free path, brand-new empty account
-        lines.append("— start over")
+        c.lines.append("— start over")
         state.startOver(); await settle()
         ok("start over → welcome, blank", state.screen == .welcome && state.name.isEmpty && state.planChoice == nil
            && Storage.loadState().name.isEmpty)
@@ -2529,11 +2616,48 @@ enum FlowCheck {
         state.handoffDone()
         state.startOver(); await settle()
 
-        lines.append("[flowcheck] \(fail == 0 ? "all passed" : "\(fail) failed")")
-        let text = lines.joined(separator: "\n")
-        FileHandle.standardError.write(Data((text + "\n").utf8))
-        if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-            try? text.write(to: dir.appendingPathComponent("flowcheck.txt"), atomically: true, encoding: .utf8)
+    }
+
+    /* the meeting tests, as plain functions (inline closures there are
+       heavy for the compiler, Dec 1) */
+    private static func meetAsk(_ out: PlanTell.Outcome?) -> Bool {
+        guard case .ask(let q, let e)? = out else { return false }
+        guard let m = e.move.first else { return false }
+        return q.contains("ethan x crustdata") && m.id == "cal-m1" && m.start == "16:00"
+    }
+
+    private static func meetEdit(_ out: PlanTell.Outcome?) -> Bool {
+        guard case .edit(let e)? = out else { return false }
+        guard let m = e.move.first else { return false }
+        return m.id == "cal-m1" && m.start == "16:15"
+    }
+
+    @MainActor
+    final class Ctx {
+        let state: AppState
+        var lines: [String] = []
+        var fail = 0
+        init(_ state: AppState) { self.state = state }
+        func ok(_ name: String, _ cond: Bool, _ detail: @autoclosure () -> String = "") {
+            if !cond { fail += 1 }
+            let extra = detail()
+            let d = cond ? "" : "  (\(extra.isEmpty ? "on \(state.screen)" : "\(extra), on \(state.screen)"))"
+            lines.append("\(cond ? "ok  " : "FAIL") \(name)\(d)")
+        }
+        func at(_ name: String, _ want: Screen) { ok(name, state.screen == want) }
+        /* navigation waits for each slide to settle, like a real tap */
+        /* the slide's own timer starts only when the main actor gets to it,
+           so on a slow frame a fixed wait can end first and the next step is
+           dropped as a double tap. Wait for the slide (and any queued
+           goToSoon/goSoon move it was holding back) to really finish. */
+        func settle() async {
+            try? await Task.sleep(for: .seconds(NavMotion.settleAfter + 0.15))
+            for _ in 0..<3 {
+                var n = 0
+                while state.isSliding && n < 100 { try? await Task.sleep(for: .milliseconds(50)); n += 1 }
+                try? await Task.sleep(for: .milliseconds(100))
+                if !state.isSliding { break }
+            }
         }
     }
 }

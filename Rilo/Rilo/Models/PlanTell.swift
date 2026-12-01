@@ -186,7 +186,7 @@ nonisolated enum PlanTell {
     }
 
     private static func move(_ what: String, _ when: String, items: [TodayItem], nowMins: Int? = nil) -> Outcome {
-        switch pick(what, in: items) {
+        switch pickOrKind(what, in: items) {
         case .none:
             return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
@@ -210,10 +210,11 @@ nonisolated enum PlanTell {
         if let m = JS.match(#"^(.+?)\s+(?:at|@|from)\s+\S+$"#, what), let x = m[1] { w = x }
         let have = words(item.title)
         /* a typo in a long word is clear enough ("practce"); a short one
-           could be a different word ("read" vs "road"): ask */
+           could be a different word ("read" vs "road"): ask. Another
+           name for it ("gym" for "workout") always asks first */
         /* (times and numbers like "12:30" pick the item, they're not its name) */
         return words(w).filter { !$0.allSatisfy(\.isNumber) && !["am", "pm"].contains($0) }
-            .allSatisfy { x in have.contains { close(x, $0) || (x.count >= 6 && same(x, $0)) } }
+            .allSatisfy { x in have.contains { close(x, $0) || (x.count >= 6 && x.first == $0.first && typo(x, $0)) } }
     }
 
     private static func moveOne(_ item: TodayItem, _ when: String, nowMins: Int? = nil) -> Outcome {
@@ -254,7 +255,7 @@ nonisolated enum PlanTell {
     }
 
     private static func remove(_ what: String, items: [TodayItem]) -> Outcome {
-        switch pick(what, in: items) {
+        switch pickOrKind(what, in: items) {
         case .none: return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
             let choices = found.prefix(3).map {
@@ -283,7 +284,45 @@ nonisolated enum PlanTell {
 
     /// same word, a plural, or a typo ("practce" = "practice")
     static func same(_ a: String, _ b: String) -> Bool {
-        close(a, b) || (a.first == b.first && typo(a, b))
+        if close(a, b) { return true }
+        if a.first == b.first && typo(a, b) { return true }
+        return alike(a, b)
+    }
+
+    /// other names for the same thing ("gym" = "workout", "hw" =
+    /// "homework"), so they don't have to say the exact title (Ethan, Dec 1)
+    static let ALIKE: [[String]] = [
+        ["workout", "workouts", "gym", "lift", "lifting", "weights", "training", "exercise"],
+        ["basketball", "bball", "hoops", "hoop", "hooping", "shootaround"],
+        ["homework", "hw", "study", "studying", "assignment", "assignments"],
+        ["run", "running", "jog", "jogging"],
+        ["walk", "walking", "stroll"],
+        ["meeting", "call", "zoom", "facetime", "meet"],
+        ["aligners", "aligner", "retainer", "retainers", "invisalign"],
+        ["doctor", "dr", "doctors", "checkup"],
+        ["dentist", "orthodontist", "ortho"],
+        ["read", "reading", "book", "books"],
+        ["nap", "rest"],
+        ["dinner", "supper"],
+        ["shower", "bath"],
+        ["guitar", "gtr"],
+        ["math", "maths", "calc", "calculus", "algebra"],
+        ["english", "essay", "writing"],
+        ["practice", "practise", "training session"],
+        ["game", "match"],
+    ]
+
+    static func alike(_ a: String, _ b: String) -> Bool {
+        for group in ALIKE {
+            var hasA = false
+            var hasB = false
+            for g in group {
+                if g == a { hasA = true }
+                if g == b { hasB = true }
+            }
+            if hasA && hasB { return true }
+        }
+        return false
     }
 
     /// the same word or a plural / longer form ("aligner" = "aligners")
@@ -322,6 +361,47 @@ nonisolated enum PlanTell {
         guard let at else { return match(words, in: items) }
         let atTime = items.filter { i in i.start.map { at.contains(Addons.toMins($0)) } ?? false }
         return match(words, in: atTime)
+    }
+
+    /// words for a calendar event by what it IS, not its name ("move the
+    /// meeting to 4" when it's called "ethan x crustdata")
+    static let KIND_WORDS: Set<String> = ["meeting", "meetings", "call", "calls", "appointment", "appt",
+                                          "zoom", "facetime", "interview", "event", "events", "session"]
+
+    /// by its name first. Nothing by name and they only said what kind of
+    /// thing it is ("the meeting", "my call at 3:30"): today's calendar
+    /// events are the choices. Never acted on without a yes (saidExactly
+    /// is false, so one → "did you mean …?", more → "which one?").
+    private static func isKindWord(_ w: String) -> Bool {
+        if KIND_WORDS.contains(w) { return true }
+        for k in KIND_WORDS where same(w, k) { return true }
+        return false
+    }
+
+    static func pickOrKind(_ what: String, in items: [TodayItem]) -> Match {
+        let byName = pick(what, in: items)
+        guard byName == .none else { return byName }
+        let parts: (String, [Int]?) = splitTime(what)
+        let at: [Int]? = parts.1
+        let raw: [String] = normalize(parts.0).split(separator: " ").map { String($0) }
+        let filler: Set<String> = ["the", "my", "a", "an", "that", "this", "today's", "todays"]
+        var said: [String] = []
+        for w in raw where !filler.contains(w) { said.append(w) }
+        if said.isEmpty { return .none }
+        for w in said where !isKindWord(w) { return .none }
+        var events: [TodayItem] = []
+        for i in items where i.source == .calendar {
+            if let at {
+                guard let st = i.start else { continue }
+                if !at.contains(Addons.toMins(st)) { continue }
+            }
+            events.append(i)
+        }
+        switch events.count {
+        case 0: return .none
+        case 1: return .one(events[0])
+        default: return .many(events)
+        }
     }
 
     /// "change aligners at 9:30pm" → ("change aligners", [21:30]);

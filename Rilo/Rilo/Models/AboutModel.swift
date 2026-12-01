@@ -13,22 +13,26 @@ nonisolated enum AboutModel {
         let multi: Bool
     }
 
+    /// a follow-up takes up to this many picks ("basketball, soccer,
+    /// tennis"), then "next" (Ethan, Dec 1: never one tap and gone)
+    static let MAX_PICKS = 3
+
     static let TILES: [Tile] = [
         Tile(id: "sports", emoji: "🏀", label: "sports", ask: "which sport?",
-             options: ["basketball", "soccer", "football", "golf", "baseball", "tennis", "other"], multi: false),
+             options: ["basketball", "soccer", "football", "golf", "baseball", "tennis", "other"], multi: true),
         Tile(id: "workout", emoji: "💪", label: "workout", ask: "what kind?",
              options: ["gym", "running", "home workouts"], multi: true),
         Tile(id: "music", emoji: "🎸", label: "music", ask: "what do you play?",
-             options: ["guitar", "piano", "singing", "making beats", "other"], multi: false),
-        Tile(id: "art", emoji: "🎨", label: "art", ask: "what kind?", options: ["drawing", "painting", "photography"], multi: false),
+             options: ["guitar", "piano", "singing", "making beats", "other"], multi: true),
+        Tile(id: "art", emoji: "🎨", label: "art", ask: "what kind?", options: ["drawing", "painting", "photography"], multi: true),
         Tile(id: "reading", emoji: "📚", label: "reading", ask: "", options: [], multi: false),
         Tile(id: "gaming", emoji: "🎮", label: "gaming", ask: "", options: [], multi: false),
-        Tile(id: "videos", emoji: "🎬", label: "videos", ask: "filming or editing?", options: ["filming", "editing", "both"], multi: false),
+        Tile(id: "videos", emoji: "🎬", label: "videos", ask: "filming, editing or both?", options: ["filming", "editing"], multi: true),
         Tile(id: "cooking", emoji: "🍳", label: "cooking", ask: "", options: [], multi: false),
         Tile(id: "outside", emoji: "🌳", label: "outside", ask: "", options: [], multi: false),
         Tile(id: "friends", emoji: "👯", label: "friends", ask: "", options: [], multi: false),
         Tile(id: "building", emoji: "💻", label: "building", ask: "what do you build?",
-             options: ["coding", "lego/models", "other"], multi: false),
+             options: ["coding", "lego/models", "other"], multi: true),
         Tile(id: "other", emoji: "✏️", label: "other", ask: "", options: [], multi: false),
     ]
 

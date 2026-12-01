@@ -21,7 +21,7 @@ folders, tryrilo.vercel.app) is retired: never work on it.
 - Don't change the mascot, the logo/app icon, the grass theme, skins, or the privacy promises on rilo.one/privacy (everything stays on the phone).
 - No real API keys, no paid services, never open .env files.
 - After every job, prove the app still builds:
-  xcodebuild -project Rilo/Rilo.xcodeproj -scheme Rilo -destination 'generic/platform=iOS Simulator' -derivedDataPath Rilo/DerivedData/main build CODE_SIGNING_ALLOWED=NO -quiet
+  xcodebuild -project Rilo/Rilo.xcodeproj -scheme Rilo -destination 'generic/platform=iOS Simulator' -derivedDataPath Rilo/DerivedData/main -jobs 2 build CODE_SIGNING_ALLOWED=NO -quiet
   If it doesn't build, fix it before anything else. Never leave main broken.
 - Small commits with clear messages. If a job needs a big rewrite, skip it and write it in nextsessions/OPEN-ASKS.md.
 
@@ -69,3 +69,12 @@ The Mac has limited space; one review loop once used ~22 GB. So:
 - Test with the smallest thing that proves the change: one build + one FlowCheck run (`-flowcheck` launch argument, results in the app's Documents/flowcheck.txt).
 - Screenshots only for screens that changed, kept in the scratchpad, deleted when done.
 - Before finishing, delete anything temporary you made (build folders, simulators, screenshots).
+- Keep memory (RAM) low too (Ethan, Dec 1: a build once used 46 GB). Always
+  build with `-jobs 2`. Shut the simulator down right after each test
+  (`xcrun simctl shutdown "Rilo 15 Pro"`). Never run two builds or two
+  simulators at once. After a job, check nothing is left running
+  (swift-frontend, xcodebuild, Simulator).
+- Keep every function short. One 2,500-line function (FlowCheck.run) made
+  the compiler use 36+ GB (Dec 1). FlowCheck is now split into part0, part1,
+  and so on. Add new tests to a part, and start a new part once one passes
+  ~400 lines.

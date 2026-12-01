@@ -126,6 +126,9 @@ extension AppState {
            real calendar, so no copy), and he says so */
         track("plan", "move refused by \(cal ? "calendar" : "reminders")")
         let was = item.start.map { Addons.fmtClock($0) } ?? "no time"
+        if cal && calendarService.isOthersInvite(raw) {
+            return "\(item.title) is an invite from someone else, so only they can move it. it's still at \(was)"
+        }
         return "your \(cal ? "calendar" : "reminders") wouldn't let me move \(item.title), so it's still at \(was). change it in the \(cal ? "calendar" : "reminders") app"
     }
 
@@ -372,7 +375,9 @@ extension AppState {
                         continue
                     }
                 }
-                said.append("your \(cal ? "calendar" : "reminders") wouldn't let me delete \(ext.title), so it's still there")
+                said.append(cal && calendarService.isOthersInvite(raw)
+                            ? "\(ext.title) is an invite from someone else, so only they can delete it"
+                            : "your \(cal ? "calendar" : "reminders") wouldn't let me delete \(ext.title), so it's still there")
                 continue
             }
             let gone = planItems.first { $0.id == id }
