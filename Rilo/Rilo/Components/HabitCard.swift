@@ -30,7 +30,7 @@ struct HabitCard: View {
     private var reward: String { state.habitRewardLine(habit) }
 
     private var a11y: String {
-        [habit.name, "\(habit.mins) minutes", Habits.trackLine(habit.track, counted: state.habitCountedByApp(habit)), reward, status ?? ""]
+        [habit.name, "\(habit.mins) minutes", state.habitTrackLine(habit), reward, status ?? ""]
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -48,7 +48,7 @@ struct HabitCard: View {
             Text("\(habit.mins) min")
                 .font(.fredoka(19, 600))
                 .foregroundStyle(RC.ink)
-            Text(Habits.trackLine(habit.track, counted: state.habitCountedByApp(habit)))
+            Text(state.habitTrackLine(habit))
                 .font(.inter(14, 600))
                 .foregroundStyle(RC.ink2)
             if !reward.isEmpty {

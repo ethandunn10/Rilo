@@ -19,8 +19,9 @@ import Foundation
 ///            pick that app once, iOS counts the real minutes in it (a
 ///            DeviceActivity threshold), done on its own, even Rilo closed
 ///   timer    Rilo's timer, honor system (paper book, prayer, chores…)
-///   health   workouts, runs, steps, sports: Apple Health is "coming soon",
-///            the timer for now
+///   health   workouts, runs, sports: the timer, AND Rilo checks Apple
+///            Health. A workout today (not typed in by hand) at least the
+///            habit's length checks it off: "verified ✓"
 ///
 /// Saved on its own key (not in SavedState), so it can't upset the main
 /// save. Each day starts fresh by date.
@@ -90,6 +91,9 @@ nonisolated struct HabitDay: Codable, Equatable, Sendable {
     /// timer habits that started over because they left to scroll (the
     /// card and the timer say so until it's started again)
     var resetIds: [String] = []
+    /// done because Apple Health has a workout for it (not typed in by
+    /// hand): the row says "verified ✓"
+    var verified: [String] = []
 
     init(date: String = "") { self.date = date }
 
@@ -105,6 +109,7 @@ nonisolated struct HabitDay: Codable, Equatable, Sendable {
         skips = try c.decodeIfPresent(Int.self, forKey: .skips) ?? 0
         toClaim = try c.decodeIfPresent([String].self, forKey: .toClaim) ?? []
         resetIds = try c.decodeIfPresent([String].self, forKey: .resetIds) ?? []
+        verified = try c.decodeIfPresent([String].self, forKey: .verified) ?? []
     }
 }
 
@@ -163,8 +168,9 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
 
     /// it happens in an app → iOS can count it
     private static let APP_WORDS = "bible|podcast|duolingo|kindle|audiobook|audible|libby|spanish|french|german|language|headspace|calm app|meditat|khan|quizlet|anki|youversion"
-    /// a workout / sport → Apple Health (soon)
-    private static let HEALTH_WORDS = "workout|work out|\\brun|running|jog|walk|steps|gym|lift|pushup|push-up|squat|swim|bike|cycling|yoga|basketball|soccer|football|baseball|tennis|golf|hockey|volleyball|shots|sprint|cardio|stretch"
+    /// a workout / sport people record as a workout → Apple Health
+    /// (steps, shots, pushups, stretching: the timer, no workout to check)
+    private static let HEALTH_WORDS = "workout|work out|\\brun|running|jog|walk|gym|lift|swim|bike|cycling|yoga|basketball|soccer|football|baseball|tennis|golf|hockey|volleyball|sprint|cardio"
 
     /// picked from the name: "read my bible" → app, "basketball" → health,
     /// "read my book" → timer
@@ -181,7 +187,8 @@ nonisolated struct Habits: Codable, Equatable, Sendable {
     static func trackLine(_ track: String, counted: Bool = false) -> String {
         switch track {
         case "app" where counted: return "counts your real time in its app"
-        case "health": return "timer for now · apple health coming soon"
+        case "health" where counted: return "timer, or a workout in apple health"
+        case "health": return "timer · on your honor"
         default: return "timer · on your honor"
         }
     }

@@ -97,6 +97,14 @@ this file. When Ethan decides something new, add it here.
   system), apple health (coming soon, timer for now).
 - Strict mode, opens plan: only 15+ min habits earn, always +1 whole open.
 
+- Workout habits (gym, basketball, run…) check Apple Health, read only,
+  workouts only. A workout today that's at least the habit's length, and
+  not typed in by hand, checks it off with "verified ✓" (one workout = one
+  habit). Health is asked once: the first workout habit added after
+  onboarding, or "connect apple health" on the habit. Never in onboarding.
+  A "no" changes nothing: the timer works like before. Health data never
+  leaves the phone (Ethan, Dec 1).
+
 ## 10. Plan tab and calendar
 - The Plan tab's schedule always matches the user's real Apple Calendar.
   Re-read on every app open and whenever iOS says the calendar changed.

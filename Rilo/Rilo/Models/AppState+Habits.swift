@@ -197,11 +197,12 @@ extension AppState {
 
     /// The first start of a habit Rilo could check itself: an app habit
     /// (pick the app → iOS counts the real minutes) with real Screen Time,
-    /// or a workout/steps habit (Apple Health: coming soon, timer for now).
+    /// or a workout habit when Apple Health hasn't been asked yet (habits
+    /// set up in onboarding: no ask there).
     func habitNeedsConnectAsk(_ h: Habit) -> Bool {
         guard !UserDefaults.standard.bool(forKey: Self.connectKey(h.id)), habitElapsed(h.id) == 0 else { return false }
         if h.track == "app" { return realScreenTime && !habitCountedByApp(h) }
-        return h.track == "health"
+        return h.track == "health" && !healthAsked && healthService.available
     }
 
     /// they answered (picked the app, or "use the timer")
@@ -424,9 +425,16 @@ extension AppState {
             out.rewardOpens = Habits.rewardOpens(out)
             return out
         }
+        let oldWorkouts = Set(habits.list.filter { $0.track == "health" }.map(\.id))
         habits.list = Array(clean.prefix(Habits.MAX))
         syncHabitWatch()
         syncScreenTime(force: true)
+        /* the first workout habit added after onboarding: ask Apple Health
+           once (never in onboarding; "no" keeps the timer) */
+        let added = habits.list.contains { $0.track == "health" && !oldWorkouts.contains($0.id) }
+        if onboarded && added && !healthAsked {
+            Task { await askHealth() }
+        }
         return true
     }
 
@@ -482,4 +490,60 @@ extension AppState {
     }
 
     func habitHasPhoto(_ id: String) -> Bool { habitDay.photos[id] != nil }
+
+    // MARK: Apple Health (workout habits, read only, Ethan Dec 1)
+
+    private static let HEALTH_ASKED = "rilo.healthAsked"
+
+    /// the Apple Health sheet has been shown once (iOS never says if they
+    /// said yes: a "no" just means no workouts come back, and the timer
+    /// still works)
+    var healthAsked: Bool { UserDefaults.standard.bool(forKey: Self.HEALTH_ASKED) }
+
+    func habitVerified(_ id: String) -> Bool { habitDay.verified.contains(id) }
+
+    /// the card's "how it's tracked" line: never claims more than is true
+    func habitTrackLine(_ h: Habit) -> String {
+        Habits.trackLine(h.track, counted: h.track == "health" ? healthAsked && healthService.available : habitCountedByApp(h))
+    }
+
+    /// once: the first workout habit added after onboarding, or "connect
+    /// apple health" on a workout habit from onboarding
+    func askHealth() async {
+        guard !healthAsked, healthService.available else { return }
+        track("habits", "apple health asked")
+        /* "asked" only once iOS really showed it (else the button stays) */
+        guard await healthService.requestWorkouts() else { return }
+        UserDefaults.standard.set(true, forKey: Self.HEALTH_ASKED)
+        await checkHealthHabits()
+    }
+
+    /// Workout habits not done yet: a workout today (not typed in by hand)
+    /// at least as long as the habit checks it off, "verified ✓". One
+    /// workout checks off one habit: every run matches today's workouts
+    /// from scratch, the ones already verified first, so a workout used
+    /// on an earlier open can't check off a second habit.
+    func checkHealthHabits(now: Date = Date()) async {
+        guard healthAsked, !healthChecking else { return }
+        let all = habits.list.filter { $0.track == "health" }
+        guard all.contains(where: { !habitDone($0.id) }) else { return }
+        healthChecking = true
+        defer { healthChecking = false }
+        let from = Calendar.current.startOfDay(for: now)
+        var left = await healthService.workoutMins(from: from, to: now).sorted()
+        /* the shortest workout that's long enough for each habit, so a
+           longer one is left for a longer habit */
+        func take(_ h: Habit) -> Bool {
+            guard let i = left.firstIndex(where: { $0 >= Double(h.mins) }) else { return false }
+            left.remove(at: i)
+            return true
+        }
+        for h in all.filter({ habitVerified($0.id) }).sorted(by: { $0.mins > $1.mins }) { _ = take(h) }
+        for h in all.filter({ !habitDone($0.id) }).sorted(by: { $0.mins > $1.mins }) where take(h) {
+            guard !habitDone(h.id) else { continue }
+            editHabitDay { $0.verified.append(h.id) }
+            completeHabit(h)
+            track("habits", "verified by apple health")
+        }
+    }
 }

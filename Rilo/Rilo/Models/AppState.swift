@@ -183,6 +183,10 @@ final class AppState {
     @ObservationIgnored let screenTimeService: any ScreenTimeService = ScreenTime.make()
     /// the phone's calendar (demo week or EventKit, see CalendarServices.make)
     @ObservationIgnored let calendarService: any CalendarService = CalendarServices.make()
+    /// Apple Health, read only (workout habits). A var so checks can use a fake.
+    @ObservationIgnored var healthService: any HealthService = HealthServices.make()
+    /// one Apple Health check at a time (the sheet closing reopens Rilo)
+    @ObservationIgnored var healthChecking = false
     /// Rilo's thinking: Apple's on-device model or the scripted one (RiloBrains.make)
     @ObservationIgnored let brain: any RiloBrain = RiloBrains.make()
     /// the next 7 days read from the real calendar (not saved; reloaded on

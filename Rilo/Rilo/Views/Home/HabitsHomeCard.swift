@@ -109,7 +109,7 @@ struct HabitsHomeCard: View {
 
     /// "not done yet · earns +10 min", "in progress · 18:32 left", "done ✓"
     private func status(_ h: Habit, done: Bool) -> String {
-        if done { return "done ✓" }
+        if done { return state.habitVerified(h.id) ? "done ✓ · from your workout" : "done ✓" }
         let reward = state.habitRewardLine(h)
         let tail = reward.isEmpty ? "" : " · \(reward)"
         if state.habitReady(h.id) { return "time's up · tap finish" + tail }

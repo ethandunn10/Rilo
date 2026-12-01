@@ -26,12 +26,9 @@ struct HabitTimerView: View {
                 } else if state.habitCountedByApp(h) {
                     appView(h)
                 } else {
-                    /* timer, and "apple health" habits for now.
-                       TODO(HealthKit): when Ethan adds the HealthKit capability
-                       in Xcode, "health" habits read today's workout / steps
-                       minutes here (HKSampleQuery on HKWorkout + stepCount)
-                       and call state.completeHabit(h) when they reach h.mins,
-                       instead of the timer. Until then: Rilo's timer. */
+                    /* timer, and workout habits (their timer still works;
+                       a workout in Apple Health checks them off too, see
+                       AppState.checkHealthHabits) */
                     timerView(h)
                 }
             } else {
@@ -86,7 +83,7 @@ struct HabitTimerView: View {
                     .monospacedDigit()
                     .foregroundStyle(ready ? RC.greenDeep : RC.ink)
                     .accessibilityLabel("\(Int(left.rounded(.up)) / 60) minutes \(Int(left.rounded(.up)) % 60) seconds left")
-                Text(Habits.trackLine(h.track))
+                Text(state.habitTrackLine(h))
                     .font(.inter(14, 600))
                     .foregroundStyle(RC.ink2)
                 /* starting it relocked an app that was open */
@@ -143,17 +140,17 @@ struct HabitTimerView: View {
     }
 
     /// "want rilo to count it for you?" the first time a habit starts:
-    /// app habits pick their app (iOS counts real minutes); workout/steps
-    /// habits are honest that Apple Health is coming soon
+    /// app habits pick their app (iOS counts real minutes); workout habits
+    /// can connect Apple Health (asked once, never in onboarding)
     private func connectCard(_ h: Habit) -> some View {
         VStack(spacing: 10) {
-            Text(h.track == "app" ? "want rilo to count it for you?" : "apple health is coming soon")
+            Text(h.track == "app" ? "want rilo to count it for you?" : "want rilo to check apple health?")
                 .font(.fredoka(20, 700))
                 .foregroundStyle(RC.ink)
                 .multilineTextAlignment(.center)
             Text(h.track == "app"
                  ? "pick the app you use to \(h.name). rilo counts your real minutes in it, so you don't need the timer."
-                 : "for now, \(h.name) uses rilo's timer.")
+                 : "log a \(h.mins) min workout (like on your watch) and rilo checks it off. it only reads workouts, on your phone.")
                 .font(.inter(14, 600))
                 .foregroundStyle(RC.ink2)
                 .multilineTextAlignment(.center)
@@ -161,6 +158,12 @@ struct HabitTimerView: View {
             if h.track == "app" {
                 HabitAppPickButton(habitId: h.id)
                     .simultaneousGesture(TapGesture().onEnded { state.habitConnectAnswered(h.id) })
+            }
+            if h.track == "health" {
+                PillButton(title: "connect apple health") {
+                    state.habitConnectAnswered(h.id)
+                    Task { await state.askHealth() }
+                }
             }
             PillButton(title: "use the timer", fill: RC.greenDeep, textColor: .white) {
                 state.habitConnectAnswered(h.id)

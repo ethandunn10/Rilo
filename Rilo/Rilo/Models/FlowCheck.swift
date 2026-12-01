@@ -36,6 +36,7 @@ enum FlowCheck {
         await part5(c)
         await part6(c)
         await part7(c)
+        await healthPart(c)
         c.lines.append("[flowcheck] \(c.fail == 0 ? "all passed" : "\(c.fail) failed")")
         let text = c.lines.joined(separator: "\n")
         FileHandle.standardError.write(Data((text + "\n").utf8))
@@ -2335,7 +2336,7 @@ enum FlowCheck {
         /* how each habit is tracked, from its name */
         let guesses = ["read 1 chapter of your bible": "app", "listen to a podcast": "app", "do one duolingo lesson": "app",
                        "kindle": "app", "audiobook": "app", "basketball": "health", "run 1 mile": "health",
-                       "shoot 100 shots": "health", "read my book": "timer", "pray": "timer", "guitar": "timer",
+                       "shoot 100 shots": "timer", "do 50 pushups": "timer", "read my book": "timer", "pray": "timer", "guitar": "timer",
                        "chores": "timer"]
         ok("tracking picked from the name (bible/podcast/duolingo → app time, sports/runs → apple health, else timer)",
            guesses.allSatisfy { Habits.guessTrack($0.key) == $0.value },
@@ -2343,7 +2344,8 @@ enum FlowCheck {
         ok("card never claims app time it isn't counting", Habits.trackLine("app") == "timer · on your honor"
            && Habits.trackLine("app", counted: true) == "counts your real time in its app"
            && Habits.trackLine("timer") == "timer · on your honor"
-           && Habits.trackLine("health") == "timer for now · apple health coming soon")
+           && Habits.trackLine("health") == "timer · on your honor"
+           && Habits.trackLine("health", counted: true) == "timer, or a workout in apple health")
         ok("they can change it (it sticks)", Habit(name: "read my bible", mins: 15, track: "timer").track == "timer"
            && Habit(name: "read my bible", mins: 15, track: "timer").trackSet)
         let oldJSON = #"{"id":"x","name":"podcast","mins":30}"#.data(using: .utf8) ?? Data()
@@ -2630,6 +2632,69 @@ enum FlowCheck {
         guard case .edit(let e)? = out else { return false }
         guard let m = e.move.first else { return false }
         return m.id == "cal-m1" && m.start == "16:15"
+    }
+
+    /* Apple Health workout habits (Ethan, Dec 1), on a fake Health */
+    private static func healthPart(_ c: Ctx) async {
+        let state = c.state
+        c.lines.append("— apple health")
+        let saved = state.habits, strict0 = state.strict, svc = state.healthService
+        let asked0 = UserDefaults.standard.bool(forKey: "rilo.healthAsked")
+        let fake = FakeHealthService()
+        state.healthService = fake
+        UserDefaults.standard.set(false, forKey: "rilo.healthAsked")
+        var st = state.strict; st.on = false; state.strict = st
+        let gym = Habit(name: "gym", mins: 45)
+        let hoop = Habit(name: "basketball", mins: 60)
+        let read = Habit(name: "read a book", mins: 20)
+        c.ok("'gym' and 'basketball' are workout habits, reading isn't",
+             gym.track == "health" && hoop.track == "health" && read.track == "timer")
+        var hs = state.habits
+        hs.list = [gym, read]; hs.on = true; hs.day = HabitDay(date: state.dateKey)
+        state.habits = hs
+        fake.workouts = [50]
+        await state.checkHealthHabits()
+        c.ok("not asked yet → Health isn't read, nothing checked off", !state.habitDone(gym.id) && fake.asked == 0)
+        c.ok("a workout habit from onboarding asks on its first start", state.habitNeedsConnectAsk(gym))
+        await state.askHealth()
+        c.ok("connect → asked once, the 50 min workout checks off gym (45 min), verified",
+             fake.asked == 1 && state.habitDone(gym.id) && state.habitVerified(gym.id))
+        c.ok("…reading (a timer habit) isn't touched", !state.habitDone(read.id) && !state.habitVerified(read.id))
+        await state.askHealth()
+        c.ok("never asked twice", fake.asked == 1)
+        hs = state.habits; hs.list = [gym, hoop]; hs.day = HabitDay(date: state.dateKey); state.habits = hs
+        fake.workouts = [30]
+        await state.checkHealthHabits()
+        c.ok("a 30 min workout is too short for 45 / 60 min habits", !state.habitDone(gym.id) && !state.habitDone(hoop.id))
+        fake.workouts = [65]
+        await state.checkHealthHabits()
+        c.ok("one 65 min workout checks off ONE habit (the 60 min one)",
+             state.habitDone(hoop.id) && !state.habitDone(gym.id), "\(state.habitDay.verified)")
+        await state.checkHealthHabits()
+        c.ok("…opening rilo again doesn't use that same workout for gym", !state.habitDone(gym.id))
+        fake.workouts = [65, 46]
+        await state.checkHealthHabits()
+        c.ok("…a second, 46 min workout does", state.habitDone(gym.id) && state.habitVerified(gym.id))
+        c.ok("10,000 steps / 50 shots are timer habits (no workout to check)",
+             Habit(name: "10,000 steps", mins: 30).track == "timer" && Habit(name: "shoot 50 shots", mins: 20).track == "timer")
+        c.ok("the row says verified, the line is honest",
+             state.habitTrackLine(gym) == "timer, or a workout in apple health")
+        /* adding the first workout habit after onboarding asks (once) */
+        UserDefaults.standard.set(false, forKey: "rilo.healthAsked")
+        fake.asked = 0
+        hs = state.habits; hs.list = [read]; hs.day = HabitDay(date: state.dateKey); state.habits = hs
+        _ = state.setHabits([read, Habit(name: "go for a run", mins: 20)])
+        try? await Task.sleep(for: .milliseconds(300))
+        c.ok("adding a workout habit after onboarding asks Apple Health", !state.onboarded || fake.asked == 1)
+        c.ok("no Health → the ask is skipped, the timer still works", {
+            let none = FakeHealthService(); none.available = false
+            state.healthService = none
+            UserDefaults.standard.set(false, forKey: "rilo.healthAsked")
+            return !state.habitNeedsConnectAsk(gym)
+        }())
+        state.healthService = svc
+        UserDefaults.standard.set(asked0, forKey: "rilo.healthAsked")
+        state.habits = saved; state.strict = strict0
     }
 
     @MainActor
