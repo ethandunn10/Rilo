@@ -301,6 +301,7 @@ extension AppState {
     /// onboarding answers, the tour, and Rilo's reminders.
     func startOver() {
         Storage.clearState()
+        Diary.clear()
         UserDefaults.standard.removeObject(forKey: Self.SCHEDULE_WAIT)
         RiloNotifications.shared.cancelAll()
         restore(Storage.DEFAULT_STATE)

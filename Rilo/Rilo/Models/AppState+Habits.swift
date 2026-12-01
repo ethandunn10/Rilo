@@ -287,6 +287,7 @@ extension AppState {
         }
         syncHabitWatch()
         syncScreenTime(force: true)
+        logHabitDay()
         return earned
     }
 

@@ -107,6 +107,7 @@ extension AppState {
         /* habits first: app-time habits iOS finished while Rilo was closed */
         pullHabitsDoneByApp()
         syncHabitWatch()
+        logHabitDay()
         /* workout habits: a workout in Apple Health checks them off */
         Task { await checkHealthHabits() }
         /* a shield showed in the last 10 minutes: "unlock <app>?" (the

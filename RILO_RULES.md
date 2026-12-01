@@ -11,6 +11,11 @@ this file. When Ethan decides something new, add it here.
   books, teams or facts. If Rilo doesn't know, it asks a clear question or
   stays general ("read 10 pages of a book", not "your book" unless they said
   they're reading one).
+- Rilo learns from what they DO, not just what they said (Ethan, Dec 1): a
+  4-week diary of habits done/skipped and plan moves, plus real unlocks and
+  how suggestions went. A line ("you usually skip gym on mondays") needs a
+  few real days first. It goes to the AI with every question and shows in
+  What rilo knows ▸ from what you do, with "start over". Phone only.
 
 ## 2. Suggestions
 - Never involve a screen: no video games, phone, TV, YouTube, apps, shows.
@@ -92,14 +97,15 @@ this file. When Ethan decides something new, add it here.
 - A habit that's already going says "continue", never "start".
 - The first time they start a habit Rilo could check for them (an app habit:
   reading app, podcast, language app), Rilo asks once to pick that app so it
-  counts real minutes. Apple Health habits say "coming soon" and use the timer.
+  counts real minutes. A workout habit from onboarding offers "connect apple
+  health" once.
 - Tracking: app time (real minutes in ONE chosen app only), timer (honor
-  system), apple health (coming soon, timer for now).
+  system), apple health (workouts, plus the timer).
 - Strict mode, opens plan: only 15+ min habits earn, always +1 whole open.
 
 - Workout habits (gym, basketball, run…) check Apple Health, read only,
   workouts only. A workout today that's at least the habit's length, and
-  not typed in by hand, checks it off with "verified ✓" (one workout = one
+  not typed in by hand, checks it off with "from your workout" (one workout = one
   habit). Health is asked once: the first workout habit added after
   onboarding, or "connect apple health" on the habit. Never in onboarding.
   A "no" changes nothing: the timer works like before. Health data never

@@ -37,6 +37,7 @@ enum FlowCheck {
         await part6(c)
         await part7(c)
         await healthPart(c)
+        learnPart(c)
         c.lines.append("[flowcheck] \(c.fail == 0 ? "all passed" : "\(c.fail) failed")")
         let text = c.lines.joined(separator: "\n")
         FileHandle.standardError.write(Data((text + "\n").utf8))
@@ -2695,6 +2696,50 @@ enum FlowCheck {
         state.healthService = svc
         UserDefaults.standard.set(asked0, forKey: "rilo.healthAsked")
         state.habits = saved; state.strict = strict0
+    }
+
+    /* learning from what they do (Ethan, Dec 1): the diary → lines → the AI */
+    private static func learnPart(_ c: Ctx) {
+        let state = c.state
+        c.lines.append("— learning from what you do")
+        let savedH = state.habits, savedDays = Diary.habitDays, savedMoves = Diary.moves
+        Diary.clear()
+        var hs = state.habits
+        hs.list = [Habit(name: "gym", mins: 45), Habit(name: "read a book", mins: 20)]
+        hs.on = true; hs.day = HabitDay(date: state.dateKey)
+        state.habits = hs
+        c.ok("no days yet → nothing claimed", state.diaryLines.isEmpty)
+        /* 14 past days: read every day; gym every day but mondays */
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let today = f.date(from: state.dateKey) ?? Date()
+        var logs: [Diary.HabitDayLog] = []
+        for back in stride(from: 14, through: 1, by: -1) {
+            let d = Calendar.current.date(byAdding: .day, value: -back, to: today) ?? today
+            let key = f.string(from: d)
+            let monday = Diary.weekday(key) == "monday"
+            logs.append(Diary.HabitDayLog(date: key, had: ["gym", "read a book"], done: monday ? ["read a book"] : ["gym", "read a book"]))
+        }
+        Diary.habitDays = logs
+        let lines = state.diaryLines
+        c.ok("finished every day → 'you finish read a book most days (14 of the last 14)'",
+             lines.contains("you finish read a book most days (14 of the last 14)."), "\(lines)")
+        c.ok("skipped every monday → 'you usually skip gym on mondays'",
+             lines.contains("you usually skip gym on mondays."), "\(lines)")
+        c.ok("…and never 'skip' a day it was done", !lines.contains { $0.contains("skip read a book") })
+        state.logPlanMove("practice", to: "18:00")
+        c.ok("one move isn't a habit yet", !state.diaryLines.contains { $0.contains("move practice") })
+        state.logPlanMove("Practice", to: "18:00")
+        c.ok("two moves to the same time → 'you usually move practice to 6:00pm'",
+             state.diaryLines.contains { $0.hasPrefix("you usually move practice to ") }, "\(state.diaryLines)")
+        c.ok("the AI gets what rilo has seen them do",
+             state.brainContext.text.contains("what you've seen them do") && state.brainContext.text.contains("skip gym on mondays"))
+        state.logHabitDay()
+        c.ok("today is logged but doesn't count yet (not over)",
+             Diary.habitDays.last?.date == state.dateKey && state.diaryLines.contains("you finish read a book most days (14 of the last 14)."))
+        state.restartDiary()
+        c.ok("start over → nothing left", state.diaryLines.isEmpty && Diary.moves.isEmpty)
+        Diary.habitDays = savedDays; Diary.moves = savedMoves
+        state.habits = savedH
     }
 
     @MainActor

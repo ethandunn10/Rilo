@@ -398,7 +398,9 @@ extension AppState {
         }
         for m in edit.move {
             if let id = m.id, let ext = todayItems.first(where: { $0.id == id && $0.source != .mine }) {
-                said.append(moveOutside(ext, to: m.start))
+                let line = moveOutside(ext, to: m.start)
+                if line.hasPrefix("moved") { logPlanMove(ext.title, to: m.start) }
+                said.append(line)
                 continue
             }
             let idx = m.id.flatMap { id in planItems.firstIndex { $0.id == id } }
@@ -412,7 +414,7 @@ extension AppState {
             planItems[i].start = m.start
             /* a repeating item moves on every day it repeats: say so */
             let every = planItems[i].days.isEmpty ? "" : " every \(planItems[i].days.joined(separator: ", "))"
-            if planItems[i].start == m.start { said.append("moved \(Self.cleanTitle(planItems[i].title)) to \(Addons.fmtClock(m.start))\(every)") } else { missed = true }
+            if planItems[i].start == m.start { logPlanMove(planItems[i].title, to: m.start); said.append("moved \(Self.cleanTitle(planItems[i].title)) to \(Addons.fmtClock(m.start))\(every)") } else { missed = true }
         }
         for h in edit.hobbies { addAbout(h, goal: false); said.append("saved \(h)") }
         for g in edit.goals { addAbout(g, goal: true); said.append("saved \(g)") }

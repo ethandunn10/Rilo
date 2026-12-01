@@ -21,6 +21,7 @@ struct AboutYouSettingsView: View {
     @State private var learnSkipped: Set<String> = []
     @State private var allSuggestions = false
     @State private var confirmRestart = false
+    @State private var confirmDiary = false
 
     var body: some View {
         @Bindable var s = state
@@ -59,6 +60,7 @@ struct AboutYouSettingsView: View {
                         .id("facts")
                     calendarSection
                     patternsSection
+                    doSection
                     sources
                     suggestions.id("suggestions")
                 }
@@ -182,6 +184,40 @@ struct AboutYouSettingsView: View {
     }
 
     // MARK: patterns
+
+    /// what Rilo has seen them do (habits, plan moves), real days only
+    private var doSection: some View {
+        let lines = state.diaryLines
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("from what you do").font(.fredoka(17, 600))
+            if lines.isEmpty {
+                Text("rilo learns from your habits and your plan. after about a week, what it notices shows up here.")
+                    .font(.fredoka(14, 500))
+                    .foregroundStyle(RC.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(lines, id: \.self) { l in
+                    Text(l)
+                        .font(.fredoka(16, 600))
+                        .foregroundStyle(RC.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button("start over") { confirmDiary = true }
+                    .font(.fredoka(14, 700))
+                    .foregroundStyle(RC.ink2)
+                    .frame(minHeight: 44)
+                    .buttonStyle(.tap)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .youCard(0.075, fill: Color.white.opacity(0.55))
+        .alert("start over?", isPresented: $confirmDiary) {
+            Button("start over", role: .destructive) { state.restartDiary() }
+            Button("cancel", role: .cancel) {}
+        } message: {
+            Text("rilo forgets what it noticed about your habits and plan, and starts learning again from today.")
+        }
+    }
 
     private var patternsSection: some View {
         let lines = state.patterns

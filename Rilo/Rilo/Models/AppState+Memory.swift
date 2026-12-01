@@ -122,6 +122,11 @@ extension AppState {
             out.append("last check-in (\(night.date)): today \"\(said.today.prefix(120))\", tomorrow \"\(said.tomorrow.prefix(120))\".")
         }
 
+        /* what Rilo has SEEN them do (real, from the app), so his answers
+           fit how they really are, not just what they said once */
+        let seen = seenLines.prefix(12).map { "- \($0)" }
+        if !seen.isEmpty { out.append("what you've seen them do (real, from the app):\n" + seen.joined(separator: "\n")) }
+
         let facts = about.facts.suffix(25).map { "- \($0)" }
         if !facts.isEmpty { out.append("things they told you before:\n" + facts.joined(separator: "\n")) }
 
