@@ -311,7 +311,23 @@ nonisolated enum RiloShared {
             let u = read("rilo.totalUse", as: TotalUse.self) ?? TotalUse()
             return u.date == todayKey() ? u : TotalUse(date: todayKey())
         }
-        set { write("rilo.totalUse", newValue) }
+        set {
+            /* a new day: keep yesterday's, so the day it closes is scored on
+               the blocked apps' real minutes (AppState.dayScore) */
+            if let old = read("rilo.totalUse", as: TotalUse.self), old.date != newValue.date, !old.date.isEmpty {
+                write("rilo.totalUse.prev", old)
+            }
+            write("rilo.totalUse", newValue)
+        }
+    }
+
+    /// the blocked apps' minutes together on `date` (today or yesterday), as
+    /// iOS counted them; nil = not known
+    static func blockedMins(on date: String) -> Double? {
+        for key in ["rilo.totalUse", "rilo.totalUse.prev"] {
+            if let u = read(key, as: TotalUse.self), u.date == date { return Double(u.usedMins) + u.extraMins }
+        }
+        return nil
     }
 
     /// the monitor heard "the blocked apps together: at least `mins` today"

@@ -30,6 +30,8 @@ this file. When Ethan decides something new, add it here.
 - Every screen says what it means in plain words a 13-year-old instantly gets.
 - No vague titles ("habits first?" is vague; "earn your scrolling?" is clear).
 - Short, lowercase, Rilo voice. Cut extra words.
+- Onboarding ends with "(name), ready to get your time back?" and ONE "let's
+  go" button. No fake choices (no "no", no two buttons that do the same thing).
 
 ## 5. Layout
 - Everything centered and fully visible on iPhone SE and iPhone 15 Pro.

@@ -48,7 +48,15 @@ struct DaySummaryView: View {
                     .multilineTextAlignment(.center)
 
                 HStack(spacing: 10) {
-                    stat(r.under > 0 ? Plan.fmtMins(r.under) : "0m", "under", color: Color(hex: "#1F6B2E"))
+                    /* in the plan's own unit; block time has nothing to be under */
+                    switch state.planRule.kind {
+                    case "blocktime": EmptyView()
+                    case "opens":
+                        let o = r.under / Double(StartPlan.SESSION_MINS)
+                        stat(Limits.fmtOpens(o) + (o > 0 && o <= 1 ? " open" : " opens"), "left over", color: Color(hex: "#1F6B2E"))
+                    default:
+                        stat(r.under > 0 ? Plan.fmtMins(r.under) : "0m", "under", color: Color(hex: "#1F6B2E"))
+                    }
                     stat("\(r.xp >= 0 ? "+" : "")\(r.xp)", "xp",
                          color: r.xp >= 0 ? Color(hex: "#1F6B2E") : Color(hex: "#A33A2B"))
                     stat("\(r.streak)", "day streak", color: Color(hex: "#1F6B2E"))

@@ -73,6 +73,7 @@ struct RootView: View {
         case .lifemath: LifeMathView()
         case .goalpick: GoalPickView()
         case .habitsonboard: HabitsOnboardingView()
+        case .ready: ReadyView()
         case .habittimer: HabitTimerView()
         case .aboutyou: AboutYouView()
         case .notifyask: NotifyAskView()

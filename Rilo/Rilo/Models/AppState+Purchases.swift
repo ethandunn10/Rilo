@@ -11,14 +11,29 @@ extension AppState {
     var hasPro: Bool { isPro || FeatureFlags.UNLOCK_ALL || !FeatureFlags.PAYMENTS }
 
     /// Payments off: the end of onboarding skips the paywall. Same exit as
-    /// its "continue" (onboarding done, Rilo's run-up before the tour, home).
+    /// its "continue": the "ready to get your time back?" step.
     func finishOnboardingFree() {
         track("plan", "let's do it")
         planChoice = "free"
+        go(.ready)
+    }
+
+    /// "let's go" on the ready step: the plan's shields go up (every picked
+    /// app), Rilo's run-up, then the tour on home.
+    func readyGo() {
+        /* a tap while the ready step is still sliding in would play Rilo's
+           run-up over this screen and never reach home: ignore it */
+        guard !isSliding, screen == .ready else { return }
+        track("onboarding", "ready")
         handoff = true
         go(.home)
-        /* the plan's shields go up now, every picked app */
         syncScreenTime(force: true)
+    }
+
+    /// back from the ready step: the step before it
+    func readyBack() {
+        /* (already pro: the paywall would offer a trial they have) */
+        goTo(FeatureFlags.PAYMENTS && !isPro ? .paywall : .habitsonboard, dir: .back)
     }
 
     /// StoreKit says whether there's an active Rilo Pro subscription (on
@@ -34,8 +49,6 @@ extension AppState {
         track("paywall", "restored")
         planChoice = "trial"
         isPro = true
-        let next = paywallNext
-        paywallLeaving()
-        go(next)
+        go(paywallLeaving() ? .ready : paywallNext)
     }
 }

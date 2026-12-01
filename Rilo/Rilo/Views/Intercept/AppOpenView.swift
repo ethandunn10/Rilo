@@ -134,7 +134,11 @@ struct AppOpenView: View {
         if session.kind == "free" { return "\(Limits.fmtHalfMins(session.cap)), then it locks again." }
         if session.kind == "always" { return "always allowed. this one's free." }
         /* strict mode: no halves (RILO_RULES §7) */
-        if state.strict.on { return "strict mode: this costs a whole open." }
+        if state.strict.on {
+            /* (a borrowed ½ open is capped at half the minutes and costs ½) */
+            return session.cap <= Limits.halfOf(session.minutes)
+                ? "this uses the ½ open you borrowed." : "strict mode: this costs a whole open."
+        }
         let half = Limits.halfOf(session.minutes)
         let run = session.carried + spent
         return run <= half

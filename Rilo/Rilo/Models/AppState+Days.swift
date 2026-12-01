@@ -20,12 +20,17 @@ extension AppState {
         let used = usedOn(day.date)
         switch planRule.kind {
         case "daily":
+            /* the limit counts the BLOCKED apps only (never always-allowed
+               ones): what Rilo timed on them, or iOS's count of them */
+            let timedBlocked = day.used.reduce(0.0) { n, kv in onPool(kv.key) ? n + kv.value : n }
+            let used = max(timedBlocked, realScreenTime ? (RiloShared.blockedMins(on: day.date) ?? 0) : 0)
             let bonus = habits.day.date == day.date ? habits.day.bonusMins : 0
             let goal = Double(planRule.dailyMins + bonus)
             if forceOver { return (goal + 45, goal, false, 0) }
             return (used, goal, used <= goal, max(0, goal - used))
         case "blocktime":
-            return (used, Double(appsGoalMins), !forceOver, 0)
+            /* a pass past a lock isn't a kept day */
+            return (used, Double(appsGoalMins), !forceOver && day.passes == 0, 0)
         default:
             let apps = tracked.filter { settingOf($0).mode == .limited }
             var noBonus = day

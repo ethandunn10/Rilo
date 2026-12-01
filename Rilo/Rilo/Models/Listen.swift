@@ -99,8 +99,12 @@ nonisolated enum Listen {
     private static let NEGATION: Set<String> = [
         "not", "don't", "dont", "doesn't", "doesnt", "didn't", "didnt", "never", "hate", "hates", "hated",
         "quit", "quitting", "stopped", "stop", "stopping", "won't", "wont", "no", "can't", "cant", "cannot",
-        "isn't", "isnt", "wasn't", "wasnt", "barely", "watch", "watching", "watched",
+        "isn't", "isnt", "wasn't", "wasnt", "barely",
     ]
+    /// watching isn't doing: only the word RIGHT after it ("i watch
+    /// basketball" isn't basketball; "i like watching anime and drawing" is
+    /// still drawing)
+    private static let WATCH: Set<String> = ["watch", "watching", "watched", "watches"]
 
     /// a goal that already says the hobby, so Rilo's reply doesn't name both
     /// ("i want to read more" → reading + read more → "added read more.")
@@ -144,6 +148,7 @@ nonisolated enum Listen {
     /// a no / not / used to just before it, or "anymore" after it
     private static func negatedHere(_ before: String, _ after: String) -> Bool {
         let near = tokens(before).suffix(3)
+        if let last = near.last, WATCH.contains(last) { return true }
         return near.contains(where: NEGATION.contains) || near.joined(separator: " ").contains("used to")
             || JS.test("\\b(?:anymore|any more|no more|no longer)\\b", after)
     }
@@ -191,8 +196,10 @@ nonisolated enum Listen {
     /// a question to Rilo ("how do i stop scrolling?"), not something about them
     static func isQuestion(_ text: String) -> Bool {
         let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        /* a "?" or a real question opener ("how do", "can you", "should i"),
+           never a statement like "can't stop scrolling" or "did homework" */
         return t.contains("?")
-            || JS.test("^(?:how|what|whats|what's|why|can|could|should|would|will|is|are|do|does|did|when|where|who)\\b", t)
+            || JS.test("^(?:how (?:do|can|to|should|much|many|long)|why (?:do|does|is|am|can|can't|cant|should)|what (?:do|does|should|can|is|are|if)|whats |what's |can (?:you|i|u|rilo)|could (?:you|i|u)|should (?:i|you)|would (?:you|it)|will (?:you|it|i)|is (?:it|this|there)|are (?:you|there)|do (?:you|i|u)|does (?:it|this|rilo)|when (?:do|does|is|should|can)|where (?:do|is|can)|who (?:is|are))\\b", t)
     }
 
     static func hobbiesIn(_ text: String) -> [String] { matches(text, HOBBY_WORDS) }

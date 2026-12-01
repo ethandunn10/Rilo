@@ -52,9 +52,9 @@ struct LimitCard: View {
                 Opens(total: totalOpens, used: usedOpens, minutes: setting.minutes, note: false)
 
                 LimitStepper(
-                    label: "opens a day",
-                    /* the label says "opens a day": "3 opens" next to it wrapped on SE */
-                    value: Limits.fmtOpens(setting.opens),
+                    label: "a day",
+                    /* the unit on the number (RILO_RULES §3), the label short so it fits SE */
+                    value: Limits.fmtOpens(setting.opens) + (setting.opens <= 1 ? " open" : " opens"),
                     atMin: setting.opens <= Limits.MIN_OPENS,
                     atMax: setting.opens >= Limits.MAX_OPENS,
                     onLess: { onSet(with { $0.opens -= Limits.OPEN_STEP }) },

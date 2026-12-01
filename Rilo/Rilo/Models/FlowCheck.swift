@@ -154,14 +154,24 @@ enum FlowCheck {
             state.plan = "year"
             /* the purchase service said yes (PaywallView), then: */
             state.paywallDone("start free trial"); await settle()
-            ok("trial → home with the hand-off", state.screen == .home && state.handoff && state.planChoice == "trial")
+            ok("trial → 'ready to get your time back?'", state.screen == .ready && !state.handoff && state.planChoice == "trial")
+            state.readyGo(); await settle()
+            ok("let's go → home with the hand-off", state.screen == .home && state.handoff)
             ok("pro after the trial", state.hasPro)
         } else {
             /* free v1: "let's do it" skips the paywall, straight home */
             ok("free v1: everyone has pro", state.hasPro && !state.isPro)
             state.finishOnboardingFree(); await settle()
-            ok("let's do it → home with the hand-off, no paywall",
-               state.screen == .home && state.handoff && state.planChoice == "free")
+            ok("let's do it → 'ready to get your time back?', no paywall",
+               state.screen == .ready && !state.handoff && state.planChoice == "free")
+            ok("ready says their name, or nothing made up without one",
+               ReadyView.title(name: "Ethan") == "ethan, ready to get your time back?"
+               && ReadyView.title(name: " ") == "ready to get your time back?")
+            state.readyBack(); await settle()
+            ok("ready back → habits", state.screen == .habitsonboard)
+            state.finishOnboardingFree(); await settle()
+            state.readyGo(); await settle()
+            ok("let's go → home with the hand-off", state.screen == .home && state.handoff)
             state.go(.upgrade); await settle()
             ok("free v1: upgrade never opens", state.screen == .home)
             state.go(.buddies); await settle()
@@ -400,6 +410,16 @@ enum FlowCheck {
            && ScriptedBrain.chat("i hate this app").hobbiesToAdd.isEmpty
            && state.saveCheckInAnswer("i hate this app", save: .hobbies, qid: nil).isEmpty
            && state.saveCheckInAnswer("i don't play basketball anymore", save: .hobbies, qid: nil).isEmpty)
+        ok("not sad news: 'my phone died', 'lost my game', 'work at a hospital', 'sick at skating'",
+           !SadNews.isSad("my phone died") && !SadNews.isSad("i lost my game today") && !SadNews.isSad("lost my streak")
+           && !SadNews.isSad("i want to work at a hospital") && !SadNews.isSad("i'm sick at skating")
+           && SadNews.isSad("my grandma passed away") && SadNews.isSad("i lost my dog") && SadNews.isSad("i'm sick"))
+        ok("statements aren't questions; real questions are",
+           !Listen.isQuestion("can't stop scrolling, i want to read more") && !Listen.isQuestion("did homework then played guitar")
+           && !Listen.isQuestion("what i love is drawing")
+           && Listen.isQuestion("how do i stop scrolling") && Listen.isQuestion("can you help me"))
+        ok("watching isn't doing, but only the next word",
+           Listen.hobbiesIn("i watch basketball").isEmpty && Listen.hobbiesIn("i like watching anime and drawing") == ["drawing"])
         let scrollQ = ScriptedBrain.chat("how do i stop scrolling?")
         ok("a question isn't a goal: answered, nothing saved",
            scrollQ.goalsToAdd.isEmpty && scrollQ.hobbiesToAdd.isEmpty && scrollQ.reply == "put your phone in another room for 30 min, starting now.",
@@ -796,6 +816,9 @@ enum FlowCheck {
         ok("relaunch after onboarding → home", AppState.restoredScreen(loaded) == .home)
         var mid = loaded; mid.screen = Screen.rather.rawValue
         ok("relaunch mid-onboarding → same step", AppState.restoredScreen(mid) == .rather)
+        mid.screen = Screen.ready.rawValue
+        ok("relaunch on the ready step → ready (no shields until 'let's go')",
+           AppState.restoredScreen(mid) == .ready)
         mid.screen = Screen.appopen.rawValue
         ok("relaunch mid-session → home", AppState.restoredScreen(mid) == .home)
         mid.screen = "not-a-screen"
@@ -2070,8 +2093,10 @@ enum FlowCheck {
         ok("tapping a habit opens its timer", state.screen == .habittimer && state.habitOpen == tapId)
         state.goTo(screenH, dir: .back); await settle()
         state.habitsOnboardingDone([Habit(name: "stretch", mins: 10)]); await settle()
-        ok("onboarding step: their habits, habits first on, then on to home/paywall",
-           state.habits.on && state.habits.list.map(\.name) == ["do a stretch routine"] && [.home, .paywall, .levelup].contains(state.screen), "\(state.screen)")
+        ok("onboarding step: their habits, habits first on, then on to 'ready' (or the paywall)",
+           state.habits.on && state.habits.list.map(\.name) == ["do a stretch routine"]
+           && (FeatureFlags.PAYMENTS ? state.screen == .paywall : state.screen == .ready), "\(state.screen)")
+        if state.screen == .ready { state.readyGo(); await settle() }
         /* round 2: tiny habits, the shared pool, app time */
         ok("a habit under 8 min earns no opens; 8-14 min +½ open; 15+ min up to +1 open",
            Habits.rewardOpensFit(5).isEmpty && Habits.rewardOpensFit(10) == [0.5] && Habits.rewardOpensFit(15) == [0.5, 1]
@@ -2147,7 +2172,8 @@ enum FlowCheck {
         state.goTo(.paywall); await settle()
         state.plan = "free"
         state.paywallDone("continue with free"); await settle()
-        ok("free → home with the hand-off", state.screen == .home && state.planChoice == "free" && state.handoff)
+        state.readyGo(); await settle()
+        ok("free → ready → home with the hand-off", state.screen == .home && state.planChoice == "free" && state.handoff)
         state.handoffDone()
         state.startOver(); await settle()
 

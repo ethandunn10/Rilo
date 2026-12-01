@@ -33,7 +33,15 @@ extension AppState {
     }
 
     /// the card's reward line on THIS plan ("earns +1 open", "" on block time)
-    func habitRewardLine(_ h: Habit) -> String { Habits.rewardLine(h, plan: planRule.kind) }
+    func habitRewardLine(_ h: Habit) -> String {
+        /* strict mode on the opens plan: only whole opens can be used, so
+           only 15+ min habits earn (+1 open); a ½ would be stuck */
+        if strict.on && planRule.kind == "opens" { return strictOpens(h) > 0 ? "earns +1 open" : "" }
+        return Habits.rewardLine(h, plan: planRule.kind)
+    }
+
+    /// strict mode's opens reward: +1 open for a 15+ min habit, else none
+    func strictOpens(_ h: Habit) -> Double { h.mins >= 15 ? 1 : 0 }
 
     // MARK: claiming (finish → reward screen → "claim +10 min")
 
@@ -45,7 +53,11 @@ extension AppState {
     func habitClaimValue(_ id: String) -> Double {
         guard let h = habit(id) else { return 0 }
         switch planRule.kind {
-        case "opens": return max(0, min(Habits.CAP_OPENS - habitDay.bonusOpens, Habits.rewardOpens(h)))
+        case "opens":
+            let r = strict.on ? strictOpens(h) : Habits.rewardOpens(h)
+            /* (strict: whole opens only, so a ½ left under the cap is no use) */
+            let room = Habits.CAP_OPENS - habitDay.bonusOpens
+            return max(0, strict.on ? (room >= 1 ? min(1, r) : 0) : min(room, r))
         case "daily": return Double(max(0, min(Habits.CAP_MINS - habitDay.bonusMins, Habits.rewardMins(h))))
         default: return 0
         }
@@ -330,7 +342,11 @@ extension AppState {
         /* every habit (done today or not) stays, never shorter; done ones
            count too, or they'd all be gone by tomorrow */
         return !list.isEmpty && habits.list.allSatisfy { old in
-            list.contains { $0.id == old.id && $0.mins >= old.mins }
+            /* same name and same tracking too: swapping real app time for
+               the honor-system timer, or renaming it to something easy, is
+               loosening */
+            list.contains { $0.id == old.id && $0.mins >= old.mins && $0.track == old.track
+                && $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == old.name }
         }
     }
 

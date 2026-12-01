@@ -4,6 +4,8 @@ import Foundation
 nonisolated enum Screen: String, CaseIterable, Codable, Sendable {
     /* onboarding, in order */
     case welcome, name, pickapps, permission, notifyask, hours, lifemath, goalpick, aboutyou, connect, crunching, rather, yournumber, realitycheck, yourplan, habitsonboard, limitsonboard
+    /* the last step: "ethan, ready to get your time back?" */
+    case ready
     case paywall
     /* the same paywall, opened from a locked feature: it hands you back */
     case upgrade
@@ -20,7 +22,7 @@ nonisolated enum Screen: String, CaseIterable, Codable, Sendable {
            → pick apps → screen time estimate → what it adds up to → goal → calendar → about you
            (tiles → follow-ups → why, up to 3) → plan */
         .welcome, .name, .permission, .notifyask, .pickapps, .hours, .lifemath, .goalpick, .connect, .aboutyou, .yourplan,
-        .habitsonboard, .limitsonboard, .paywall,
+        .habitsonboard, .limitsonboard, .paywall, .ready,
         /* old steps, only so a save from mid-onboarding restores (→ .hours) */
         .crunching, .yournumber, .realitycheck, .rather,
     ]

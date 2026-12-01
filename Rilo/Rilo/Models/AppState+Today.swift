@@ -303,6 +303,16 @@ extension AppState {
     /// just does it, but only for the plain-rules path ("delete practice").
     /// A delete the on-device model came up with is asked every time.
     func confirmOutsideDelete(_ out: PlanTell.Outcome, fromModel: Bool = false) -> PlanTell.Outcome {
+        /* an unsure-time question that also removes things: the one "yes"
+           has to say everything it will do, deletes included */
+        if case .ask(let q, var edit) = out, !edit.removeIds.isEmpty {
+            let gone = edit.removeIds.compactMap { id in todayItems.first { $0.id == id } }
+            guard !gone.isEmpty else { return out }
+            edit.deleteOutside = gone.contains { $0.source != .mine }
+            let names = gone.map { $0.source == .mine ? $0.title : "\($0.title) (from your \($0.source == .calendar ? "calendar" : "reminders"))" }
+            let base = q.hasSuffix("?") ? String(q.dropLast()) : q
+            return .ask("\(base), and delete \(names.joined(separator: ", "))?", edit)
+        }
         guard case .edit(var edit) = out else { return out }
         let ext = edit.removeIds.compactMap { id in todayItems.first { $0.id == id && $0.source != .mine } }
         guard let first = ext.first else { return out }

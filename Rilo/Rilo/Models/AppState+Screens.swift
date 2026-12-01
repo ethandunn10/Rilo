@@ -138,18 +138,15 @@ extension AppState {
         if screen == .paywall { goTo(.habitsonboard, dir: .back) } else { goTo(cameFrom ?? .home, dir: .back) }
     }
 
-    /// call when leaving the paywall forward (before go(paywallNext)):
-    /// the end of onboarding gives Rilo a run-up before the tour
-    func paywallLeaving() {
-        if screen == .paywall { handoff = true }
-    }
+    /// leaving the paywall forward: true = it's onboarding's paywall, so
+    /// the next step is "ready to get your time back?" (Rilo's run-up and
+    /// the tour come after its "let's go")
+    func paywallLeaving() -> Bool { screen == .paywall }
 
     /// Paywall.jsx's button tap in one: onChoose(which), onNext, go(nextFor())
     func paywallDone(_ which: String) {
         paywallChoose(which)
-        let next = paywallNext
-        paywallLeaving()
-        go(next)
+        go(paywallLeaving() ? .ready : paywallNext)
     }
 
     // MARK: home

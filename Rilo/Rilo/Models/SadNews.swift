@@ -13,9 +13,14 @@ nonisolated enum SadNews {
 
     /// whole words only ("sick" only about being sick: "that's sick" is a compliment)
     private static let SAD = [
-        "\\b(?:died|dies|passed away|funeral|hospital|cancer|broke up|breaking up|broken up|break up with|lost my|divorce|divorced|divorcing)\\b",
+        /* a death or loss of someone/a pet, never "my phone died" or "lost my game" */
+        "\\b(?:mom|dad|mum|mother|father|grandma|grandpa|grandmother|grandfather|nana|papa|brother|sister|dog|cat|pet|puppy|friend|best friend|aunt|uncle|cousin|bird|fish|hamster|bunny|rabbit|horse) (?:just |has |had |)(?:died|passed away|passed|is dying)\\b",
+        "\\blost my (?:mom|dad|mum|mother|father|grandma|grandpa|grandmother|grandfather|nana|papa|brother|sister|dog|cat|pet|puppy|friend|best friend|aunt|uncle|cousin)\\b",
+        "\\b(?:funeral|cancer|broke up|breaking up|broken up|break up with|divorce|divorced|divorcing)\\b",
+        "\\b(?:in|at|to) the hospital\\b.*\\b(?:i'?m|im|mom|dad|grandma|grandpa|brother|sister|friend)\\b|\\b(?:i'?m|im|mom|dad|grandma|grandpa|brother|sister|friend|is|was) (?:in|at) the hospital\\b",
         "\\b(?:hate|hated) my life\\b|\\bmy life sucks\\b",
-        "\\b(?:i'?m|im|i am|i was|i got|i'?ve been|ive been|getting|i feel|feeling) (?:really |so |super |very )?sick\\b",
+        /* being sick, not "sick at skating" */
+        "\\b(?:i'?m|im|i am|i was|i got|i'?ve been|ive been|getting|i feel|feeling) (?:really |so |super |very )?sick\\b(?! (?:at|of|with that|move|trick))",
         "\\b(?:mom|dad|mum|grandma|grandpa|grandmother|grandfather|brother|sister|dog|cat|friend|aunt|uncle|cousin|parents?) (?:is|was|got|has been|are) (?:really |so |very )?sick\\b",
         "\\b(?:got|get|getting) (?:hurt|injured)\\b",
     ]
