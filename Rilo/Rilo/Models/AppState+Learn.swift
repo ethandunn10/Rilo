@@ -186,6 +186,11 @@ extension AppState {
     /// Needs at least 3 unlocks in the same part of the day.
     var scrollPattern: (fromHour: Int, label: String, reason: String, count: Int)? {
         let recent = patternCheckins()
+        /* the same bar as the patterns box: 5+ unlocks over 2+ days, or
+           Rilo doesn't claim a pattern (RILO_RULES §1) */
+        let cal = Calendar.current
+        let days = Set(recent.map { cal.startOfDay(for: Date(timeIntervalSince1970: $0.at / 1000)) })
+        guard recent.count >= Self.PATTERN_MIN_UNLOCKS, days.count >= 2 else { return nil }
         /* every hour belongs somewhere; "after school" only when they have school */
         let parts: [(from: Int, to: Int, label: String)] = [
             (6, 12, "in the morning"), (12, 14, "around lunch"),
@@ -407,10 +412,12 @@ extension AppState {
             AboutModel.addGoal(&a, text)
             got.append("why: \(a.why ?? text)")
         case .scroll:
-            var hits = Profile.SCROLL_TIMES.filter { text.contains($0.label) || text.contains($0.id) }.map(\.id)
+            /* "i don't scroll in bed" is not a scroll time */
+            var hits = Listen.hasNegation(text) ? []
+                : Profile.SCROLL_TIMES.filter { text.contains($0.label) || text.contains($0.id) }.map(\.id)
             /* their own words for the same times ("before bed" = bedtime);
                a plain "at night" stays in their words (bedtime or late? never guessed) */
-            if hits.isEmpty {
+            if hits.isEmpty && !Listen.hasNegation(text) {
                 let same: [(String, String)] = [
                     ("wake up", "morning"), ("before school", "morning"), ("after class", "afterschool"),
                     ("in bed", "bedtime"), ("before bed", "bedtime"), ("before i sleep", "bedtime"),

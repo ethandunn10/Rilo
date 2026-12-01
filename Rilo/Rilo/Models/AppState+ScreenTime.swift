@@ -15,6 +15,19 @@ import UIKit
 extension AppState {
     // MARK: the rules, as the service needs them
 
+    /// what still locks this app once its bedtime / school / focus window
+    /// ends (nil = nothing, or no window on it now)
+    func windowUnder(_ app: String, _ lock: LockInfo) -> String? {
+        guard lock.locked, ["bedtime", "school", "focus"].contains(lock.kind ?? "") else { return nil }
+        let base = Limits.lockFor(app: app, appSettings: appSettings, day: dayForOpens(app), borrow: borrow,
+                                  dateKey: dateKey, strictOn: strict.on, schedule: ScheduleLock())
+        if base.locked { return base.kind }
+        let m = lock.setting.mode
+        if habitsLocked && m != .always && m != .blocked { return "habits" }
+        if dailyLimitHit && m != .always { return "dailylimit" }
+        return nil
+    }
+
     var screenTimeRules: ScreenTimeRules {
         var apps: [String: ScreenTimeRules.App] = [:]
         for app in tracked {
@@ -40,7 +53,8 @@ extension AppState {
                                             /* the monitor's midnight reset: tomorrow's opens,
                                                minus a borrowed ½ falling due then */
                                             opensPerDay: Double(lock.setting.opens)
-                                                - (borrow.app == app && borrow.date == Storage.tomorrow() ? Limits.BORROW_OPENS : 0))
+                                                - (borrow.app == app && borrow.date == Storage.tomorrow() ? Limits.BORROW_OPENS : 0),
+                                            underKind: windowUnder(app, lock))
         }
         let sched = schedule
         return ScreenTimeRules(dateKey: dateKey, apps: apps, strict: strict.on,
@@ -155,7 +169,8 @@ extension AppState {
     func showRunningShieldSession() {
         guard realScreenTime, onboarded, let s = RiloShared.session, ["open", "daily", "free", "pass"].contains(s.kind),
               tracked.contains(s.app), JS.nowMs < s.startedAt + s.minutes * 60_000 else { return }
-        if session.app != s.app || session.startedAt <= 0 {
+        /* (a newer open on the same app counts as a different session) */
+        if session.app != s.app || session.startedAt <= 0 || session.startedAt != s.startedAt {
             session = Session(app: s.app, cap: s.minutes, carried: 0, charged: 0, kind: s.kind,
                               minutes: Int(s.minutes.rounded()), startedAt: s.startedAt)
         }

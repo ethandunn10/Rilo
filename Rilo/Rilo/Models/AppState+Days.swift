@@ -145,6 +145,8 @@ extension AppState {
 
     /// finished days this calendar week that kept the plan
     var weekDaysHit: Int { thisWeek.filter { $0.log?.hit == true }.count }
+    /// finished days this week (so "2 of 3", never "2 of 7" on a tuesday)
+    var weekDaysDone: Int { thisWeek.filter { $0.log != nil }.count }
 
     /// Seven clean days in one tap, so a tester can see a week clear.
     func runWeek() {

@@ -1970,8 +1970,9 @@ enum FlowCheck {
         UserDefaults.standard.removeObject(forKey: AppState.PATTERNS_FROM_KEY)
         let saved = state.checkins
         let cal = Calendar.current
-        state.checkins = (0..<3).map { i in
-            let d = cal.date(bySettingHour: 15, minute: 10 * i, second: 0, of: Date().addingTimeInterval(-86_400 * Double(i))) ?? Date()
+        /* (5 unlocks over 3 days: the same bar as the patterns box) */
+        state.checkins = (0..<5).map { i in
+            let d = cal.date(bySettingHour: 15, minute: 10 * i, second: 0, of: Date().addingTimeInterval(-86_400 * Double(i % 3))) ?? Date()
             return Checkin(app: "tiktok", reason: "bored", why: "bored", promised: 10, length: "full", cost: 1,
                            at: d.timeIntervalSince1970 * 1000, date: state.dateKey)
         }
@@ -1985,6 +1986,9 @@ enum FlowCheck {
         ok("pattern shows on Home before 2pm, not after", state.patternDue(now: noon) != nil && state.patternDue(now: evening) == nil)
         /* what rilo knows ▸ patterns: real unlocks only, honest when there aren't enough */
         lines.append("— patterns + learning")
+        ok("home pattern: needs 5 unlocks over 2+ days too, never from a few",
+           { let all = state.checkins; state.checkins = Array(all.prefix(3)); let none = state.scrollPattern == nil; state.checkins = all; return none }())
+        state.checkins = Array(state.checkins.prefix(3))
         ok("patterns: 3 unlocks isn't enough (the page says rilo needs a few days)", state.patterns.isEmpty)
         func unlockAt(_ daysAgo: Int, _ h: Int, _ m: Int, app: String, reason: String, why: String = "",
                       gone: Double? = nil, over: Bool? = nil) -> Checkin {

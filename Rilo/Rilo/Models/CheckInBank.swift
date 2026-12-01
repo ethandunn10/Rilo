@@ -139,7 +139,7 @@ nonisolated enum CheckInBank {
         case "g-why": if a.why != nil { return true }
         case "c-when": if !(a.scrollWhen ?? []).isEmpty { return true }
         /* onboarding's tiles already asked what they'd rather be doing */
-        case "h-free", "m-wish": if !a.tiles.isEmpty { return true }
+        case "h-free", "m-wish", "h-saturday": if !a.tiles.isEmpty { return true }
         case "p-move": if a.tiles.contains("sports") || a.tiles.contains("workout") { return true }
         /* the chat's "do you play on a team or just for fun?" */
         case "p-team": if a.facts.contains(where: { $0.hasSuffix(": on a team") || $0.hasSuffix(": just for fun") }) { return true }

@@ -1,6 +1,7 @@
 import Foundation
 import DeviceActivity
 import ManagedSettings
+import WidgetKit
 
 /// Target: RiloActivityMonitor (Device Activity Monitor Extension).
 /// Also needs Shared/AppGroup.swift, Shared/RiloShared.swift, Shared/RiloTokens.swift.
@@ -244,6 +245,25 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         d.set(today, forKey: Self.UNDER_DATE)
         RiloShared.rules = rules
         reshield()
+        refreshWidget(lock: rules.scheduleKind ?? kind)
+    }
+
+    /// The home-screen widget says the lock (or that it's over) even with
+    /// Rilo closed; Rilo redoes the full line next time it opens.
+    private func refreshWidget(lock kind: String?) {
+        guard var w = RiloShared.widget else { return }
+        switch kind {
+        case "bedtime": w.mood = "sleepy"; w.note = "bedtime lock is on. get some sleep."; w.word = "bedtime lock"
+        case "school": w.mood = "coach"; w.note = "school lock is on. focus up."; w.word = "school lock"
+        case "focus": w.mood = "coach"; w.note = "focus lock is on. you got this."; w.word = "focus lock"
+        default:
+            /* only undo a lock line this monitor put up */
+            guard ["bedtime lock", "school lock", "focus lock"].contains(w.word ?? "") else { return }
+            w.mood = "coach"; w.note = "the lock is off. open rilo to see where you're at."; w.word = "lock's off"
+        }
+        w.updatedAt = RiloShared.nowMs
+        RiloShared.widget = w
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// a window ends: its locks lift, and each app gets back what still
@@ -260,7 +280,7 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             if habitsLeft && a.mode != "always" {
                 a.lockKind = "habits"
                 a.shielded = true
-            } else if let back = under[k] {
+            } else if let back = under[k] ?? a.underKind {
                 a.lockKind = back
                 a.shielded = true
             } else {
@@ -277,6 +297,7 @@ nonisolated final class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         d.set(under, forKey: Self.UNDER)
         RiloShared.rules = rules
         reshield()
+        refreshWidget(lock: rules.scheduleKind)
     }
 
     /// the `kind` locks lift; each app goes back to its rule's usual shield

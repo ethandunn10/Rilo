@@ -404,9 +404,13 @@ final class AppState {
 
     private func tickOnce() {
         let waiting = !pending.isEmpty || strict.endingAt != nil || strict.until != nil || step.skipAt != nil
+            || !scheduleWait.isEmpty
         guard waiting else { return }
         let at = JS.nowMs
         tick += 1
+        /* a strict bedtime / school change whose 24 h are up lands now, not
+           only next time Rilo opens */
+        if !scheduleWait.isEmpty { _ = landScheduleWait(now: at) }
 
         let due = pending.filter { $0.at <= at }
         if !due.isEmpty {

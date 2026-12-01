@@ -33,6 +33,9 @@ nonisolated struct SharedApp: Codable, Equatable, Sendable {
     /// the day's opens, so the monitor can hand them back at midnight
     /// without the app (optional for the same reason)
     var opensPerDay: Double? = nil
+    /// the lock under a bedtime / school / focus window (comes back when it
+    /// ends). Optional so older rules still decode.
+    var underKind: String? = nil
 }
 
 nonisolated struct SharedRules: Codable, Equatable, Sendable {

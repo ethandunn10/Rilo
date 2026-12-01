@@ -16,8 +16,12 @@ extension HomeView {
     /// While habits lock the apps, the habits card says so (no line here).
     var scoreCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            cardLabel("TOTAL SCREEN TIME")
-            if state.realScreenTime {
+            cardLabel(state.realScreenTime ? "TOTAL SCREEN TIME" : "YOUR APPS TODAY (DEMO)")
+            if state.realScreenTime && !RiloReportContext.installed {
+                Text("update iOS to see your total screen time here.")
+                    .font(.fredoka(16, 600))
+                    .foregroundStyle(RC.ink2)
+            } else if state.realScreenTime {
                 /* at least 44pt, taller for a 2-line note (never cut off) */
                 ScreenTimeReport(context: RiloReportContext.totalToday, filter: RiloReportContext.today)
                     .frame(minHeight: 44)

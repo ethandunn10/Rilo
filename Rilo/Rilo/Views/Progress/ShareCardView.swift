@@ -42,7 +42,8 @@ struct ShareCardView: View {
                         Text(daysWord)
                             .font(.fredoka(22, 700))
                             .padding(.top, 6)
-                        Text("\(state.weekDaysHit) of 7")
+                        /* the same count as the week card: of the days finished so far */
+                        Text("\(state.weekDaysHit) of \(max(1, state.weekDaysDone))")
                             .font(.fredoka(44, 700))
                             .foregroundStyle(ProgressScreenView.deepGreen)
                             .frame(height: 44)   // line-height: 1
@@ -119,7 +120,7 @@ extension ShareCardView {
         saved = ""
         /* the same lines as the card on screen */
         let card = ShareCardImage(theme: theme, skin: state.chosenRilo, level: state.level,
-                                  streak: state.streak, daysWeek: state.weekDaysHit,
+                                  streak: state.streak, daysWeek: state.weekDaysHit, daysDone: max(1, state.weekDaysDone),
                                   daysTotal: state.daysUnderGoalTotal, daysWord: daysWord)
         let renderer = ImageRenderer(content: card)
         renderer.scale = 1
@@ -143,6 +144,8 @@ struct ShareCardImage: View {
     let level: Int
     let streak: Int
     let daysWeek: Int
+    /// finished days this week ("2 of 3")
+    var daysDone: Int = 7
     let daysTotal: Int
     /// "days under my limit" (daily limit) / "days on my plan"
     let daysWord: String
@@ -154,7 +157,7 @@ struct ShareCardImage: View {
                            startPoint: .top, endPoint: .bottom)
             line("rilo", 190, 72, 600, RC.ink2)
             line(daysWord, 300, 86)
-            line("\(daysWeek) of 7", 470, 190, 700, ProgressScreenView.deepGreen)
+            line("\(daysWeek) of \(daysDone)", 470, 190, 700, ProgressScreenView.deepGreen)
             line("this week", 560, 56, 600, RC.ink2)
             Image(RiloView.assetName(skin: skin, mood: "proud"))
                 .resizable().interpolation(.high)

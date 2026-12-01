@@ -212,6 +212,10 @@ extension AppState {
 
     func startHabit(_ id: String, now: Double = JS.nowMs) {
         guard let h = habit(id), !habitDone(id), !habitRunning(id) else { return }
+        habitRelockNote = nil
+        /* real Screen Time: the shield may have started an open Rilo hasn't
+           heard about yet; pick it up first so it's relocked too */
+        showRunningShieldSession()
         /* one habit timer at a time: any other one pauses (keeps its time) */
         for other in habits.list where other.id != id && habitRunning(other.id) { pauseHabit(other.id, now: now) }
         /* a blocked app open right now (an open or an emergency pass) locks
@@ -220,7 +224,7 @@ extension AppState {
         if let s = runningSession(now: now), let app = s.app {
             let used = max(0, min(s.cap, (now - s.startedAt) / 60_000))
             holdSessionScreen = true
-            finishSession(app, minutesUsed: used, goHome: false)
+            finishSession(app, minutesUsed: used, goHome: false, byRilo: true)
             holdSessionScreen = false
             habitRelockNote = "\(Apps.name(app)) is locked again while you \(h.name)."
             track("habits", "start relocked \(app)")

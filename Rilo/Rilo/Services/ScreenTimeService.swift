@@ -95,6 +95,10 @@ nonisolated struct ScreenTimeRules: Equatable, Sendable {
         var automated: Bool = false
         /// a fresh day's opens (the monitor's midnight reset)
         var opensPerDay: Double = 0
+        /// under a bedtime / school / focus lock: the lock that's still
+        /// there when the window ends (habits, daily limit, no opens…), so
+        /// the monitor can put it back with Rilo closed
+        var underKind: String? = nil
     }
 
     var dateKey: String

@@ -84,7 +84,7 @@ nonisolated enum PlanTell {
         /* move <thing> to <time> */
         if let m = JS.match(#"^(?:move|change|push|shift|reschedule|put)\s+(.+?)\s+(?:to|at|till|until|for)\s+"# + time + "$", t),
            let what = m[1], let when = m[2] {
-            return move(what, when, items: items)
+            return move(what, when, items: items, nowMins: nowMins)
         }
         /* add <thing> [at|from] <time>[-<time>] */
         if let m = JS.match(#"^(?:add|i have|i've got|ive got|i got|schedule|plan)\s+(.+?)\s+(?:at\s+|from\s+|@\s*)?"# + time
@@ -132,7 +132,7 @@ nonisolated enum PlanTell {
                 guard mm % 5 == 0 else { continue }
                 if JS.test(#"^\s*(?:min|mins|minute|minutes|h|hr|hrs|hour|hours)\b"#, after) { continue }
                 let ampm = JS.test(#"^\s*(?:am|pm|a|p)(?![a-z])"#, after)
-                let timeBefore = JS.test(#"(?:(?:^|\s)(?:at|to|from|till|until|by|around|the|@)|-)\s*$"#, before)
+                let timeBefore = JS.test(#"(?:(?:^|\s)(?:at|to|from|till|until|@)|-)\s*$"#, before)
                 let timeAfter = JS.test(#"^\s*(?:$|-|(?:to|till|until|and|or|today|tonight)\b)"#, after)
                 guard ampm || timeBefore || timeAfter else { continue }
             }
@@ -148,7 +148,7 @@ nonisolated enum PlanTell {
     /// the words that make a "sync my calendar"
     static let SYNC_WORDS = ["calendar", "schedule", "sync", "resync", "check", "recheck", "refresh", "reload", "update"]
     /// real words that look like a typo of a verb: never "fixed"
-    private static let REAL_WORDS: Set<String> = ["more", "mode", "movie", "remote", "chance", "shirt", "delta"]
+    private static let REAL_WORDS: Set<String> = ["more", "mode", "movie", "mover", "remote", "chance", "charge", "chase", "shirt", "delta"]
 
     /// A typo: 1 letter off in a 4-6 letter word, 2 in a 7+ letter word
     /// (two letters swapped count as 1). Shorter words and numbers: exact.
@@ -185,21 +185,41 @@ nonisolated enum PlanTell {
         "\(item.title) \(item.start.map { "at " + Addons.fmtClock($0) } ?? "(no time)")"
     }
 
-    private static func move(_ what: String, _ when: String, items: [TodayItem]) -> Outcome {
+    private static func move(_ what: String, _ when: String, items: [TodayItem], nowMins: Int? = nil) -> Outcome {
         switch pick(what, in: items) {
         case .none:
             return .say("i couldn't find \u{201C}\(what)\u{201D} on today's plan.")
         case .many(let found):
-            let choices = found.prefix(3).map { Choice(label: label($0), then: moveOne($0, when)) }
+            let choices = found.prefix(3).map { Choice(label: label($0), then: moveOne($0, when, nowMins: nowMins)) }
             return .choose("which one?", Array(choices))
         case .one(let item):
-            return moveOne(item, when)
+            let out = moveOne(item, when, nowMins: nowMins)
+            /* only a typo matched it: ask, never act on a guess */
+            if !saidExactly(what, item), case .edit(let e) = out {
+                let at = e.move.first.map { " at " + Addons.fmtClock($0.start) } ?? ""
+                return .ask("did you mean \(item.title)\(at)?", e)
+            }
+            return out
         }
     }
 
-    private static func moveOne(_ item: TodayItem, _ when: String) -> Outcome {
+    /// every word they typed is really in the title (a plural or longer
+    /// form counts, and a typo in a 6+ letter word), not a short-word guess
+    static func saidExactly(_ what: String, _ item: TodayItem) -> Bool {
+        var w = what
+        if let m = JS.match(#"^(.+?)\s+(?:at|@|from)\s+\S+$"#, what), let x = m[1] { w = x }
+        let have = words(item.title)
+        /* a typo in a long word is clear enough ("practce"); a short one
+           could be a different word ("read" vs "road"): ask */
+        /* (times and numbers like "12:30" pick the item, they're not its name) */
+        return words(w).filter { !$0.allSatisfy(\.isNumber) && !["am", "pm"].contains($0) }
+            .allSatisfy { x in have.contains { close(x, $0) || (x.count >= 6 && same(x, $0)) } }
+    }
+
+    private static func moveOne(_ item: TodayItem, _ when: String, nowMins: Int? = nil) -> Outcome {
         let ref = item.start.map(Addons.toMins)
-        guard let r = resolve(when, near: ref, nowMins: nil) else { return .say(DIDNT_GET) }
+        /* (an "any time" item: read the time from now, like an add) */
+        guard let r = resolve(when, near: ref, nowMins: ref == nil ? nowMins : nil) else { return .say(DIDNT_GET) }
         let start = hhmm(r.mins)
         let edit = PlanEdit(reply: "", move: [PlanEdit.Move(title: item.title, start: start, id: item.id)])
         if !r.sure { return .ask("did you mean \(item.title) at \(Addons.fmtClock(start))?", edit) }
@@ -242,7 +262,9 @@ nonisolated enum PlanTell {
             }
             return .choose("which one?", Array(choices))
         case .one(let item):
-            return .edit(PlanEdit(reply: "", remove: [item.title], removeIds: [item.id]))
+            let e = PlanEdit(reply: "", remove: [item.title], removeIds: [item.id])
+            /* only a typo matched it: ask, never delete on a guess */
+            return saidExactly(what, item) ? .edit(e) : .ask("did you mean delete \(item.title)?", e)
         }
     }
 
@@ -261,7 +283,7 @@ nonisolated enum PlanTell {
 
     /// same word, a plural, or a typo ("practce" = "practice")
     static func same(_ a: String, _ b: String) -> Bool {
-        close(a, b) || typo(a, b)
+        close(a, b) || (a.first == b.first && typo(a, b))
     }
 
     /// the same word or a plural / longer form ("aligner" = "aligners")
@@ -336,7 +358,8 @@ nonisolated enum PlanTell {
             let have = words(item.title)
             var hits = 0.0
             for w in want {
-                if have.contains(where: { close(w, $0) }) { hits += 1 }
+                if have.contains(w) { hits += 1 }
+                else if have.contains(where: { close(w, $0) }) { hits += 0.95 }
                 else if have.contains(where: { same(w, $0) }) { hits += 0.9 }
             }
             let extra = have.filter { h in !want.contains { same($0, h) } }.count

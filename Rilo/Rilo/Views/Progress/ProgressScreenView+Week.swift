@@ -47,7 +47,10 @@ struct ProgressWeekCard: View {
     /// it ended (endDay), days with no result are left blank, not invented
     private var weekBars: [Bar] {
         state.thisWeek.map { slot -> Bar in
-            if slot.isToday { return Bar(slot: slot, mins: state.usedTotalToday, look: .today) }
+            /* (the daily limit counts the blocked apps only, like finished days) */
+            if slot.isToday {
+                return Bar(slot: slot, mins: state.planRule.kind == "daily" ? state.blockedUsedToday : state.usedTotalToday, look: .today)
+            }
             guard let log = slot.log else { return Bar(slot: slot, mins: 0, look: .blank) }
             return Bar(slot: slot, mins: log.used, look: log.hit ? .good : .over)
         }

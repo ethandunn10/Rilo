@@ -100,7 +100,9 @@ extension AppState {
         strict.on && day.borrowed?.app == app && lockOf(app).kind == "halfstranded"
     }
 
-    func finishSession(_ appName: String, minutesUsed: Double, goHome: Bool = true) {
+    /// `byRilo`: Rilo relocked it (starting a habit), not the user: no
+    /// "on time" xp for that
+    func finishSession(_ appName: String, minutesUsed: Double, goHome: Bool = true, byRilo: Bool = false) {
         /* real Screen Time can end one session two ways at once (Rilo's own
            clock and iOS's timer event): charge it once */
         if session.startedAt > 0 {
@@ -147,7 +149,7 @@ extension AppState {
         /* getting off when the timer is up pays xp */
         /* (not the daily pool: its "time" is all that's left today, so
            every daily session would be "on time" and it'd be free xp) */
-        if session.kind == "open" && used <= session.cap + 0.5 {
+        if session.kind == "open" && used <= session.cap + 0.5 && !byRilo {
             awardXp(Self.ON_TIME_XP, base: base)
         }
 
@@ -180,6 +182,8 @@ extension AppState {
             if over {
                 let spill = Int(max(1, min(Self.OVER_XP_CAP, JS.round(gone - promise.promised))))
                 awardXp(-spill, base: base)
+                /* (the net change is a loss: no "+5 xp" toast left up) */
+                XpToast.shared.clear()
                 track("checkin", "over: said \(JS.num(promise.promised))m, took \(JS.num(gone))m · -\(spill) xp")
                 savedNote = nil
                 overNote = MockAI.overLine(reason: promise.reason, why: promise.why, promised: promise.promised,

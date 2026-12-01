@@ -80,7 +80,7 @@ extension YouView {
                 ForEach(Themes.all) { t in
                     /* below its level a theme is locked and says the level it needs */
                     let levelOpen = Themes.levelOpen(t.id, level: state.level)
-                    ThemeSwatch(t: t, on: state.theme == t.id, lockedLevel: levelOpen ? nil : t.level) {
+                    ThemeSwatch(t: t, on: state.shownTheme == t.id, lockedLevel: levelOpen ? nil : t.level) {
                         if state.themeOpen(t.id) { state.setThemeTracked(t.id) } else { state.lockedTheme(t.id) }
                     }
                 }

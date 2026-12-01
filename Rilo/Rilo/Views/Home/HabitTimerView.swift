@@ -54,6 +54,10 @@ struct HabitTimerView: View {
             let left = state.habitRemaining(h.id, now: now)
             let ready = state.habitReady(h.id, now: now)
             let started = running || state.habitElapsed(h.id, now: now) > 0
+            /* scrolls when it doesn't fit (iPhone SE + the "count it?" card),
+               fills the screen when it does */
+            GeometryReader { geo in
+            ScrollView(showsIndicators: false) {
             VStack(spacing: 14) {
                 BackButton { state.goTo(.home, dir: .back) }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,8 +120,12 @@ struct HabitTimerView: View {
                         Haptics.success()
                     }
                 } else if running {
+                    /* (no see-through disabled button over the grass: say when it turns on) */
+                    Text("\"i'm done\" shows up when the timer hits 0:00.")
+                        .font(.fredoka(15, 600))
+                        .foregroundStyle(RC.ink2)
+                        .multilineTextAlignment(.center)
                     PillButton(title: "pause") { state.pauseHabit(h.id) }
-                    PillButton(title: "i'm done", fill: RC.greenDeep, textColor: .white, disabled: true) {}
                 } else if !state.habitNeedsConnectAsk(h) {
                     PillButton(title: state.habitStartWord(h.id), fill: RC.greenDeep, textColor: .white) {
                         state.startHabit(h.id)
@@ -127,6 +135,10 @@ struct HabitTimerView: View {
             .padding(.top, WebLayout.top(56))
             .padding(.horizontal, 24)
             .padding(.bottom, WebLayout.bottom(28))
+            .frame(minHeight: geo.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            }
         }
     }
 
@@ -141,7 +153,7 @@ struct HabitTimerView: View {
                 .multilineTextAlignment(.center)
             Text(h.track == "app"
                  ? "pick the app you use to \(h.name). rilo counts your real minutes in it, so you don't need the timer."
-                 : "for now, \(h.name) uses rilo's timer. opening a blocked app starts it over.")
+                 : "for now, \(h.name) uses rilo's timer.")
                 .font(.inter(14, 600))
                 .foregroundStyle(RC.ink2)
                 .multilineTextAlignment(.center)

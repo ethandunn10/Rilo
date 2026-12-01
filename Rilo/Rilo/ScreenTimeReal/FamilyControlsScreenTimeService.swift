@@ -97,7 +97,7 @@ final class FamilyControlsScreenTimeService: ScreenTimeService {
             apps: rules.apps.mapValues { a in
                 SharedApp(mode: a.mode.rawValue, shielded: a.shielded, opensLeft: a.opensLeft,
                           minutesPerOpen: a.minutesPerOpen, lockKind: a.lockKind, automated: a.automated,
-                          opensPerDay: a.opensPerDay)
+                          opensPerDay: a.opensPerDay, underKind: a.underKind)
             },
             strict: rules.strict, scheduleKind: rules.scheduleKind, scheduleUntil: rules.scheduleUntil,
             planRule: rules.planRule,
