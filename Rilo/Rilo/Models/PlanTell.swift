@@ -99,6 +99,68 @@ nonisolated enum PlanTell {
         return nil
     }
 
+    /// "move meeting to 4:15 and rilo to 5" → ["move meeting to 4:15",
+    /// "move rilo to 5"] (the verb carries over). One command → [].
+    static func clauses(_ raw: String) -> [String] {
+        let t = normalize(raw)
+        let parts = t.components(separatedBy: " and then ")
+            .flatMap { $0.components(separatedBy: " and ") }
+            .flatMap { $0.components(separatedBy: " then ") }
+            .flatMap { $0.components(separatedBy: " also ") }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard parts.count > 1 else { return [] }
+        var verb = ""
+        return parts.map { p in
+            if let m = JS.match(#"^(move|change|push|shift|reschedule|put|add|schedule|plan|delete|remove|cancel|drop)\b"#, p),
+               let v = m[1] {
+                verb = v
+                return p
+            }
+            return verb.isEmpty ? p : verb + " " + p
+        }
+    }
+
+    /// two or more commands in one message: every one has to be understood,
+    /// then they're done together (asked first if any part was a guess).
+    /// nil = not that shape, or a part didn't make sense (the model tries).
+    static func understandAll(_ raw: String, items: [TodayItem], nowMins: Int) -> Outcome? {
+        let parts = clauses(raw)
+        guard parts.count > 1 else { return nil }
+        var merged = PlanEdit(reply: "")
+        var unsure = false
+        for p in parts {
+            guard let out = understand(p, items: items, nowMins: nowMins) else { return nil }
+            switch out {
+            case .edit(let e): merged = join(merged, e)
+            case .ask(_, let e): merged = join(merged, e); unsure = true
+            default: return nil
+            }
+        }
+        return unsure ? .ask(question(merged), merged) : .edit(merged)
+    }
+
+    static func join(_ a: PlanEdit, _ b: PlanEdit) -> PlanEdit {
+        var out = a
+        out.add += b.add
+        out.remove += b.remove
+        out.removeIds += b.removeIds
+        out.move += b.move
+        out.hobbies += b.hobbies
+        out.goals += b.goals
+        out.deleteOutside = a.deleteOutside || b.deleteOutside
+        return out
+    }
+
+    /// "move ethan x crustdata to 4:15pm and final rilo touches to 5:00pm?"
+    static func question(_ e: PlanEdit) -> String {
+        var bits: [String] = []
+        bits += e.move.map { "move \($0.title) to \(Addons.fmtClock($0.start))" }
+        bits += e.add.map { "add \($0.title) at \(Addons.fmtClock($0.start))" }
+        bits += e.remove.map { "remove \($0)" }
+        return bits.joined(separator: " and ") + "?"
+    }
+
     static func normalize(_ s: String) -> String {
         var t = s.lowercased()
             .replacingOccurrences(of: "\u{2019}", with: "'")
@@ -106,6 +168,10 @@ nonisolated enum PlanTell {
         t = JS.replaceAll(#"\s+"#, in: t, with: " ")
         /* "1030" / "10 30" / "10.30" → "10:30" (before the dots go) */
         t = colonTimes(t)
+        /* "4:15and rilo to 5" → "4:15 and rilo to 5" */
+        if let re = try? NSRegularExpression(pattern: #"(\d(?:am|pm)?)(and|then)\b"#) {
+            t = re.stringByReplacingMatches(in: t, range: NSRange(t.startIndex..., in: t), withTemplate: "$1 $2")
+        }
         t = JS.replaceAll(#"[.!?,"“”]+"#, in: t, with: "")
         t = JS.replaceAll(#"\s+"#, in: t, with: " ")
         t = JS.replaceAll(#"\s+(today|tonight|please|pls)$"#, in: t, with: "")
@@ -586,9 +652,12 @@ nonisolated enum PlanTell {
             out.remove.append(item.title); out.removeIds.append(item.id)
         }
         for m in edit.move {
-            guard case .one(let item) = pick(m.title, in: items), said(item.title, in: text), saidTime(m.start) else { continue }
+            guard case .one(let item) = pick(m.title, in: items), saidTime(m.start) else { continue }
             let start = reread(m.start, title: item.title, near: item.start.map(Addons.toMins), now: item.start == nil ? nowMins : nil)
             out.move.append(PlanEdit.Move(title: item.title, start: start, id: item.id))
+            /* they called it something else ("the meeting"): ask, never act on the guess */
+            let line = "\(item.title) at \(Addons.fmtClock(start))"
+            if !said(item.title, in: text) && !unsure.contains(line) { unsure.append(line) }
         }
         if out.add.isEmpty && out.remove.isEmpty && out.move.isEmpty && out.hobbies.isEmpty && out.goals.isEmpty {
             return .say(DIDNT_GET)

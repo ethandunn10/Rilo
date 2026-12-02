@@ -37,9 +37,13 @@ struct HabitsEditor: View {
         }
         .frame(maxWidth: .infinity)
         .sheet(item: $editing) { h in
-            HabitEditSheet(habit: h, isNew: isNew, askName: isNew && h.name.isEmpty,
+            /* new = not in their list yet (read here, not from a second
+               @State, which the sheet could see stale: "add your own"
+               opened with no name box and a delete button) */
+            let fresh = !list.contains { $0.id == h.id }
+            HabitEditSheet(habit: h, isNew: fresh, askName: fresh && h.name.isEmpty,
                            onSave: { save($0) },
-                           onDelete: isNew || strictKept(h) != nil ? nil : { list.removeAll { $0.id == h.id } },
+                           onDelete: fresh || strictKept(h) != nil ? nil : { list.removeAll { $0.id == h.id } },
                            minMins: strictKept(h)?.mins ?? Habits.MIN_MINS)
         }
     }

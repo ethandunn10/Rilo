@@ -288,14 +288,23 @@ extension AppState {
         /* "sync my calendar" / "i updated my calendar, check it" */
         let items = todayItems
         if PlanTell.isSync(text, items: items) { return .say(syncCalendarNow()) }
-        if let out = PlanTell.understand(text, items: items, nowMins: now) { return confirmOutsideDelete(out) }
+        /* "move meeting to 4:15 and rilo to 5": each part, done together */
+        if let all = PlanTell.understandAll(text, items: items, nowMins: now) { return confirmOutsideDelete(all) }
+        let ruled = PlanTell.understand(text, items: items, nowMins: now)
+        /* the rules got it: done. The rules gave up ("couldn't find …"):
+           the model gets a go before Rilo says so */
+        if let ruled {
+            if case .say = ruled {} else { return confirmOutsideDelete(ruled) }
+        }
         guard let edit = await brain.planEdit(text, today: items, context: brainContext) else {
-            return .say(PlanTell.DIDNT_GET)
+            return ruled ?? .say(PlanTell.DIDNT_GET)
         }
         if edit.reply == RiloSafety.REPLY { return .say(edit.reply) }
         /* the model's guess: held to their words, and a calendar /
            reminder delete is ALWAYS asked first */
-        return confirmOutsideDelete(PlanTell.check(edit, items: items, text: text, nowMins: now), fromModel: true)
+        let checked = PlanTell.check(edit, items: items, text: text, nowMins: now)
+        if case .say = checked, let ruled { return ruled }
+        return confirmOutsideDelete(checked, fromModel: true)
     }
 
     /// they said yes once to "delete it there too?"

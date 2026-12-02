@@ -31,11 +31,23 @@ struct AboutYouView: View {
     @State private var typingWhy = false
     #endif
     @State private var typed = ""
+    /// a follow-up's ✏️ other is open (type your own answer)
+    @State private var typingDetail = false
+    /// emojis Apple's model picked for typed "other" boxes (shown as they come in)
+    @State private var emojis: [String: String] = [:]
     @FocusState private var fieldFocused: Bool
 
     static let MAX_TILES = 5
 
     private var about: About { state.about }
+    /// what they typed under "other", one box each
+    private var others: [String] {
+        (about.details["other"] ?? []).filter { $0 != "other" }
+    }
+    /// tiles + typed boxes picked (max 5)
+    private var picks: Int { about.tiles.filter { $0 != "other" }.count + others.count }
+    private var atMax: Bool { picks >= Self.MAX_TILES }
+
     private var followUps: [AboutModel.Tile] {
         about.tiles.compactMap(AboutModel.tile).filter { !$0.options.isEmpty }
     }
@@ -77,7 +89,7 @@ struct AboutYouView: View {
                 } else if card < followUps.count {
                     /* multi pick: they say when they're done (no timer that
                        can jump a slow tapper); single pick: a way past it */
-                    if followUps[card].multi && !askHome && pickedCount(followUps[card]) > 0 {
+                    if followUps[card].multi && !askHome && (pickedCount(followUps[card]) > 0 || (typingDetail && hasTyped)) {
                         PillButton(title: "next", fill: RC.greenDeep, textColor: .white, action: { done(followUps[card]) })
                     } else {
                         Button("skip") { advance() }
@@ -103,38 +115,70 @@ struct AboutYouView: View {
     private var tilesStep: some View {
         VStack(spacing: 10) {
             title("what would you rather be doing?")
-            sub("pick up to \(Self.MAX_TILES)")
+            sub(atMax ? "that's \(Self.MAX_TILES). tap one to unpick it" : "pick up to \(Self.MAX_TILES)")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                 ForEach(AboutModel.TILES, id: \.id) { t in
-                    let on = about.tiles.contains(t.id)
-                    Button { toggleTile(t.id) } label: {
-                        VStack(spacing: 4) {
-                            Text(t.emoji).font(.system(size: 30))
-                            Text(t.label)
-                                .font(.fredoka(15, 600))
-                                .foregroundStyle(on ? .white : RC.ink)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 82)
-                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? RC.greenDeep : .white))
-                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(RC.line, lineWidth: 2))
+                    /* ✏️ other never turns green itself: what they type
+                       becomes its own box below */
+                    tileButton(emoji: t.emoji, label: t.label, on: t.id != "other" && about.tiles.contains(t.id)) {
+                        toggleTile(t.id)
                     }
-                    .buttonStyle(.tap)
-                    .accessibilityLabel(t.label)
-                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+                ForEach(others, id: \.self) { w in
+                    tileButton(emoji: emojis[w] ?? HobbyEmoji.get(w), label: w, on: true) { removeOther(w) }
                 }
             }
-            if typingOther || about.tiles.contains("other") {
+            if typingOther && !atMax {
                 textField("what else? e.g. fishing", save: saveOther)
             }
         }
     }
 
+    private func tileButton(emoji: String, label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Text(emoji).font(.system(size: 30))
+                Text(label)
+                    .font(.fredoka(15, 600))
+                    .foregroundStyle(on ? .white : RC.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, 4)
+            }
+            .frame(maxWidth: .infinity, minHeight: 82)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? RC.greenDeep : .white))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(RC.line, lineWidth: 2))
+        }
+        .buttonStyle(.tap)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// a typed "other" → its own green box (with an emoji), field closes
     private func saveOther(_ w: String) {
+        guard !atMax else { typingOther = false; return }
         var a = state.about
-        a.details["other"] = [w]
-        AboutModel.add(&a, tile: "other", detail: nil)
+        var d = (a.details["other"] ?? []).filter { $0 != "other" }
+        if !d.contains(w) { d.append(w) }
+        a.details["other"] = d
+        if !a.tiles.contains("other") { a.tiles.append("other") }
+        state.about = a
+        typingOther = false
+        fieldFocused = false
+        Task { @MainActor in
+            if let e = await HobbyEmoji.smart(w) { emojis[w] = e }
+        }
+    }
+
+    private func removeOther(_ w: String) {
+        var a = state.about
+        let d = (a.details["other"] ?? []).filter { $0 != "other" && $0 != w }
+        if d.isEmpty {
+            a.details["other"] = nil
+            a.tiles.removeAll { $0 == "other" }
+        } else {
+            a.details["other"] = d
+        }
         state.about = a
     }
 
@@ -149,16 +193,20 @@ struct AboutYouView: View {
     private var hasTyped: Bool { !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func toggleTile(_ id: String) {
+        /* ✏️ other: opens / closes the box to type in (if there's room) */
+        if id == "other" {
+            if typingOther { typingOther = false; typed = "" } else if !atMax { typingOther = true }
+            return
+        }
         var a = state.about
         if a.tiles.contains(id) {
             a.tiles.removeAll { $0 == id }
             a.details[id] = nil
-            if id == "other" { typingOther = false; typed = "" }
         } else {
-            if id == "other" && typingOther { typingOther = false; typed = ""; return }
-            guard a.tiles.count < Self.MAX_TILES else { return }
-            if id == "other" { typingOther = true; return }
+            guard !atMax else { return }
             a.tiles.append(id)
+            /* the 5th pick: no "what else?" box left open */
+            if picks + 1 >= Self.MAX_TILES { typingOther = false; typed = "" }
         }
         state.about = a
     }
@@ -179,11 +227,17 @@ struct AboutYouView: View {
                                 picked: { _ in false }, onTap: { setHome($0 == "yes") })
                 } else {
                     title(t.ask)
-                    if t.multi { sub(pickedCount(t) >= AboutModel.MAX_PICKS ? "that's 3. tap one to unpick it" : "pick up to \(AboutModel.MAX_PICKS)") }
-                    OptionTiles(options: t.options.map { .init(id: $0, label: $0, emoji: OptionTiles.emoji($0)) },
-                                columns: t.options.count <= 3 ? t.options.count : (t.options.count == 4 ? 2 : 3),
-                                picked: { (about.details[t.id] ?? []).contains($0) },
+                    if t.multi && t.options.count > AboutModel.MAX_PICKS { sub(pickedCount(t) >= AboutModel.MAX_PICKS ? "that's 3. tap one to unpick it" : "pick up to \(AboutModel.MAX_PICKS)") }
+                    let customs = customDetails(t)
+                    let total = t.options.count + customs.count
+                    OptionTiles(options: t.options.map { .init(id: $0, label: $0, emoji: OptionTiles.emoji($0)) }
+                                    + customs.map { .init(id: $0, label: $0, emoji: emojis[$0] ?? HobbyEmoji.get($0)) },
+                                columns: total <= 3 ? total : (total == 4 ? 2 : 3),
+                                picked: { $0 == "other" ? typingDetail : (about.details[t.id] ?? []).contains($0) },
                                 onTap: { pick($0, in: t) })
+                    if typingDetail && pickedCount(t) < AboutModel.MAX_PICKS {
+                        textField("type your own", save: { saveDetail($0, in: t) })
+                    }
                 }
                 Text("\(card + 1) of \(followUps.count)")
                     .font(.fredoka(14, 600))
@@ -194,10 +248,55 @@ struct AboutYouView: View {
         }
     }
 
+    /// what they typed on this follow-up (their own boxes, next to the options)
+    private func customDetails(_ t: AboutModel.Tile) -> [String] {
+        (about.details[t.id] ?? []).filter { !t.options.contains($0) && $0 != AboutModel.HOME_PRACTICE }
+    }
+
+    /// their own answer: added next to what they picked (never replaces
+    /// it). The same thing as an option ("running") just picks that option.
+    private func saveDetail(_ w: String, in t: AboutModel.Tile) {
+        var a = state.about
+        var d = (a.details[t.id] ?? []).filter { $0 != "other" }
+        var word = w
+        if let hit = AboutModel.WORDS[w], hit.0 == t.id, let same = hit.1 { word = same }
+        if !d.contains(word) {
+            guard pickedCount(t) < AboutModel.MAX_PICKS else { typingDetail = false; return }
+            if t.id == "videos" && word == "both" { d.removeAll { $0 == "filming" || $0 == "editing" } }
+            d.append(word)
+        }
+        a.details[t.id] = d
+        state.about = a
+        typingDetail = false
+        fieldFocused = false
+        if !t.options.contains(word) {
+            Task { @MainActor in
+                if let e = await HobbyEmoji.smart(word) { emojis[word] = e }
+            }
+        }
+    }
+
     private func pick(_ option: String, in t: AboutModel.Tile) {
+        /* ✏️ other: open / close the box to type in */
+        if option == "other" {
+            withAnimation(.easeOut(duration: 0.2)) { typingDetail.toggle() }
+            if !typingDetail { typed = "" }
+            return
+        }
+        /* one of their own: tap to take it off */
+        if !t.options.contains(option) {
+            var a = state.about
+            a.details[t.id]?.removeAll { $0 == option }
+            state.about = a
+            return
+        }
         var a = state.about
         var d = a.details[t.id] ?? []
         if t.multi {
+            /* videos: "both" OR filming / editing, never both kinds at once */
+            if t.id == "videos" && !d.contains(option) {
+                if option == "both" { d.removeAll { $0 == "filming" || $0 == "editing" } } else { d.removeAll { $0 == "both" } }
+            }
             if d.contains(option) { d.removeAll { $0 == option } }
             else if pickedCount(t) < AboutModel.MAX_PICKS { d.append(option) }
             else { return }
@@ -215,11 +314,13 @@ struct AboutYouView: View {
 
     /// how many of this tile's options they picked (not "practice at home")
     private func pickedCount(_ t: AboutModel.Tile) -> Int {
-        (about.details[t.id] ?? []).filter { t.options.contains($0) }.count
+        (about.details[t.id] ?? []).filter { $0 != AboutModel.HOME_PRACTICE && $0 != "other" }.count
     }
 
     /// "next" on a multi pick: sports asks "practice at home?" first
     private func done(_ t: AboutModel.Tile) {
+        /* typed but not ✓'d yet still counts */
+        if typingDetail && hasTyped { commit { saveDetail($0, in: t) } }
         if t.id == "sports" { withAnimation(.easeOut(duration: 0.2)) { askHome = true } } else { advance() }
     }
 
@@ -234,6 +335,8 @@ struct AboutYouView: View {
     }
 
     private func advance() {
+        typingDetail = false
+        typed = ""
         withAnimation(.easeOut(duration: 0.2)) {
             askHome = false
             if card + 1 < followUps.count { card += 1 } else { card = 0; step = 2 }
@@ -259,7 +362,7 @@ struct AboutYouView: View {
 
     private var ready: Bool {
         switch step {
-        case 0: return !about.tiles.isEmpty || (typingOther && hasTyped)
+        case 0: return picks > 0 || (typingOther && hasTyped)
         case 2: return !about.whys.isEmpty || (typingWhy && hasTyped)
         default: return true
         }
@@ -284,6 +387,8 @@ struct AboutYouView: View {
             switch step {
             case 0: state.goTo(.connect, dir: .back)
             case 1:
+                typingDetail = false
+                typed = ""
                 if askHome { askHome = false } else if card > 0 { card -= 1 } else { step = 0 }
             case 2:
                 if followUps.isEmpty { step = 0 } else { card = followUps.count - 1; step = 1 }
